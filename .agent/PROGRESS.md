@@ -35,6 +35,18 @@
   - Audited secrets (`npm run audit:secrets` clean + `git grep` found zero real keys).
   - Committed `80c1179` (`feat: initial release of Saathi voice desktop agent`) on `main`, created public repo via `gh repo create saathi --public --source=. --remote=origin --push`, and added topics (`voice-assistant`, `electron`, `ai-agent`, `groq`, `gemini`, `hinglish`, `desktop-automation`).
   - Verified `git remote -v` (`origin https://github.com/EthicalMaster/saathi.git`), clean `git status`, `git log`, and `README.md` present on GitHub.
+- 2026-12-20: Real-Path Pass (T1–T9 + Final Audit):
+  - T1: Removed `mock` from real default chains (`config/providers.default.json`), added `allowMockProvider: false` and `hasRealProviderKey` guard in `ProviderRouter.getChain()` so real key failures throw real errors instead of fake `"Done (Mock mode)"`. Task cards show `providerId`, `modelId`, `driverMode`, `steps`, `verdict`. Added `test/unit/noSilentMock.test.ts`.
+  - T2: Added dynamic `getDriver()` in `AgentSessionManager`/`AgentLoop` + Mock | Real switch on Home, Settings, and visible pill in Floating Bar, with one-time confirmation (`realDesktopConfirmed`). Changed default `safety.mode` to `ask-for-risky`.
+  - T3: Enhanced `RealDesktopDriver` with Windows UI Automation `listUiElements()`, `click({ target })` UIA lookup, and `Get-StartApps` / `shell:AppsFolder` Start-menu fallback. Added `scripts/smoke-real.ts` (`npm run smoke:real`).
+  - T4: Increased default `budgets.maxSteps` to `25`, added UIA / optional Set-of-Marks grounding in `AgentLoop`, step history log (last 20 steps), and fixed `MockAdapter` regex for grounding newlines.
+  - T5: Added `src/main/providers/probe.ts` (`probeProviderCapabilities`: top 3/provider/cap, global cap 20, stops provider on 429; `buildAutoChains`: Groq → Gemini → OpenRouter → Ollama, no mock), wired to Connections **Probe Top Models** and **Auto-configure chains** buttons. Added `test/unit/probeAndChains.test.ts`.
+  - T6: Added `src/main/diagnostics.ts` (`buildRedactedDiagnostics`: version, OS/DPI/monitors, driverMode, attempts, last 20 steps, zero keys/screenshots) and **Copy diagnostics** button on Logs page.
+  - T7: Expanded `test/fixtures/commands.json` to **32** fixtures (27 Hinglish), added **Test microphone (3s)** button on Voice page and Vosk download guidance.
+  - T8: Added strict CSP via `src/main/security/csp.ts`, `index.html` meta tag, and Electron `session.defaultSession.webRequest.onHeadersReceived`. Added `docs/SECURITY_NOTES.md` and `test/unit/securityAndDiagnostics.test.ts`.
+  - T9: Added `.github/workflows/release.yml` (unsigned NSIS + portable + zip on `v*` tag), expanded `docs/MANUAL_QA.md`.
+  - Verified: `npm run verify` PASS (typecheck + ESLint 0 warnings + build + 18/18 test files, 95/95 tests). Live Electron run printed `[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)` with **ZERO** insecure-CSP warnings.
+
 
 
 

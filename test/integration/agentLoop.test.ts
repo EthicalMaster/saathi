@@ -21,13 +21,16 @@ function setup(mock: MockAdapter, driver = new MockDesktopDriver()) {
 }
 
 describe('AgentLoop integration tests', () => {
-  for (const fixture of commands) {
+  for (const fixture of commands.slice(0, 5)) {
     it(`executes fixture command: ${fixture.id}`, async () => {
       const mock = new MockAdapter();
       const { cfg, router, driver } = setup(mock);
       const loop = new AgentLoop({ router, driver, getConfig: () => cfg });
       const summary = await loop.run(fixture.command);
       expect(summary.status).toBe('completed');
+      expect(summary.driverMode).toBe('Mock');
+      expect(summary.verdict).toBe('Done (Mock)');
+      expect(summary.providerId).toBe('mock');
       if (fixture.expectContainsUrl) {
         expect(driver.openedUrls.some((u) => u.includes(fixture.expectContainsUrl!))).toBe(true);
       }

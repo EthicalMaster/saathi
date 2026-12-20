@@ -61,7 +61,7 @@ export const RiskActionClassSchema = z.enum([
 ]);
 
 export const SafetyConfigSchema = z.object({
-  mode: z.enum(['hands-free', 'ask-for-risky', 'ask-always']).default('hands-free'),
+  mode: z.enum(['hands-free', 'ask-for-risky', 'ask-always']).default('ask-for-risky'),
   whitelistedClasses: z.array(RiskActionClassSchema).default([]),
   allowShellTool: z.boolean().default(false),
   shellAllowlist: z.array(z.string()).default([]),
@@ -80,7 +80,7 @@ export const VoiceConfigSchema = z.object({
 });
 
 export const BudgetConfigSchema = z.object({
-  maxSteps: z.number().int().min(1).max(50).default(15),
+  maxSteps: z.number().int().min(1).max(50).default(25),
   maxWallTimeMs: z.number().int().min(5000).max(600000).default(120000),
   maxTotalTokens: z.number().int().min(1000).max(500000).default(100000),
   perCallTimeoutMs: z.number().int().min(1000).max(120000).default(30000),
@@ -101,6 +101,9 @@ export const AppConfigSchema = z.object({
   theme: z.enum(['dark', 'light']).default('dark'),
   language: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),
   useMockDesktop: z.boolean().default(true),
+  realDesktopConfirmed: z.boolean().default(false),
+  allowMockProvider: z.boolean().default(false),
+  setOfMarksOverlay: z.boolean().default(false),
   providers: z.record(ProviderIdSchema, ProviderConfigSchema),
   chains: z.record(ChainKeySchema, z.array(ChainEntrySchema)),
   userModels: z.array(ModelInfoSchema).default([]),

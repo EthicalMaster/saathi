@@ -3,6 +3,9 @@
   "theme": "dark",
   "language": "auto",
   "useMockDesktop": true,
+  "realDesktopConfirmed": false,
+  "allowMockProvider": false,
+  "setOfMarksOverlay": false,
   "providers": {
     "groq": {
       "enabled": true,
@@ -43,43 +46,36 @@
   "chains": {
     "vision+tools": [
       { "providerId": "groq", "modelId": "meta-llama/llama-4-scout-17b-16e-instruct" },
-      { "providerId": "gemini", "modelId": "gemini-3.1-flash-lite" },
+      { "providerId": "gemini", "modelId": "gemini-2.5-flash" },
       { "providerId": "openrouter", "modelId": "meta-llama/llama-4-scout:free" },
-      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" },
-      { "providerId": "mock", "modelId": "mock-vision-tools-v1" }
+      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" }
     ],
     "vision": [
-      { "providerId": "groq", "modelId": "qwen/qwen3.8-27b" },
-      { "providerId": "gemini", "modelId": "gemini-3.1-flash-lite" },
-      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" },
-      { "providerId": "mock", "modelId": "mock-vision-tools-v1" }
+      { "providerId": "groq", "modelId": "meta-llama/llama-4-scout-17b-16e-instruct" },
+      { "providerId": "gemini", "modelId": "gemini-2.5-flash" },
+      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" }
     ],
     "text+tools": [
       { "providerId": "groq", "modelId": "llama-3.3-70b-versatile" },
-      { "providerId": "gemini", "modelId": "gemini-3.1-flash-lite" },
+      { "providerId": "gemini", "modelId": "gemini-2.5-flash" },
       { "providerId": "openrouter", "modelId": "meta-llama/llama-4-scout:free" },
-      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" },
-      { "providerId": "mock", "modelId": "mock-vision-tools-v1" }
+      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" }
     ],
     "text": [
       { "providerId": "groq", "modelId": "llama-3.1-8b-instant" },
       { "providerId": "gemini", "modelId": "gemini-2.5-flash-lite" },
-      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" },
-      { "providerId": "mock", "modelId": "mock-vision-tools-v1" }
+      { "providerId": "ollama", "modelId": "qwen2.5vl:7b" }
     ],
     "stt": [
       { "providerId": "groq", "modelId": "whisper-large-v3-turbo" },
       { "providerId": "groq", "modelId": "whisper-large-v3" },
-      { "providerId": "gemini", "modelId": "gemini-3.1-flash-lite" },
-      { "providerId": "mock", "modelId": "mock-stt-v1" }
+      { "providerId": "gemini", "modelId": "gemini-2.5-flash" }
     ],
-    "tts": [
-      { "providerId": "mock", "modelId": "mock-tts-v1" }
-    ]
+    "tts": []
   },
   "userModels": [],
   "safety": {
-    "mode": "hands-free",
+    "mode": "ask-for-risky",
     "whitelistedClasses": [],
     "allowShellTool": false,
     "shellAllowlist": [],
@@ -94,7 +90,7 @@
     "vadSilenceMs": 900
   },
   "budgets": {
-    "maxSteps": 15,
+    "maxSteps": 25,
     "maxWallTimeMs": 120000,
     "maxTotalTokens": 100000,
     "perCallTimeoutMs": 30000,

@@ -1,41 +1,52 @@
 import type {
   ActionAuditEntry,
   AgentStatusEvent,
+  AgentStepLogEntry,
+  RiskAssessment,
   TaskSummary,
 } from '../../shared/types';
-import type { ToolCallInput } from '../../shared/schemas';
-import type { RiskAssessment } from '../../shared/types';
+import type { AppConfig, ToolCallInput } from '../../shared/schemas';
 import { AgentLoop } from './loop';
 import type { ProviderRouter } from '../providers/router';
 import type { DesktopDriver } from '../desktop/driver';
-import type { AppConfig } from '../../shared/schemas';
 
 export class AgentSessionManager {
   private readonly loop: AgentLoop;
   private readonly tasks: TaskSummary[] = [];
   private readonly audit: ActionAuditEntry[] = [];
+  private readonly stepsLog: AgentStepLogEntry[] = [];
   private readonly pendingConfirmations = new Map<string, (approved: boolean) => void>();
 
   constructor(options: {
     router: ProviderRouter;
-    driver: DesktopDriver;
+    driver?: DesktopDriver;
+    getDriver?: () => DesktopDriver;
     getConfig: () => AppConfig;
     onStatus?: (event: AgentStatusEvent) => void;
   }) {
     this.loop = new AgentLoop({
       router: options.router,
       driver: options.driver,
+      getDriver: options.getDriver,
       getConfig: options.getConfig,
       onStatus: options.onStatus,
       onAudit: (entry) => {
         this.audit.unshift(entry);
         if (this.audit.length > 300) this.audit.pop();
       },
+      onStep: (entry) => {
+        this.stepsLog.unshift(entry);
+        if (this.stepsLog.length > 20) this.stepsLog.pop();
+      },
       onConfirm: (id: string, _tool: ToolCallInput, _risk: RiskAssessment) =>
         new Promise<boolean>((resolve) => {
           this.pendingConfirmations.set(id, resolve);
         }),
     });
+  }
+
+  getLastSteps(): AgentStepLogEntry[] {
+    return [...this.stepsLog];
   }
 
   async runCommand(command: string): Promise<TaskSummary> {

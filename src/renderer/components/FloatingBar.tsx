@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BRAND } from '@shared/brand';
 import type { AgentStatusEvent } from '@shared/types';
 import type { SaathiApi } from '@shared/ipc';
@@ -27,6 +27,13 @@ const PHASE_LABEL: Record<AgentStatusEvent['phase'], string> = {
 export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): JSX.Element {
   const [command, setCommand] = useState('');
   const [busy, setBusy] = useState(false);
+  const [driverMode, setDriverMode] = useState<'Real' | 'Mock'>('Mock');
+
+  useEffect(() => {
+    void api.getConfig().then((cfg) => {
+      setDriverMode(cfg.useMockDesktop ? 'Mock' : 'Real');
+    });
+  }, [api]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,8 +41,16 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
     if (!trimmed || busy) return;
     setBusy(true);
     try {
-      onStatusChange({ phase: 'thinking', message: `Running: ${trimmed}` });
-      await api.runCommand(trimmed);
+      onStatusChange({ phase: 'thinking', message: `Running: ${trimmed}`, driverMode });
+      const summary = await api.runCommand(trimmed);
+      onStatusChange({
+        phase: summary.status === 'completed' ? 'done' : summary.status === 'aborted' ? 'aborted' : 'error',
+        message: `${summary.verdict}: ${summary.summary}`,
+        detail: `${summary.providerId ?? 'none'} / ${summary.modelId ?? 'none'} · ${summary.steps} step(s)`,
+        driverMode: summary.driverMode,
+        providerId: summary.providerId,
+        modelId: summary.modelId,
+      });
       setCommand('');
     } finally {
       setBusy(false);
@@ -58,6 +73,9 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       <div className="floating-header">
         <span className="brand-dot" aria-hidden="true" />
         <strong>{BRAND.name}</strong>
+        <span className={`badge ${driverMode === 'Real' ? 'badge-completed' : ''}`}>
+          {status.driverMode ?? driverMode}
+        </span>
         <span className={`status-pill status-${status.phase}`}>
           {PHASE_LABEL[status.phase]}
         </span>

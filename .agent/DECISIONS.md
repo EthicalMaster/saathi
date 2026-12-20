@@ -24,3 +24,19 @@
 - **Decision**: Pure clean-room implementation inspired by the product description. No code copied from `AryaBandhu/jiwa`.
 - **Alternatives**: Cloning into `/reference`.
 - **Why**: Cleaner architecture tailored specifically for multi-provider router + fallback chains + safety rails.
+
+## D006: Never silently fall back to Mock provider when real keys exist
+- **Decision**: Add `hasRealProviderKey` / `allowMockProvider` check to `ProviderRouter.getChain()`. Whenever at least one real provider is configured (and `allowMockProvider` is not explicitly enabled), `mock` entries are stripped from runtime chains so failures surface real errors rather than fake `"Done (Mock mode)"`.
+- **Alternatives**: Leaving `mock` at the tail of default chains.
+- **Why**: Silent mock fallback hid real provider errors from the user and broke trust in task completion status.
+
+## D007: Dynamic desktop driver switching with one-time confirmation
+- **Decision**: Pass `getDriver: () => DesktopDriver` into `AgentSessionManager`/`AgentLoop` so switching Mock ↔ Real takes effect immediately without restarting Electron. Track `realDesktopConfirmed: boolean` in config (default `false`); `useMockDesktop` defaults to `true` and `safety.mode` defaults to `ask-for-risky`.
+- **Alternatives**: Requiring app restart to switch drivers.
+- **Why**: Better UX and guarantees the floating bar/Home/Settings always agree on the active driver.
+
+## D008: Strict CSP via both Electron session headers and `index.html` meta tag
+- **Decision**: Set CSP both in `session.defaultSession.webRequest.onHeadersReceived` and via `<meta http-equiv="Content-Security-Policy">` in `index.html` (no `unsafe-eval`, no remote scripts, `connect-src 'self'` + configured provider API origins).
+- **Alternatives**: Header only or meta tag only.
+- **Why**: Eliminates Electron's insecure-CSP warning in both dev and packaged builds and provides defense-in-depth.
+

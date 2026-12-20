@@ -1,14 +1,29 @@
-# Saathi Build — DONE
+# Saathi Build — DONE (Real-Path Pass)
 
-## GitHub Repository Published (2026-12-20)
-- **URL**: https://github.com/EthicalMaster/saathi (public, branch `main`, remote `origin`)
-- **Topics**: `voice-assistant`, `electron`, `ai-agent`, `groq`, `gemini`, `hinglish`, `desktop-automation`
-- **Commit**: `80c1179` (`feat: initial release of Saathi voice desktop agent`)
-- **Safety**: `npm run audit:secrets` clean, `git grep` verified zero real keys, `.env` verified ignored by `.gitignore`, MIT `LICENSE` added, CI badge added to `README.md`.
-- **Clean-room**: No code copied from Jiwa (`THIRD_PARTY_NOTICES.md` not required).
+## Summary
+Completed Tasks T1–T9 on `main` (`origin = https://github.com/EthicalMaster/saathi`).
 
-## Build & Fix Highlights
-- Full Saathi build (M0–M8), `npm run verify` PASS (strict `tsc`, ESLint `--max-warnings=0`, Vite + main + `esbuild` sandbox-safe preload build, **15/15 test files, 87/87 tests**).
-- "Refresh models" pagination (`Gemini` `pageSize=1000` + `nextPageToken`, `OpenRouter` `limit=1000` + `offset`, `Groq`/`OpenAI-compat`/`Ollama` cursors & `Link` headers), `untagged` + `"Show all"` toggle, cache bypass, per-provider progress/error rows, `list_models` logging, and custom model preservation.
-- Sandboxed preload bridge fix (`scripts/build-preload.mjs`), blocking red bridge error screen inside Electron, explicit `"BROWSER PREVIEW - NOT CONNECTED"` banner outside Electron, `app:ping` startup self-test (`[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`), and `.env` dev loading (`src/main/config/env.ts`).
-- Live Groq Test verified: `{"ok":true,"providerId":"groq","latencyMs":492,"message":"Connected"}`.
+- **No silent Mock mode (T1)**: Stripped `mock` from real default chains; `ProviderRouter` refuses to fall back to `mock` when any real key exists unless `allowMockProvider` is explicitly enabled. Task cards display `providerId`, `modelId`, `driverMode` (`Real`/`Mock`), `steps`, and `verdict`.
+- **Mock | Real switch & Safety default (T2)**: Live dynamic switching on Home, Settings, and Floating Bar pill with one-time Real confirmation (`realDesktopConfirmed`). Default `safety.mode` is now `ask-for-risky`.
+- **Real Windows driver & smoke script (T3)**: Added UI Automation `listUiElements()`, `click({ target })` grounding, and `Get-StartApps` Start-menu fallback. Added `scripts/smoke-real.ts` (`npm run smoke:real`).
+- **Agent loop & budgets (T4)**: Default `maxSteps = 25`, `maxWallTimeMs = 120000`, optional Set-of-Marks grounding, last-20-steps ring log, `Esc` kill switch `<500 ms`.
+- **Capability probing & auto-chains (T5)**: `src/main/providers/probe.ts` probes top 3 candidate models/provider/capability (global cap 20, stops provider on 429) and builds chains Groq → Gemini → OpenRouter → Ollama (no mock).
+- **Observability (T6)**: **Copy diagnostics** button on Logs exports redacted JSON (version, OS/DPI/monitors, driverMode, attempts, last 20 steps; zero keys/screenshots).
+- **Voice & Hinglish (T7)**: 32 command fixtures (27 Hinglish), **Test microphone (3s)** on Voice page, guided Vosk download note.
+- **Security (T8)**: Strict CSP via both `index.html` meta tag and Electron session headers (verified zero insecure-CSP warnings on live launch!), `docs/SECURITY_NOTES.md`, `test/unit/securityAndDiagnostics.test.ts`.
+- **Packaging & Release (T9)**: `.github/workflows/release.yml` for Windows NSIS + portable + zip on `v*` tag, expanded `docs/MANUAL_QA.md`.
+
+## Verification Results
+- **`npm run verify`**: **PASS** — strict `tsc`, ESLint (`--max-warnings=0`), Vite + main + `esbuild` preload (`4.4kb`), **18/18 test files (95/95 tests)**.
+- **Live Electron launch**: **`[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`** with **zero** `PRELOAD-ERROR` and **zero** insecure-CSP warnings.
+
+## Items You Must Test By Hand (Cannot Be Observed Headlessly)
+See full checklist in [`docs/MANUAL_QA.md`](../docs/MANUAL_QA.md):
+1. Click **Probe Top Models** → **Auto-configure chains** in **Connections**.
+2. Toggle **Mock → Real** (confirm one-time warning; verify Floating Bar shows `Real`).
+3. Run `"open notepad and type hello from saathi"` → confirm `Done (Real)`.
+4. Run `"open chrome and search lofi music on youtube"` → confirm `Done (Real)`.
+5. Run `"calculator kholo aur 25 guna 4 karo"` → confirm `100` & Hinglish reply (`Done (Real)`).
+6. Run `npm run smoke:real` → confirm all Notepad/Calculator steps print `[PASS]`.
+7. Test **Voice → Test microphone (3s)** and **Push-to-Talk (`Ctrl+Alt+Space`)** with your real mic.
+8. Test **Logs → Copy diagnostics** and confirm zero keys/screenshots appear.

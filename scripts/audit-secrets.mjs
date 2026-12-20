@@ -25,6 +25,7 @@ function walk(dir) {
     // Allow explicit test fixtures verifying redaction
     if (full.includes(path.join('test', 'unit', 'logger.test.ts'))) continue;
     if (full.includes(path.join('test', 'unit', 'secrets.test.ts'))) continue;
+    if (full.includes(path.join('test', 'unit', 'securityAndDiagnostics.test.ts'))) continue;
     const text = fs.readFileSync(full, 'utf8');
     for (const p of PATTERNS) {
       p.regex.lastIndex = 0;

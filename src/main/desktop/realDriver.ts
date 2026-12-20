@@ -96,19 +96,23 @@ export class RealDesktopDriver implements DesktopDriver {
   }
 
   async screenshot(): Promise<ScreenshotResult> {
+    const wins = await this.listWindows();
+    const uiElements = this.platform === 'win32' ? await this.listUiElements() : [];
     if (!this.capturer) {
       return {
         base64: '',
         mimeType: 'image/png',
         width: 1280,
         height: 720,
-        hash: computeScreenHash('no-capturer'),
-        activeWindowTitle: (await this.listWindows()).find((w) => w.isActive)?.title ?? 'Desktop',
+        hash: computeScreenHash(
+          `${wins.map((w) => w.title).join('|')}::${uiElements.map((e) => e.label).join('|')}`,
+        ),
+        activeWindowTitle: wins.find((w) => w.isActive)?.title ?? 'Desktop',
+        uiElements,
       };
     }
     const raw = await this.capturer.capturePngBase64(1280);
     const sized = computeDownscaledSize(raw.width, raw.height, 1280);
-    const wins = await this.listWindows();
     return {
       base64: raw.base64,
       mimeType: 'image/png',
@@ -116,7 +120,56 @@ export class RealDesktopDriver implements DesktopDriver {
       height: sized.height,
       hash: computeScreenHash(raw.base64),
       activeWindowTitle: wins.find((w) => w.isActive)?.title,
+      uiElements,
     };
+  }
+
+  async listUiElements(): Promise<
+    Array<{ label: string; x: number; y: number; isPassword?: boolean }>
+  > {
+    if (this.platform !== 'win32') return [];
+    try {
+      const display = await this.getPrimaryDisplay();
+      const out = await this.runPowerShell(`
+        Add-Type -AssemblyName UIAutomationClient
+        Add-Type -TypeDefinition '
+          using System;
+          using System.Runtime.InteropServices;
+          public class SaathiWin { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); }'
+        $hwnd = [SaathiWin]::GetForegroundWindow()
+        if ($hwnd -eq [IntPtr]::Zero) { '[]'; exit 0 }
+        $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+        $cond = [System.Windows.Automation.Condition]::TrueCondition
+        $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond)
+        $items = @()
+        foreach ($el in $all) {
+          if ($items.Count -ge 35) { break }
+          $name = [string]$el.Current.Name
+          $rect = $el.Current.BoundingRectangle
+          if ([string]::IsNullOrWhiteSpace($name) -or $rect.IsEmpty -or $rect.Width -le 0 -or $rect.Height -le 0) { continue }
+          $ct = [string]$el.Current.ControlType.ProgrammaticName
+          if ($ct -match 'Button|Edit|Document|Hyperlink|MenuItem|TabItem|ComboBox|ListItem|Text') {
+            $cx = [int]($rect.X + $rect.Width / 2)
+            $cy = [int]($rect.Y + $rect.Height / 2)
+            $items += @{ label = $name.Substring(0, [Math]::Min(60, $name.Length)); x = $cx; y = $cy; isPassword = [bool]$el.Current.IsPassword }
+          }
+        }
+        $items | ConvertTo-Json -Compress
+      `);
+      if (!out || out === '[]') return [];
+      const parsed = JSON.parse(out) as
+        | { label: string; x: number; y: number; isPassword?: boolean }
+        | Array<{ label: string; x: number; y: number; isPassword?: boolean }>;
+      const arr = Array.isArray(parsed) ? parsed : [parsed];
+      return arr.map((el) => ({
+        label: el.label,
+        x: Math.max(0, Math.min(1000, Math.round(((el.x - display.x) / Math.max(1, display.width)) * 1000))),
+        y: Math.max(0, Math.min(1000, Math.round(((el.y - display.y) / Math.max(1, display.height)) * 1000))),
+        isPassword: Boolean(el.isPassword),
+      }));
+    } catch {
+      return [];
+    }
   }
 
   async move(normX: number, normY: number): Promise<{ ok: boolean; message: string }> {
@@ -151,6 +204,18 @@ export class RealDesktopDriver implements DesktopDriver {
   }): Promise<{ ok: boolean; message: string }> {
     if (opts.x !== undefined && opts.y !== undefined) {
       await this.move(opts.x, opts.y);
+    } else if (opts.target && this.platform === 'win32') {
+      const elements = await this.listUiElements();
+      const needle = opts.target.toLowerCase();
+      const match = elements.find((e) => e.label.toLowerCase().includes(needle));
+      if (match) {
+        if (match.isPassword) {
+          return { ok: false, message: `Refused: "${match.label}" is a password field` };
+        }
+        await this.move(match.x, match.y);
+      } else {
+        return { ok: false, message: `UI target not found: "${opts.target}"` };
+      }
     }
     const button = opts.button ?? 'left';
     if (this.platform === 'win32') {
@@ -275,8 +340,21 @@ export class RealDesktopDriver implements DesktopDriver {
     }
     if (this.platform === 'win32') {
       const target = escapePowerShellSingleQuoted(resolved.target);
-      await this.runPowerShell(`Start-Process -FilePath '${target}'`);
-      return { ok: true, message: `Opened ${resolved.label}` };
+      const label = escapePowerShellSingleQuoted(resolved.label);
+      try {
+        await this.runPowerShell(`Start-Process -FilePath '${target}'`);
+        return { ok: true, message: `Opened ${resolved.label}` };
+      } catch {
+        // Fallback: Windows Start-menu / shell:AppsFolder lookup (handles UWP apps like Spotify/WhatsApp/Edge)
+        const found = await this.runPowerShell(`
+          $app = Get-StartApps | Where-Object { $_.Name -like '*${label}*' } | Select-Object -First 1
+          if ($app) { Start-Process ("shell:AppsFolder\\" + $app.AppID); 'OK' } else { 'MISS' }
+        `);
+        if (found === 'OK') {
+          return { ok: true, message: `Opened ${resolved.label} via Start menu` };
+        }
+        return { ok: false, message: `Could not find application "${name}"` };
+      }
     }
     if (this.platform === 'darwin') {
       await execFileAsync('open', ['-a', resolved.target]);

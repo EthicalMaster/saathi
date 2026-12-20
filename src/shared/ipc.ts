@@ -5,6 +5,7 @@ import type {
   AttemptLogEntry,
   HealthStatus,
   ModelInfo,
+  ProbeResponse,
   ProviderId,
   ProviderRefreshProgressEvent,
   RefreshModelsResponse,
@@ -26,7 +27,10 @@ export const IPC_CHANNELS = {
   PROVIDER_REFRESH_PROGRESS: 'provider:refreshProgress',
   PROVIDER_LIST_MODELS: 'provider:listModels',
   PROVIDER_ADD_CUSTOM_MODEL: 'provider:addCustomModel',
+  PROVIDER_PROBE: 'provider:probe',
   CHAIN_UPDATE: 'chain:update',
+  CHAIN_AUTO_CONFIGURE: 'chain:autoConfigure',
+  DIAGNOSTICS_COPY: 'diagnostics:copy',
   AGENT_RUN: 'agent:run',
   AGENT_STOP: 'agent:stop',
   AGENT_CONFIRM: 'agent:confirm',
@@ -71,6 +75,9 @@ export interface SaathiApi {
   onRefreshProgress: (cb: (event: ProviderRefreshProgressEvent) => void) => () => void;
   listModels: () => Promise<ModelInfo[]>;
   addCustomModel: (model: ModelInfo) => Promise<ModelInfo[]>;
+  probeModels: () => Promise<ProbeResponse>;
+  autoConfigureChains: () => Promise<AppConfig>;
+  copyDiagnostics: () => Promise<string>;
   updateChain: (key: ChainKey, entries: ChainEntry[]) => Promise<AppConfig>;
   runCommand: (command: string) => Promise<TaskSummary>;
   stopAgent: () => Promise<void>;
@@ -79,7 +86,10 @@ export interface SaathiApi {
   getAuditLogs: () => Promise<ActionAuditEntry[]>;
   getRecentTasks: () => Promise<TaskSummary[]>;
   getVoiceStatus: () => Promise<WakeStatus>;
-  transcribeAudio: (audioBase64: string, mimeType: string) => Promise<{ text: string; providerId: string }>;
+  transcribeAudio: (
+    audioBase64: string,
+    mimeType: string,
+  ) => Promise<{ text: string; providerId: string; language?: string; latencyMs?: number }>;
   toggleFloatingBar: () => Promise<void>;
   hideFloatingBar: () => Promise<void>;
   openDashboard: () => Promise<void>;

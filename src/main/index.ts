@@ -9,6 +9,7 @@ import {
   nativeImage,
   safeStorage,
   screen,
+  session,
   shell,
   Tray,
 } from 'electron';
@@ -27,6 +28,7 @@ import {
 } from '../shared/schemas';
 import type {
   AgentStatusEvent,
+  ProbeResult,
   ProviderId,
   ProviderRefreshProgressEvent,
 } from '../shared/types';
@@ -34,6 +36,7 @@ import { AgentSessionManager } from './agent/session';
 import { loadDotEnv } from './config/env';
 import { SecretStore } from './config/secrets';
 import { ConfigStore } from './config/store';
+import { buildRedactedDiagnostics } from './diagnostics';
 import { MockDesktopDriver } from './desktop/mockDriver';
 import { RealDesktopDriver, type ScreenCapturer } from './desktop/realDriver';
 import { computeDownscaledSize } from './desktop/screenshot';
@@ -44,10 +47,12 @@ import { MockAdapter } from './providers/adapters/mock';
 import { OllamaAdapter } from './providers/adapters/ollama';
 import { OpenAICompatAdapter } from './providers/adapters/openaiCompat';
 import { OpenRouterAdapter } from './providers/adapters/openrouter';
+import { buildAutoChains, probeProviderCapabilities } from './providers/probe';
 import { ModelRegistry } from './providers/registry';
 import { refreshProviderModels } from './providers/refresh';
 import { ProviderRouter } from './providers/router';
 import type { ProviderAdapter } from './providers/types';
+import { buildContentSecurityPolicy } from './security/csp';
 import { SttService } from './voice/stt';
 import { TtsService } from './voice/tts';
 import { WakeEngineChain } from './voice/wake/chain';
@@ -242,6 +247,17 @@ async function bootstrap(): Promise<void> {
     logger.info({ keys: loadedEnvKeys }, 'Loaded environment keys from .env');
   }
 
+  // Enforce strict Content-Security-Policy headers (eliminates Electron insecure-CSP warning)
+  const cspHeader = buildContentSecurityPolicy();
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [cspHeader],
+      },
+    });
+  });
+
   const userDataDir = app.getPath('userData');
   const configStore = new ConfigStore(userDataDir);
   const loadResult = configStore.load();
@@ -252,6 +268,26 @@ async function bootstrap(): Promise<void> {
   const secretStore = new SecretStore(userDataDir, safeStorage);
   const registry = new ModelRegistry({ cacheDir: userDataDir });
   registry.setUserModels(configStore.get().userModels);
+
+  // Auto-enable any real provider that already has credentials configured (e.g. OpenRouter in .env)
+  const keyProviders: ProviderId[] = ['groq', 'gemini', 'openrouter', 'openai-compat'];
+  const providerPatch: Record<string, { enabled: boolean; timeoutMs: number; baseUrl?: string; defaultModel?: string }> = {};
+  for (const pid of keyProviders) {
+    const pCfg = configStore.get().providers[pid];
+    if (pCfg && !pCfg.enabled && secretStore.get(pid)) {
+      providerPatch[pid] = { ...pCfg, enabled: true };
+    }
+  }
+  if (Object.keys(providerPatch).length > 0) {
+    configStore.update({
+      providers: { ...configStore.get().providers, ...providerPatch },
+    });
+  }
+
+  const hasRealProviderKey = (): boolean =>
+    keyProviders.some((pid) => Boolean(secretStore.get(pid)));
+
+  let lastProbeResults: ProbeResult[] = [];
 
   const adapters = new Map<ProviderId, ProviderAdapter>();
   adapters.set('mock', new MockAdapter());
@@ -300,6 +336,7 @@ async function bootstrap(): Promise<void> {
     adapters,
     registry,
     getConfig: () => configStore.get(),
+    hasRealProviderKey,
     onAuthFailure: (providerId, message) => {
       logger.warn({ providerId, message }, 'Provider disabled after auth failure');
       broadcastStatus({
@@ -312,16 +349,16 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  const driver = configStore.get().useMockDesktop
-    ? new MockDesktopDriver()
-    : new RealDesktopDriver(createElectronCapturer());
+  const mockDriver = new MockDesktopDriver();
+  const realDriver = new RealDesktopDriver(createElectronCapturer());
+  const getDriver = () => (configStore.get().useMockDesktop ? mockDriver : realDriver);
 
   const tts = new TtsService(router);
   const stt = new SttService(router);
 
   const sessions = new AgentSessionManager({
     router,
-    driver,
+    getDriver,
     getConfig: () => configStore.get(),
     onStatus: (evt) => {
       broadcastStatus(evt);
@@ -381,6 +418,12 @@ async function bootstrap(): Promise<void> {
     const val = z.string().parse(key);
     secretStore.set(pid, val);
     router.reEnableProvider(pid);
+    const pCfg = configStore.get().providers[pid];
+    if (pCfg && !pCfg.enabled && val.trim().length > 0) {
+      configStore.update({
+        providers: { ...configStore.get().providers, [pid]: { ...pCfg, enabled: true } },
+      });
+    }
     return secretStore.getStatus();
   });
   ipcMain.handle(IPC_CHANNELS.SECRET_STATUS, () => secretStore.getStatus());
@@ -436,6 +479,43 @@ async function bootstrap(): Promise<void> {
     return all;
   });
 
+  ipcMain.handle(IPC_CHANNELS.PROVIDER_PROBE, async () => {
+    const probeRes = await probeProviderCapabilities({
+      adapters,
+      registry,
+      router,
+      hasKey: (pid) => Boolean(secretStore.get(pid)),
+    });
+    lastProbeResults = probeRes.results;
+    return probeRes;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHAIN_AUTO_CONFIGURE, () => {
+    const updatedChains = buildAutoChains(lastProbeResults, configStore.get().chains);
+    return configStore.update({ chains: updatedChains });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DIAGNOSTICS_COPY, () => {
+    const displays = screen.getAllDisplays().map((d) => ({
+      width: d.bounds.width,
+      height: d.bounds.height,
+      scaleFactor: d.scaleFactor,
+      x: d.bounds.x,
+      y: d.bounds.y,
+    }));
+    const text = buildRedactedDiagnostics({
+      appVersion: app.getVersion(),
+      driverMode: configStore.get().useMockDesktop ? 'Mock' : 'Real',
+      safetyMode: configStore.get().safety.mode,
+      allowMockProvider: configStore.get().allowMockProvider,
+      displays,
+      attempts: router.attemptLog.list(),
+      lastSteps: sessions.getLastSteps(),
+    });
+    clipboard.writeText(text);
+    return text;
+  });
+
   ipcMain.handle(IPC_CHANNELS.CHAIN_UPDATE, (_e, rawKey: unknown, rawEntries: unknown) => {
     const key = ChainKeySchema.parse(rawKey);
     const entries = z.array(ChainEntrySchema).parse(rawEntries);
@@ -460,6 +540,7 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(IPC_CHANNELS.TASKS_GET, () => sessions.getRecentTasks());
   ipcMain.handle(IPC_CHANNELS.VOICE_STATUS, () => wakeChain.getStatus());
   ipcMain.handle(IPC_CHANNELS.VOICE_TRANSCRIBE, async (_e, audioBase64: unknown, mimeType: unknown) => {
+    const started = Date.now();
     const b64 = z.string().parse(audioBase64);
     const mime = z.string().default('audio/wav').parse(mimeType);
     const res = await stt.transcribe(
@@ -469,6 +550,8 @@ async function bootstrap(): Promise<void> {
     return {
       text: res.transcript?.text ?? '',
       providerId: res.transcript?.providerId ?? 'typed-fallback',
+      language: res.transcript?.language,
+      latencyMs: Date.now() - started,
     };
   });
   ipcMain.handle(IPC_CHANNELS.FLOATING_TOGGLE, () => toggleFloating());

@@ -91,6 +91,14 @@ export function createBrowserFallbackApi(): SaathiApi {
       ];
       return [...models];
     },
+    probeModels: async () => ({
+      results: [],
+      probeCallsUsed: 0,
+      maxProbeCalls: 20,
+      rateLimitedProviders: [],
+    }),
+    autoConfigureChains: async () => config,
+    copyDiagnostics: async () => JSON.stringify({ app: 'Saathi', mode: 'browser-preview' }, null, 2),
     updateChain: async (key, entries) => {
       config = { ...config, chains: { ...config.chains, [key]: entries } };
       return config;
@@ -102,6 +110,10 @@ export function createBrowserFallbackApi(): SaathiApi {
         status: 'completed',
         summary: `Preview mode completed: ${command}`,
         steps: 1,
+        providerId: 'mock',
+        modelId: 'mock-vision-tools-v1',
+        driverMode: 'Mock',
+        verdict: 'Done (Mock)',
         startedAt: new Date().toISOString(),
         endedAt: new Date().toISOString(),
       };
@@ -122,7 +134,7 @@ export function createBrowserFallbackApi(): SaathiApi {
       micAvailable: false,
       reason: 'Browser preview mode',
     }),
-    transcribeAudio: async () => ({ text: '', providerId: 'mock' }),
+    transcribeAudio: async () => ({ text: '', providerId: 'mock', latencyMs: 1 }),
     toggleFloatingBar: async () => undefined,
     hideFloatingBar: async () => undefined,
     openDashboard: async () => undefined,

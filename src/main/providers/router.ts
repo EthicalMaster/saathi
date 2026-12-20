@@ -50,6 +50,8 @@ export interface RouterOptions {
   random?: () => number;
   onAuthFailure?: (providerId: ProviderId, message: string) => void;
   onDeprecatedModel?: (providerId: ProviderId, modelId: string) => void;
+  /** Returns true when at least one non-mock provider has credentials configured. */
+  hasRealProviderKey?: () => boolean;
 }
 
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -85,6 +87,7 @@ export class ProviderRouter {
   private readonly disabledProviders = new Set<ProviderId>();
   private readonly onAuthFailure?: (providerId: ProviderId, message: string) => void;
   private readonly onDeprecatedModel?: (providerId: ProviderId, modelId: string) => void;
+  private readonly hasRealProviderKey?: () => boolean;
 
   constructor(options: RouterOptions) {
     this.adapters = options.adapters;
@@ -99,6 +102,7 @@ export class ProviderRouter {
     this.random = options.random ?? Math.random;
     this.onAuthFailure = options.onAuthFailure;
     this.onDeprecatedModel = options.onDeprecatedModel;
+    this.hasRealProviderKey = options.hasRealProviderKey;
   }
 
   reEnableProvider(providerId: ProviderId): void {
@@ -111,14 +115,31 @@ export class ProviderRouter {
 
   private getChain(chainKey: ChainKey): ChainEntry[] {
     const cfg = this.getConfig();
+    const hasRealKey = this.hasRealProviderKey ? this.hasRealProviderKey() : false;
+    const allowMock = Boolean(cfg.allowMockProvider) || !hasRealKey;
+
     const configured = cfg.chains[chainKey] ?? [];
-    return configured.filter((entry) => {
+    const filtered = configured.filter((entry) => {
+      if (entry.providerId === 'mock' && !allowMock) return false;
       const pCfg = cfg.providers[entry.providerId];
       if (!pCfg?.enabled) return false;
       if (this.disabledProviders.has(entry.providerId)) return false;
       if (this.registry.isDeprecated(entry.providerId, entry.modelId)) return false;
       return this.adapters.has(entry.providerId);
     });
+
+    // Only synthesize a mock fallback when NO real provider key exists or user explicitly allowed mock
+    if (filtered.length === 0 && allowMock && this.adapters.has('mock')) {
+      const mockModel =
+        chainKey === 'stt'
+          ? 'mock-stt-v1'
+          : chainKey === 'tts'
+            ? 'mock-tts-v1'
+            : 'mock-vision-tools-v1';
+      return [{ providerId: 'mock', modelId: mockModel }];
+    }
+
+    return filtered;
   }
 
   recordAttempt(entry: Omit<AttemptLogEntry, 'id' | 'timestamp'>): void {

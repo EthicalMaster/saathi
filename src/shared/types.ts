@@ -119,8 +119,40 @@ export interface TaskSummary {
   status: 'running' | 'completed' | 'failed' | 'aborted';
   summary: string;
   steps: number;
+  providerId?: string;
+  modelId?: string;
+  driverMode: 'Real' | 'Mock';
+  verdict: string;
   startedAt: string;
   endedAt?: string;
+}
+
+export interface AgentStepLogEntry {
+  step: number;
+  tool: string;
+  resultOk: boolean;
+  summary: string;
+  providerId?: string;
+  modelId?: string;
+  timestamp: string;
+}
+
+export interface ProbeResult {
+  providerId: ProviderId;
+  modelId: string;
+  capability: 'vision' | 'tools' | 'stt';
+  ok: boolean;
+  latencyMs: number;
+  error?: string;
+  rateLimited?: boolean;
+  probedAt: string;
+}
+
+export interface ProbeResponse {
+  results: ProbeResult[];
+  probeCallsUsed: number;
+  maxProbeCalls: number;
+  rateLimitedProviders: ProviderId[];
 }
 
 export interface AgentStatusEvent {
@@ -130,6 +162,9 @@ export interface AgentStatusEvent {
   step?: number;
   maxSteps?: number;
   detail?: string;
+  providerId?: string;
+  modelId?: string;
+  driverMode?: 'Real' | 'Mock';
   confirmationId?: string;
   risk?: RiskAssessment;
 }

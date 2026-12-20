@@ -160,7 +160,7 @@ export class MockAdapter implements ProviderAdapter {
 
     if (hasTools && hasToolOutput) {
       if (lower.includes('notepad') && req.messages.filter((m) => m.role === 'tool').length === 1) {
-        const match = userText.match(/(?:likho|write|type)[:\s]+(.+)$/i);
+        const match = userText.match(/(?:likho|write|type)[:\s]+([^\n]+)/i);
         const textToType = match?.[1]?.trim() ?? 'kal meeting 10 baje hai';
         return {
           text: 'Text likh raha hoon.',

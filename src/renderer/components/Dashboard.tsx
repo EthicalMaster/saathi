@@ -9,6 +9,7 @@ import type {
   Capability,
   HealthStatus,
   ModelInfo,
+  ProbeResponse,
   ProviderId,
   ProviderRefreshProgressEvent,
   RiskActionClass,
@@ -82,6 +83,10 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [customModelId, setCustomModelId] = useState('');
   const [customModelProvider, setCustomModelProvider] = useState<ProviderId>('openai-compat');
   const [commandInput, setCommandInput] = useState('');
+  const [probing, setProbing] = useState(false);
+  const [probeResponse, setProbeResponse] = useState<ProbeResponse | null>(null);
+  const [micTesting, setMicTesting] = useState(false);
+  const [micResult, setMicResult] = useState<string>('');
   const [toast, setToast] = useState<string>('');
 
   const notify = (msg: string) => {
@@ -177,6 +182,93 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
       notify(`Refresh failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setRefreshing(false);
+    }
+  };
+
+  const handleSetDriverMode = async (useMock: boolean) => {
+    if (!config) return;
+    if (!useMock && !config.realDesktopConfirmed) {
+      const confirmed = window.confirm(
+        'Enable REAL desktop control? Saathi will be able to open apps, click, and type on your real Windows screen. Safety mode defaults to Ask-for-risky, and Esc aborts immediately.',
+      );
+      if (!confirmed) return;
+      const updated = await api.updateConfig({
+        useMockDesktop: false,
+        realDesktopConfirmed: true,
+      });
+      setConfig(updated);
+      notify('Real desktop control enabled.');
+      return;
+    }
+    const updated = await api.updateConfig({ useMockDesktop: useMock });
+    setConfig(updated);
+    notify(useMock ? 'Switched to Mock Desktop.' : 'Switched to Real Desktop.');
+  };
+
+  const handleProbeModels = async () => {
+    setProbing(true);
+    try {
+      const res = await api.probeModels();
+      setProbeResponse(res);
+      await refreshLogs();
+      notify(
+        `Probe finished: ${res.probeCallsUsed}/${res.maxProbeCalls} calls` +
+          (res.rateLimitedProviders.length > 0
+            ? ` (rate-limited: ${res.rateLimitedProviders.join(', ')})`
+            : ''),
+      );
+    } catch (err) {
+      notify(`Probe failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const handleAutoConfigureChains = async () => {
+    const updated = await api.autoConfigureChains();
+    setConfig(updated);
+    notify('Fallback chains auto-configured from working probed models.');
+  };
+
+  const handleCopyDiagnostics = async () => {
+    await api.copyDiagnostics();
+    notify('Redacted diagnostics copied to clipboard.');
+  };
+
+  const handleTestMicrophone = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMicResult('Microphone capture unavailable in this environment.');
+      return;
+    }
+    setMicTesting(true);
+    setMicResult('Recording for 3 seconds...');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      const done = new Promise<Blob>((resolve) => {
+        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+      });
+      recorder.start();
+      await new Promise((r) => setTimeout(r, 3000));
+      recorder.stop();
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = await done;
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i] ?? 0);
+      const base64 = btoa(binary);
+      const res = await api.transcribeAudio(base64, blob.type || 'audio/webm');
+      setMicResult(
+        `Transcript: "${res.text || '(empty)'}" · provider=${res.providerId} · lang=${res.language ?? 'auto'} · latency=${res.latencyMs ?? 0}ms`,
+      );
+    } catch (err) {
+      setMicResult(`Mic test error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setMicTesting(false);
     }
   };
 
@@ -309,10 +401,26 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                   Run
                 </button>
               </form>
-              <p className="muted">
-                Driver mode: <strong>{config?.useMockDesktop ? 'Mock Desktop (safe)' : 'Real Desktop'}</strong>{' '}
-                · Wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
-              </p>
+              <div className="row-actions">
+                <span>Desktop driver:</span>
+                <button
+                  type="button"
+                  className={config?.useMockDesktop ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => void handleSetDriverMode(true)}
+                >
+                  Mock
+                </button>
+                <button
+                  type="button"
+                  className={!config?.useMockDesktop ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => void handleSetDriverMode(false)}
+                >
+                  Real
+                </button>
+                <span className="muted">
+                  · Wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
+                </span>
+              </div>
             </div>
 
             <div className="card">
@@ -326,9 +434,14 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                       <div>
                         <strong>{task.command}</strong>
                         <p className="muted">{task.summary}</p>
+                        <p className="muted">
+                          Provider: <code>{task.providerId ?? 'none'}</code> /{' '}
+                          <code>{task.modelId ?? 'none'}</code> · Driver:{' '}
+                          <strong>{task.driverMode}</strong> · Steps: {task.steps}
+                        </p>
                       </div>
                       <span className={`badge badge-${task.status}`}>
-                        {task.status} ({task.steps} steps)
+                        {task.verdict}
                       </span>
                     </li>
                   ))}
@@ -418,15 +531,45 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                     </p>
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={refreshing}
-                  onClick={() => void handleRefreshModels()}
-                >
-                  {refreshing ? 'Refreshing…' : 'Refresh Models'}
-                </button>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={refreshing}
+                    onClick={() => void handleRefreshModels()}
+                  >
+                    {refreshing ? 'Refreshing…' : 'Refresh Models'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={probing}
+                    onClick={() => void handleProbeModels()}
+                  >
+                    {probing ? 'Probing…' : 'Probe Top Models'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={!probeResponse || probeResponse.results.filter((r) => r.ok).length === 0}
+                    onClick={() => void handleAutoConfigureChains()}
+                  >
+                    Auto-configure chains
+                  </button>
+                </div>
               </div>
+
+              {probeResponse && (
+                <div className="refresh-status-row refresh-done" role="status">
+                  <span>
+                    Probed {probeResponse.probeCallsUsed}/{probeResponse.maxProbeCalls} calls ·{' '}
+                    {probeResponse.results.filter((r) => r.ok).length} working
+                    {probeResponse.rateLimitedProviders.length > 0
+                      ? ` · 429 skipped: ${probeResponse.rateLimitedProviders.join(', ')}`
+                      : ''}
+                  </span>
+                </div>
+              )}
 
               {Object.keys(refreshProgress).length > 0 && (
                 <ul className="refresh-status-list" aria-label="Per-provider refresh status">
@@ -631,8 +774,21 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                 }}
               />
             </label>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={micTesting}
+                onClick={() => void handleTestMicrophone()}
+              >
+                {micTesting ? 'Recording 3s…' : 'Test microphone (3s)'}
+              </button>
+              {micResult && <span className="muted">{micResult}</span>}
+            </div>
             <p className="muted">
-              Wake phrases: {config.voice.wakePhrases.join(', ')}
+              Wake phrases: {config.voice.wakePhrases.join(', ')}. For offline wake spotting, download{' '}
+              <code>vosk-model-small-en-in-0.4</code> or <code>vosk-model-small-hi-0.22</code> from{' '}
+              https://alphacephei.com/vosk/models into <code>%APPDATA%\saathi\models\vosk</code>.
             </p>
           </section>
         )}
@@ -689,9 +845,18 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
             <div className="card">
               <div className="card-header">
                 <h3>Provider Attempt Logs ({attempts.length})</h3>
-                <button type="button" className="btn-secondary" onClick={() => void refreshLogs()}>
-                  Refresh
-                </button>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => void handleCopyDiagnostics()}
+                  >
+                    Copy diagnostics
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => void refreshLogs()}>
+                    Refresh
+                  </button>
+                </div>
               </div>
               {attempts.length === 0 ? (
                 <p className="muted">No provider attempts logged yet.</p>
@@ -766,7 +931,27 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                 type="checkbox"
                 checked={config.useMockDesktop}
                 onChange={(e) => {
-                  void api.updateConfig({ useMockDesktop: e.target.checked }).then(setConfig);
+                  void handleSetDriverMode(e.target.checked);
+                }}
+              />
+            </label>
+            <label className="field-row">
+              <span>Allow Mock provider fallback (even when real keys exist)</span>
+              <input
+                type="checkbox"
+                checked={config.allowMockProvider}
+                onChange={(e) => {
+                  void api.updateConfig({ allowMockProvider: e.target.checked }).then(setConfig);
+                }}
+              />
+            </label>
+            <label className="field-row">
+              <span>Set-of-Marks UI element grounding overlay</span>
+              <input
+                type="checkbox"
+                checked={config.setOfMarksOverlay}
+                onChange={(e) => {
+                  void api.updateConfig({ setOfMarksOverlay: e.target.checked }).then(setConfig);
                 }}
               />
             </label>
