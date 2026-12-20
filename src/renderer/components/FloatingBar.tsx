@@ -46,8 +46,9 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       onStatusChange({
         phase: summary.status === 'completed' ? 'done' : summary.status === 'aborted' ? 'aborted' : 'error',
         message: `${summary.verdict}: ${summary.summary}`,
-        detail: `${summary.providerId ?? 'none'} / ${summary.modelId ?? 'none'} · ${summary.steps} step(s)`,
+        detail: `${summary.providerId ?? 'none'} / ${summary.modelId ?? 'none'} · ${summary.executionPath === 'fast' ? 'Fast' : 'Vision'} · ${summary.steps} step(s)`,
         driverMode: summary.driverMode,
+        executionPath: summary.executionPath,
         providerId: summary.providerId,
         modelId: summary.modelId,
       });

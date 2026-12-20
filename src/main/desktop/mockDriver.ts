@@ -437,7 +437,16 @@ export class MockDesktopDriver implements DesktopDriver {
     const safe = validateSafeUrl(url);
     this.actions.push({ action: 'open_url', args: { url: safe }, timestamp: new Date().toISOString() });
     this.openedUrls.push(safe);
-    this.activeWindowTitle = `Browser - ${new URL(safe).hostname}`;
+    const title = `Browser - ${new URL(safe).hostname}`;
+    this.activeWindowTitle = title;
+    this.windows = this.windows.map((w) => ({ ...w, isActive: false }));
+    this.windows.push({
+      id: `win_${this.windows.length + 1}`,
+      title,
+      processName: 'msedge',
+      isActive: true,
+      state: 'normal',
+    });
     this.bumpRevision();
     return { ok: true, message: `Opened ${safe}` };
   }

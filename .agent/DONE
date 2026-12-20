@@ -1,29 +1,17 @@
-# Saathi Build — DONE (Real-Path Pass)
+# Saathi Build — DONE (Fast-Path + Desktop Capabilities Pass)
 
-## Summary
-Completed Tasks T1–T9 on `main` (`origin = https://github.com/EthicalMaster/saathi`).
+## Commits Pushed to `origin/main`
+1. `86ba0e3` — Window & app management (`WM_CLOSE` graceful close + unsaved-changes dialog stop, confirmation-gated `force_close`, min/max/restore/snap/show_desktop/switch_window/list_running_apps, open windows list in every model observation).
+2. `90b4bed` — Browser control (`new_tab`, `close_tab`, `next_tab`, `prev_tab`, `reload_tab`, `browser_back`, `browser_forward`, `focus_address_bar`, `web_search`, `youtube_search_play` for Edge/Chrome).
+3. `e8edc25` — System controls (`volume_up`/`down`/`set`/`mute`, `media_control`, `brightness_set`, `open_settings` `ms-settings:` allowlist, `open_folder`, `set_timer`, `lock_screen`, `sleep_pc`).
+4. Fast-path Intent Router (`src/main/agent/intentRouter.ts`): EN/HI/Hinglish rules first + cheap text-only LLM classifier fallback, zero screenshots, logs `Path: Fast` vs `Path: Vision` on every task card and status pill. Multi-step UI commands fall through cleanly to the vision ReAct loop.
 
-- **No silent Mock mode (T1)**: Stripped `mock` from real default chains; `ProviderRouter` refuses to fall back to `mock` when any real key exists unless `allowMockProvider` is explicitly enabled. Task cards display `providerId`, `modelId`, `driverMode` (`Real`/`Mock`), `steps`, and `verdict`.
-- **Mock | Real switch & Safety default (T2)**: Live dynamic switching on Home, Settings, and Floating Bar pill with one-time Real confirmation (`realDesktopConfirmed`). Default `safety.mode` is now `ask-for-risky`.
-- **Real Windows driver & smoke script (T3)**: Added UI Automation `listUiElements()`, `click({ target })` grounding, and `Get-StartApps` Start-menu fallback. Added `scripts/smoke-real.ts` (`npm run smoke:real`).
-- **Agent loop & budgets (T4)**: Default `maxSteps = 25`, `maxWallTimeMs = 120000`, optional Set-of-Marks grounding, last-20-steps ring log, `Esc` kill switch `<500 ms`.
-- **Capability probing & auto-chains (T5)**: `src/main/providers/probe.ts` probes top 3 candidate models/provider/capability (global cap 20, stops provider on 429) and builds chains Groq → Gemini → OpenRouter → Ollama (no mock).
-- **Observability (T6)**: **Copy diagnostics** button on Logs exports redacted JSON (version, OS/DPI/monitors, driverMode, attempts, last 20 steps; zero keys/screenshots).
-- **Voice & Hinglish (T7)**: 32 command fixtures (27 Hinglish), **Test microphone (3s)** on Voice page, guided Vosk download note.
-- **Security (T8)**: Strict CSP via both `index.html` meta tag and Electron session headers (verified zero insecure-CSP warnings on live launch!), `docs/SECURITY_NOTES.md`, `test/unit/securityAndDiagnostics.test.ts`.
-- **Packaging & Release (T9)**: `.github/workflows/release.yml` for Windows NSIS + portable + zip on `v*` tag, expanded `docs/MANUAL_QA.md`.
+## Verification
+- **`npm run verify`**: **PASS** — strict `tsc`, ESLint (`--max-warnings=0`), Vite + main + `esbuild` preload (`4.4kb`), **22/22 test files (152/152 tests)**.
 
-## Verification Results
-- **`npm run verify`**: **PASS** — strict `tsc`, ESLint (`--max-warnings=0`), Vite + main + `esbuild` preload (`4.4kb`), **18/18 test files (95/95 tests)**.
-- **Live Electron launch**: **`[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`** with **zero** `PRELOAD-ERROR` and **zero** insecure-CSP warnings.
-
-## Items You Must Test By Hand (Cannot Be Observed Headlessly)
-See full checklist in [`docs/MANUAL_QA.md`](../docs/MANUAL_QA.md):
-1. Click **Probe Top Models** → **Auto-configure chains** in **Connections**.
-2. Toggle **Mock → Real** (confirm one-time warning; verify Floating Bar shows `Real`).
-3. Run `"open notepad and type hello from saathi"` → confirm `Done (Real)`.
-4. Run `"open chrome and search lofi music on youtube"` → confirm `Done (Real)`.
-5. Run `"calculator kholo aur 25 guna 4 karo"` → confirm `100` & Hinglish reply (`Done (Real)`).
-6. Run `npm run smoke:real` → confirm all Notepad/Calculator steps print `[PASS]`.
-7. Test **Voice → Test microphone (3s)** and **Push-to-Talk (`Ctrl+Alt+Space`)** with your real mic.
-8. Test **Logs → Copy diagnostics** and confirm zero keys/screenshots appear.
+## Manual Checks to Run on Real Windows
+- `"close youtube"` / `"youtube band karo"` → expect `Path: Fast`, closes YouTube window gracefully without clicking screenshots.
+- `"close notepad"` with unsaved text → expect `Needs User (Real)` stop; never clicks "Don't Save".
+- `"open chrome and search lofi music on youtube"` → expect `Path: Fast`, opens YouTube search results.
+- `"volume down"`, `"mute"`, `"open wifi settings"`, `"open downloads folder"`, `"set a timer for 1 minute"` → expect `Path: Fast`.
+- `"open notepad and type hello from saathi"` & `"calculator kholo aur 25 guna 4 karo"` → expect `Path: Vision` fallthrough.

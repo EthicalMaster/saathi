@@ -437,7 +437,9 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                         <p className="muted">
                           Provider: <code>{task.providerId ?? 'none'}</code> /{' '}
                           <code>{task.modelId ?? 'none'}</code> · Driver:{' '}
-                          <strong>{task.driverMode}</strong> · Steps: {task.steps}
+                          <strong>{task.driverMode}</strong> · Path:{' '}
+                          <strong>{task.executionPath === 'fast' ? 'Fast' : 'Vision'}</strong> ·
+                          Steps: {task.steps}
                         </p>
                       </div>
                       <span className={`badge badge-${task.status}`}>

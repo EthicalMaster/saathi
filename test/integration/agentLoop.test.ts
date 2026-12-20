@@ -25,7 +25,12 @@ describe('AgentLoop integration tests', () => {
     it(`executes fixture command: ${fixture.id}`, async () => {
       const mock = new MockAdapter();
       const { cfg, router, driver } = setup(mock);
-      const loop = new AgentLoop({ router, driver, getConfig: () => cfg });
+      const loop = new AgentLoop({
+        router,
+        driver,
+        getConfig: () => cfg,
+        disableFastPath: true,
+      });
       const summary = await loop.run(fixture.command);
       expect(summary.status).toBe('completed');
       expect(summary.driverMode).toBe('Mock');
@@ -67,7 +72,7 @@ describe('AgentLoop integration tests', () => {
     const driver = new MockDesktopDriver();
     driver.setFreezeNextChange(true);
     const { cfg, router } = setup(mock, driver);
-    const loop = new AgentLoop({ router, driver, getConfig: () => cfg });
+    const loop = new AgentLoop({ router, driver, getConfig: () => cfg, disableFastPath: true });
     const summary = await loop.run('Click button');
     expect(summary.status).toBe('completed');
     expect(sawReplanPrompt[0]).toBe(true);
@@ -141,6 +146,7 @@ describe('AgentLoop integration tests', () => {
       router,
       driver,
       getConfig: () => cfg,
+      disableFastPath: true,
       onConfirm: async () => {
         confirmCalled = true;
         return false;

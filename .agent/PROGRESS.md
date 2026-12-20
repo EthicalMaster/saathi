@@ -46,6 +46,13 @@
   - T8: Added strict CSP via `src/main/security/csp.ts`, `index.html` meta tag, and Electron `session.defaultSession.webRequest.onHeadersReceived`. Added `docs/SECURITY_NOTES.md` and `test/unit/securityAndDiagnostics.test.ts`.
   - T9: Added `.github/workflows/release.yml` (unsigned NSIS + portable + zip on `v*` tag), expanded `docs/MANUAL_QA.md`.
   - Verified: `npm run verify` PASS (typecheck + ESLint 0 warnings + build + 18/18 test files, 95/95 tests). Live Electron run printed `[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)` with **ZERO** insecure-CSP warnings.
+- 2026-12-20: Fast-Path Intent Router + Broadened Desktop Capabilities (4 atomic commits, each verified & pushed):
+  - `86ba0e3`: Window & app management (`list_windows` with state/hwnd, `focus_window`, graceful `close_window`/`close_app` via `WM_CLOSE` with unsaved-dialog stop, confirmation-gated `force_close`, `minimize`/`maximize`/`restore`/`snap_window`/`show_desktop`/`switch_window`/`list_running_apps`) + open-windows list in every `AgentLoop` observation.
+  - `90b4bed`: Browser control (`new_tab`, `close_tab`, `next_tab`, `prev_tab`, `reload_tab`, `browser_back`, `browser_forward`, `focus_address_bar`, `web_search`, `youtube_search_play`) for Edge/Chrome via shortcuts + URL patterns.
+  - `e8edc25`: System controls (`volume_up`/`down`/`set`/`mute`, `media_control`, `brightness_set` via WMI if supported, `open_settings` with `ms-settings:` allowlist, `open_folder` known folders, `set_timer` + `TimerManager`, `lock_screen`, `sleep_pc`).
+  - Fast-path `IntentRouter` (`src/main/agent/intentRouter.ts`): EN/HI/Hinglish rule matching first, then optional cheap text-only LLM JSON classifier fallback; executes directly with zero screenshots; records `executionPath: 'fast' | 'vision'` and `intentName` on `TaskSummary` and task cards. Multi-step UI tasks fall through cleanly to the vision ReAct loop.
+  - Verified: `npm run verify` PASS (strict `tsc`, ESLint `--max-warnings=0`, Vite + main + `esbuild` preload build, **22/22 test files, 152/152 tests**).
+
 
 
 

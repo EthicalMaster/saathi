@@ -13,6 +13,7 @@ import { defaultTimerManager } from '../desktop/system';
 import type { ChatMessage } from '../providers/types';
 import type { ProviderRouter } from '../providers/router';
 import { SessionAbortController } from './abort';
+import { classifyIntentWithRouter, matchRuleIntent } from './intentRouter';
 import { buildSystemPrompt, detectPromptInjection } from './prompts';
 import { classifyRisk } from './risk';
 import { AGENT_TOOLS } from './tools';
@@ -29,6 +30,8 @@ export interface AgentLoopDependencies {
   driver?: DesktopDriver;
   getDriver?: () => DesktopDriver;
   getConfig: () => AppConfig;
+  /** Disable fast-path intent router (e.g. for tests verifying vision loop directly). */
+  disableFastPath?: boolean;
   onStatus?: (event: AgentStatusEvent) => void;
   onAudit?: (entry: ActionAuditEntry) => void;
   onStep?: (entry: AgentStepLogEntry) => void;
@@ -108,6 +111,8 @@ export class AgentLoop {
     let steps = 0;
     let lastProviderId: string | undefined;
     let lastModelId: string | undefined;
+    let executionPath: 'fast' | 'vision' = 'vision';
+    let intentName: string | undefined;
     let messages: ChatMessage[] = [];
 
     const checkAbort = () => {
@@ -132,6 +137,8 @@ export class AgentLoop {
       providerId: lastProviderId,
       modelId: lastModelId,
       driverMode,
+      executionPath,
+      intentName,
       verdict,
       startedAt,
       endedAt: new Date().toISOString(),
@@ -150,6 +157,129 @@ export class AgentLoop {
     };
 
     try {
+      // --- Fast-path intent router (no screenshots!) ---
+      if (!this.deps.disableFastPath) {
+        const matched =
+          matchRuleIntent(command) ??
+          (await classifyIntentWithRouter(command, this.deps.router, aborter.signal));
+        checkAbort();
+        if (matched) {
+          executionPath = 'fast';
+          intentName = matched.intentName;
+          lastProviderId = matched.providerId ?? 'intent-router';
+          lastModelId = matched.modelId ?? matched.source;
+          steps = 1;
+
+          const risk = classifyRisk(matched.tool, cfg.safety, {
+            activeWindowTitle: undefined,
+            userCommand: command,
+          });
+          if (risk.blocked) {
+            this.recordAudit({
+              taskId,
+              tool: matched.tool.name,
+              summary: `Blocked: ${risk.reason}`,
+              riskLevel: risk.level,
+              approved: false,
+              resultOk: false,
+            });
+            recordStep(matched.tool.name, false, `Blocked: ${risk.reason}`);
+            this.emit({
+              phase: 'error',
+              message: risk.reason,
+              taskId,
+              step: 1,
+              maxSteps: 1,
+              driverMode,
+              executionPath,
+            });
+            return makeSummary('failed', risk.reason, `Blocked (${driverMode})`, 1);
+          }
+
+          if (risk.requiresConfirmation) {
+            const confirmationId = `cfm_${++confirmSeq}`;
+            this.emit({
+              phase: 'awaiting_confirmation',
+              message: `Confirmation required: ${risk.reason}`,
+              taskId,
+              step: 1,
+              maxSteps: 1,
+              confirmationId,
+              risk,
+              driverMode,
+              executionPath,
+            });
+            const approved = this.deps.onConfirm
+              ? await this.deps.onConfirm(confirmationId, matched.tool, risk)
+              : false;
+            checkAbort();
+            if (!approved) {
+              this.recordAudit({
+                taskId,
+                tool: matched.tool.name,
+                summary: `Denied by user: ${risk.reason}`,
+                riskLevel: risk.level,
+                approved: false,
+                resultOk: false,
+              });
+              recordStep(matched.tool.name, false, `Denied: ${risk.reason}`);
+              return makeSummary('aborted', `Denied: ${risk.reason}`, 'Denied', 1);
+            }
+          }
+
+          this.emit({
+            phase: 'acting',
+            message: `Fast path: ${matched.intentName}`,
+            taskId,
+            step: 1,
+            maxSteps: 1,
+            driverMode,
+            executionPath,
+            providerId: lastProviderId,
+            modelId: lastModelId,
+          });
+
+          const fastRes = await this.executeTool(driver, matched.tool);
+          checkAbort();
+          this.recordAudit({
+            taskId,
+            tool: matched.tool.name,
+            summary: fastRes.message,
+            riskLevel: risk.level,
+            approved: true,
+            resultOk: fastRes.ok,
+          });
+          recordStep(matched.tool.name, fastRes.ok, fastRes.message);
+
+          if ('needsUserConfirmation' in fastRes && fastRes.needsUserConfirmation) {
+            this.emit({
+              phase: 'awaiting_confirmation',
+              message: fastRes.message,
+              taskId,
+              step: 1,
+              maxSteps: 1,
+              driverMode,
+              executionPath,
+            });
+            return makeSummary('failed', fastRes.message, `Needs User (${driverMode})`, 1);
+          }
+
+          const verdict = fastRes.ok ? `Done (${driverMode})` : `Failed (${driverMode})`;
+          this.emit({
+            phase: fastRes.ok ? 'done' : 'error',
+            message: `${verdict}: ${fastRes.message}`,
+            taskId,
+            step: 1,
+            maxSteps: 1,
+            driverMode,
+            executionPath,
+            providerId: lastProviderId,
+            modelId: lastModelId,
+          });
+          return makeSummary(fastRes.ok ? 'completed' : 'failed', fastRes.message, verdict, 1);
+        }
+      }
+
       this.emit({
         phase: 'observing',
         message: 'Observing screen...',
@@ -157,6 +287,7 @@ export class AgentLoop {
         step: 0,
         maxSteps,
         driverMode,
+        executionPath,
       });
       const initialScreen = await driver.screenshot();
       const initialWindows = await driver.listWindows().catch(() => []);
