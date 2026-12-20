@@ -61,6 +61,16 @@ export function classifyRisk(
     );
   }
 
+  if (tool.name === 'force_close') {
+    return {
+      level: 'high',
+      actionClass: 'force_close',
+      reason: `Force-closing "${tool.args.name}" will immediately kill the process and lose unsaved work.`,
+      requiresConfirmation: true,
+      blocked: false,
+    };
+  }
+
   if (tool.name === 'key') {
     const combo = tool.args.combo.toLowerCase().replace(/\s+/g, '');
     if (combo === 'alt+f4' || combo === 'ctrl+w' || combo === 'cmd+q') {
@@ -142,6 +152,7 @@ export function classifyRisk(
   const isPassive =
     tool.name === 'screenshot' ||
     tool.name === 'list_windows' ||
+    tool.name === 'list_running_apps' ||
     tool.name === 'read_clipboard' ||
     tool.name === 'wait' ||
     tool.name === 'finish';

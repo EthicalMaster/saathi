@@ -56,6 +56,7 @@ export const RiskActionClassSchema = z.enum([
   'payment',
   'password_entry',
   'close_unsaved',
+  'force_close',
   'shell_command',
   'system_setting',
 ]);
@@ -180,6 +181,58 @@ export const ToolCallInputSchema = z.discriminatedUnion('name', [
       title: z.string().min(1),
     }),
   }),
+  z.object({
+    name: z.literal('close_window'),
+    args: z.object({
+      title: z.string().optional(),
+    }),
+  }),
+  z.object({
+    name: z.literal('close_app'),
+    args: z.object({
+      name: z.string().min(1),
+    }),
+  }),
+  z.object({
+    name: z.literal('force_close'),
+    args: z.object({
+      name: z.string().min(1),
+    }),
+  }),
+  z.object({
+    name: z.literal('minimize_window'),
+    args: z.object({
+      title: z.string().optional(),
+    }),
+  }),
+  z.object({
+    name: z.literal('maximize_window'),
+    args: z.object({
+      title: z.string().optional(),
+    }),
+  }),
+  z.object({
+    name: z.literal('restore_window'),
+    args: z.object({
+      title: z.string().optional(),
+    }),
+  }),
+  z.object({
+    name: z.literal('snap_window'),
+    args: z.object({
+      side: z.enum(['left', 'right']),
+      title: z.string().optional(),
+    }),
+  }),
+  z.object({ name: z.literal('show_desktop'), args: z.object({}).default({}) }),
+  z.object({
+    name: z.literal('switch_window'),
+    args: z.object({
+      direction: z.enum(['next', 'prev']).default('next'),
+      title: z.string().optional(),
+    }),
+  }),
+  z.object({ name: z.literal('list_running_apps'), args: z.object({}).default({}) }),
   z.object({
     name: z.literal('wait'),
     args: z.object({

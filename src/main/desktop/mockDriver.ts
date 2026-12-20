@@ -1,6 +1,6 @@
-import type { WindowInfo } from '../../shared/types';
-import { resolveApp, validateSafeUrl } from './apps';
-import type { DesktopDriver, DisplayBounds, FocusedFieldInfo, ScreenshotResult } from './driver';
+import type { RunningAppInfo, WindowInfo } from '../../shared/types';
+import { resolveApp, resolveCloseTargets, validateSafeUrl } from './apps';
+import type { ActionResult, DesktopDriver, DisplayBounds, FocusedFieldInfo, ScreenshotResult } from './driver';
 import { computeScreenHash } from './screenshot';
 
 export interface MockActionLog {
@@ -23,8 +23,13 @@ export class MockDesktopDriver implements DesktopDriver {
   private focusedField: FocusedFieldInfo = { isPassword: false };
   private visibleText = '';
   private freezeNextChange = false;
+  private simulateUnsavedDialog = false;
   readonly actions: MockActionLog[] = [];
   readonly openedUrls: string[] = [];
+
+  setSimulateUnsavedDialog(enabled: boolean): void {
+    this.simulateUnsavedDialog = enabled;
+  }
 
   setFocusedField(field: FocusedFieldInfo): void {
     this.focusedField = field;
@@ -180,7 +185,7 @@ export class MockDesktopDriver implements DesktopDriver {
     return { ok: true, message: `Opened ${resolved.label}` };
   }
 
-  async focusWindow(title: string): Promise<{ ok: boolean; message: string }> {
+  async focusWindow(title: string): Promise<ActionResult> {
     this.actions.push({
       action: 'focus_window',
       args: { title },
@@ -191,9 +196,212 @@ export class MockDesktopDriver implements DesktopDriver {
       return { ok: false, message: `Window not found: ${title}` };
     }
     this.activeWindowTitle = found.title;
-    this.windows = this.windows.map((w) => ({ ...w, isActive: w.id === found.id }));
+    this.windows = this.windows.map((w) => ({
+      ...w,
+      isActive: w.id === found.id,
+      state: w.id === found.id && w.state === 'minimized' ? 'normal' : w.state,
+    }));
     this.bumpRevision();
     return { ok: true, message: `Focused ${found.title}` };
+  }
+
+  private findTargetWindow(title?: string): WindowInfo | undefined {
+    if (title) {
+      const needle = title.toLowerCase();
+      return this.windows.find(
+        (w) =>
+          w.title.toLowerCase().includes(needle) || w.processName.toLowerCase().includes(needle),
+      );
+    }
+    return this.windows.find((w) => w.isActive) ?? this.windows[0];
+  }
+
+  async closeWindow(title?: string): Promise<ActionResult> {
+    this.actions.push({
+      action: 'close_window',
+      args: { title: title ?? 'active' },
+      timestamp: new Date().toISOString(),
+    });
+    const target = this.findTargetWindow(title);
+    if (!target) {
+      return { ok: false, message: title ? `Window not found: ${title}` : 'No open window to close' };
+    }
+    if (this.simulateUnsavedDialog) {
+      return {
+        ok: false,
+        needsUserConfirmation: true,
+        message: `Unsaved changes dialog detected while closing "${target.title}". Stopped — please save or confirm before closing.`,
+      };
+    }
+    this.windows = this.windows.filter((w) => w.id !== target.id);
+    if (this.windows.length > 0 && !this.windows.some((w) => w.isActive)) {
+      const next = this.windows[this.windows.length - 1]!;
+      next.isActive = true;
+      this.activeWindowTitle = next.title;
+    } else if (this.windows.length === 0) {
+      this.activeWindowTitle = 'Desktop';
+    }
+    this.bumpRevision();
+    return { ok: true, message: `Closed window "${target.title}" gracefully (WM_CLOSE)` };
+  }
+
+  async closeApp(name: string): Promise<ActionResult> {
+    this.actions.push({
+      action: 'close_app',
+      args: { name },
+      timestamp: new Date().toISOString(),
+    });
+    const { processNames, titleHints } = resolveCloseTargets(name);
+    const matches = this.windows.filter((w) => {
+      const p = w.processName.toLowerCase().replace(/\.exe$/i, '');
+      const t = w.title.toLowerCase();
+      return (
+        titleHints.some((hint) => t.includes(hint)) ||
+        (processNames.includes(p) && titleHints.some((hint) => t.includes(hint))) ||
+        processNames.some((pn) => p === pn)
+      );
+    });
+    if (matches.length === 0) {
+      return { ok: false, message: `No running window matched "${name}"` };
+    }
+    if (this.simulateUnsavedDialog) {
+      return {
+        ok: false,
+        needsUserConfirmation: true,
+        message: `Unsaved changes dialog detected while closing "${matches[0]!.title}". Stopped — please save or confirm before closing.`,
+      };
+    }
+    const ids = new Set(matches.map((m) => m.id));
+    this.windows = this.windows.filter((w) => !ids.has(w.id));
+    if (this.windows.length > 0 && !this.windows.some((w) => w.isActive)) {
+      const next = this.windows[this.windows.length - 1]!;
+      next.isActive = true;
+      this.activeWindowTitle = next.title;
+    } else if (this.windows.length === 0) {
+      this.activeWindowTitle = 'Desktop';
+    }
+    this.bumpRevision();
+    return { ok: true, message: `Closed ${matches.length} window(s) for "${name}" gracefully` };
+  }
+
+  async forceClose(name: string): Promise<ActionResult> {
+    this.actions.push({
+      action: 'force_close',
+      args: { name },
+      timestamp: new Date().toISOString(),
+    });
+    const { processNames, titleHints } = resolveCloseTargets(name);
+    const before = this.windows.length;
+    this.windows = this.windows.filter((w) => {
+      const p = w.processName.toLowerCase().replace(/\.exe$/i, '');
+      const t = w.title.toLowerCase();
+      return !(processNames.includes(p) || titleHints.some((h) => t.includes(h)));
+    });
+    if (this.windows.length === before) {
+      return { ok: false, message: `No running process matched "${name}"` };
+    }
+    this.bumpRevision();
+    return { ok: true, message: `Force closed "${name}"` };
+  }
+
+  async minimizeWindow(title?: string): Promise<ActionResult> {
+    this.actions.push({
+      action: 'minimize_window',
+      args: { title: title ?? 'active' },
+      timestamp: new Date().toISOString(),
+    });
+    const target = this.findTargetWindow(title);
+    if (!target) return { ok: false, message: `Window not found: ${title ?? 'active'}` };
+    target.state = 'minimized';
+    target.isActive = false;
+    this.bumpRevision();
+    return { ok: true, message: `Minimized "${target.title}"` };
+  }
+
+  async maximizeWindow(title?: string): Promise<ActionResult> {
+    this.actions.push({
+      action: 'maximize_window',
+      args: { title: title ?? 'active' },
+      timestamp: new Date().toISOString(),
+    });
+    const target = this.findTargetWindow(title);
+    if (!target) return { ok: false, message: `Window not found: ${title ?? 'active'}` };
+    target.state = 'maximized';
+    this.bumpRevision();
+    return { ok: true, message: `Maximized "${target.title}"` };
+  }
+
+  async restoreWindow(title?: string): Promise<ActionResult> {
+    this.actions.push({
+      action: 'restore_window',
+      args: { title: title ?? 'active' },
+      timestamp: new Date().toISOString(),
+    });
+    const target = this.findTargetWindow(title);
+    if (!target) return { ok: false, message: `Window not found: ${title ?? 'active'}` };
+    target.state = 'normal';
+    target.isActive = true;
+    this.activeWindowTitle = target.title;
+    this.bumpRevision();
+    return { ok: true, message: `Restored "${target.title}"` };
+  }
+
+  async snapWindow(side: 'left' | 'right', title?: string): Promise<ActionResult> {
+    this.actions.push({
+      action: 'snap_window',
+      args: { side, title: title ?? 'active' },
+      timestamp: new Date().toISOString(),
+    });
+    const target = this.findTargetWindow(title);
+    if (!target) return { ok: false, message: `Window not found: ${title ?? 'active'}` };
+    target.state = 'normal';
+    target.bounds =
+      side === 'left'
+        ? { x: 0, y: 0, width: 960, height: 1080 }
+        : { x: 960, y: 0, width: 960, height: 1080 };
+    this.bumpRevision();
+    return { ok: true, message: `Snapped "${target.title}" to ${side}` };
+  }
+
+  async showDesktop(): Promise<ActionResult> {
+    this.actions.push({ action: 'show_desktop', args: {}, timestamp: new Date().toISOString() });
+    this.windows = this.windows.map((w) => ({ ...w, state: 'minimized', isActive: false }));
+    this.activeWindowTitle = 'Desktop';
+    this.bumpRevision();
+    return { ok: true, message: 'Showing desktop' };
+  }
+
+  async switchWindow(direction: 'next' | 'prev' = 'next', title?: string): Promise<ActionResult> {
+    if (title) return this.focusWindow(title);
+    this.actions.push({
+      action: 'switch_window',
+      args: { direction },
+      timestamp: new Date().toISOString(),
+    });
+    if (this.windows.length === 0) return { ok: false, message: 'No windows open' };
+    const idx = Math.max(0, this.windows.findIndex((w) => w.isActive));
+    const nextIdx =
+      direction === 'prev'
+        ? (idx - 1 + this.windows.length) % this.windows.length
+        : (idx + 1) % this.windows.length;
+    this.windows = this.windows.map((w, i) => ({ ...w, isActive: i === nextIdx }));
+    this.activeWindowTitle = this.windows[nextIdx]!.title;
+    this.bumpRevision();
+    return { ok: true, message: `Switched to "${this.activeWindowTitle}"` };
+  }
+
+  async listRunningApps(): Promise<RunningAppInfo[]> {
+    const grouped = new Map<string, string[]>();
+    for (const w of this.windows) {
+      const list = grouped.get(w.processName) ?? [];
+      list.push(w.title);
+      grouped.set(w.processName, list);
+    }
+    return [...grouped.entries()].map(([processName, titles]) => ({
+      processName,
+      windowCount: titles.length,
+      titles,
+    }));
   }
 
   async wait(ms: number): Promise<{ ok: boolean; message: string }> {

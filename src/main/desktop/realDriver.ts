@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import type { WindowInfo } from '../../shared/types';
-import { resolveApp, validateSafeUrl } from './apps';
+import type { RunningAppInfo, WindowInfo } from '../../shared/types';
+import { resolveApp, resolveCloseTargets, validateSafeUrl } from './apps';
 import {
   generateCurvedPath,
   normalizedToLogical,
+  type ActionResult,
   type DesktopDriver,
   type DisplayBounds,
   type FocusedFieldInfo,
@@ -363,16 +364,274 @@ export class RealDesktopDriver implements DesktopDriver {
     return { ok: false, message: `openApp unsupported on ${this.platform}` };
   }
 
-  async focusWindow(title: string): Promise<{ ok: boolean; message: string }> {
+  async focusWindow(title: string): Promise<ActionResult> {
     if (this.platform === 'win32') {
       const safe = escapePowerShellSingleQuoted(title);
-      await this.runPowerShell(`
-        $ws = New-Object -ComObject WScript.Shell
-        $null = $ws.AppActivate('${safe}')
+      const out = await this.runPowerShell(`
+        Add-Type -TypeDefinition '
+          using System;
+          using System.Runtime.InteropServices;
+          public class SaathiFocus {
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+            [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+          }'
+        $p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${safe}*' -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+        if ($p) {
+          if ([SaathiFocus]::IsIconic($p.MainWindowHandle)) { [void][SaathiFocus]::ShowWindow($p.MainWindowHandle, 9) }
+          [void][SaathiFocus]::SetForegroundWindow($p.MainWindowHandle)
+          "OK:" + $p.MainWindowTitle
+        } else {
+          $ws = New-Object -ComObject WScript.Shell
+          if ($ws.AppActivate('${safe}')) { "OK:${safe}" } else { "MISS" }
+        }
       `);
-      return { ok: true, message: `Requested focus for "${title}"` };
+      if (out.startsWith('OK:')) {
+        return { ok: true, message: `Focused "${out.slice(3)}"` };
+      }
+      return { ok: false, message: `Window not found: "${title}"` };
     }
     return { ok: false, message: `focusWindow unsupported on ${this.platform}` };
+  }
+
+  private async postWmCloseByQuery(
+    procNames: string[],
+    titleHints: string[],
+  ): Promise<ActionResult> {
+    if (this.platform !== 'win32') {
+      return { ok: false, message: `close unsupported on ${this.platform}` };
+    }
+    const procsJson = escapePowerShellSingleQuoted(JSON.stringify(procNames));
+    const hintsJson = escapePowerShellSingleQuoted(JSON.stringify(titleHints));
+    const out = await this.runPowerShell(`
+      Add-Type -TypeDefinition '
+        using System;
+        using System.Runtime.InteropServices;
+        public class SaathiClose {
+          [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+          [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        }'
+      $procs = '${procsJson}' | ConvertFrom-Json
+      $hints = '${hintsJson}' | ConvertFrom-Json
+      $targets = @(Get-Process | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -ne '' } | Where-Object {
+        $pn = $_.ProcessName.ToLower()
+        $ti = $_.MainWindowTitle.ToLower()
+        $hintMatch = ($hints | Where-Object { $_ -ne '' -and $ti.Contains($_.ToLower()) }).Count -gt 0
+        $procMatch = ($procs | Where-Object { $_ -ne '' -and $pn -eq $_.ToLower() }).Count -gt 0
+        $hintMatch -or ($procMatch -and $hints.Count -eq 0) -or ($procMatch -and $pn -notin @('msedge','chrome','firefox','brave'))
+      })
+      if ($targets.Count -eq 0) {
+        'NONE'
+        exit 0
+      }
+      $closedTitles = @()
+      foreach ($t in $targets) {
+        $closedTitles += $t.MainWindowTitle
+        [void][SaathiClose]::PostMessage($t.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+      }
+      Start-Sleep -Milliseconds 650
+      $stillOpen = @($targets | Where-Object {
+        $p = Get-Process -Id $_.Id -ErrorAction SilentlyContinue
+        $null -ne $p -and $p.MainWindowHandle -ne [IntPtr]::Zero
+      })
+      if ($stillOpen.Count -gt 0) {
+        'UNSAVED:' + ($stillOpen[0].MainWindowTitle)
+      } else {
+        'CLOSED:' + ($closedTitles -join '; ')
+      }
+    `);
+    if (out === 'NONE') {
+      return { ok: false, message: 'No matching open window found to close.' };
+    }
+    if (out.startsWith('UNSAVED:')) {
+      const winTitle = out.slice('UNSAVED:'.length);
+      return {
+        ok: false,
+        needsUserConfirmation: true,
+        message: `Window "${winTitle}" is still open after graceful WM_CLOSE (possible unsaved-changes dialog). Stopped — please check and save or confirm force close.`,
+      };
+    }
+    return { ok: true, message: `Closed gracefully: ${out.slice('CLOSED:'.length)}` };
+  }
+
+  async closeWindow(title?: string): Promise<ActionResult> {
+    if (this.platform === 'win32') {
+      if (title && title.trim()) {
+        return this.postWmCloseByQuery([], [title.trim()]);
+      }
+      const out = await this.runPowerShell(`
+        Add-Type -TypeDefinition '
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public class SaathiCloseActive {
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+            [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+            [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+          }'
+        $hwnd = [SaathiCloseActive]::GetForegroundWindow()
+        if ($hwnd -eq [IntPtr]::Zero) { 'NONE'; exit 0 }
+        $sb = New-Object System.Text.StringBuilder 256
+        [void][SaathiCloseActive]::GetWindowText($hwnd, $sb, 256)
+        $title = $sb.ToString()
+        [void][SaathiCloseActive]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+        Start-Sleep -Milliseconds 650
+        if ([SaathiCloseActive]::IsWindow($hwnd)) {
+          'UNSAVED:' + $title
+        } else {
+          'CLOSED:' + $title
+        }
+      `);
+      if (out === 'NONE') return { ok: false, message: 'No active window to close.' };
+      if (out.startsWith('UNSAVED:')) {
+        return {
+          ok: false,
+          needsUserConfirmation: true,
+          message: `Active window "${out.slice(8)}" did not close on WM_CLOSE (possible unsaved-changes dialog). Stopped — please save or confirm before closing.`,
+        };
+      }
+      return { ok: true, message: `Closed active window "${out.slice(7)}" gracefully.` };
+    }
+    if (this.platform === 'darwin') {
+      await this.runOsascript('tell application "System Events" to keystroke "w" using command down');
+      return { ok: true, message: 'Sent close window command (macOS)' };
+    }
+    return { ok: false, message: `closeWindow unsupported on ${this.platform}` };
+  }
+
+  async closeApp(name: string): Promise<ActionResult> {
+    if (this.platform === 'win32') {
+      const { processNames, titleHints } = resolveCloseTargets(name);
+      return this.postWmCloseByQuery(processNames, titleHints);
+    }
+    if (this.platform === 'darwin') {
+      const resolved = resolveApp(name, 'darwin');
+      await this.runOsascript(`tell application "${resolved.target}" to quit`);
+      return { ok: true, message: `Quit ${resolved.label}` };
+    }
+    return { ok: false, message: `closeApp unsupported on ${this.platform}` };
+  }
+
+  async forceClose(name: string): Promise<ActionResult> {
+    if (this.platform === 'win32') {
+      const { processNames } = resolveCloseTargets(name);
+      const procsJson = escapePowerShellSingleQuoted(JSON.stringify(processNames));
+      const out = await this.runPowerShell(`
+        $procs = '${procsJson}' | ConvertFrom-Json
+        $killed = @()
+        foreach ($pn in $procs) {
+          $found = Get-Process -Name $pn -ErrorAction SilentlyContinue
+          if ($found) {
+            Stop-Process -Name $pn -Force -ErrorAction SilentlyContinue
+            $killed += $pn
+          }
+        }
+        if ($killed.Count -eq 0) { 'NONE' } else { 'KILLED:' + ($killed -join ', ') }
+      `);
+      if (out === 'NONE') return { ok: false, message: `No running process matched "${name}"` };
+      return { ok: true, message: `Force closed: ${out.slice(7)}` };
+    }
+    return { ok: false, message: `forceClose unsupported on ${this.platform}` };
+  }
+
+  private async setWindowShowState(cmdShow: number, label: string, title?: string): Promise<ActionResult> {
+    if (this.platform !== 'win32') {
+      return { ok: false, message: `${label} unsupported on ${this.platform}` };
+    }
+    const safe = escapePowerShellSingleQuoted(title ?? '');
+    const out = await this.runPowerShell(`
+      Add-Type -TypeDefinition '
+        using System;
+        using System.Runtime.InteropServices;
+        public class SaathiWinState {
+          [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+          [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        }'
+      $hwnd = [IntPtr]::Zero
+      if ('${safe}' -ne '') {
+        $p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${safe}*' -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+        if ($p) { $hwnd = $p.MainWindowHandle }
+      } else {
+        $hwnd = [SaathiWinState]::GetForegroundWindow()
+      }
+      if ($hwnd -eq [IntPtr]::Zero) { 'NONE' } else { [void][SaathiWinState]::ShowWindow($hwnd, ${cmdShow}); 'OK' }
+    `);
+    return out === 'OK'
+      ? { ok: true, message: `${label}${title ? ` "${title}"` : ' active window'}` }
+      : { ok: false, message: `Window not found for ${label}` };
+  }
+
+  async minimizeWindow(title?: string): Promise<ActionResult> {
+    return this.setWindowShowState(6, 'Minimized', title);
+  }
+
+  async maximizeWindow(title?: string): Promise<ActionResult> {
+    return this.setWindowShowState(3, 'Maximized', title);
+  }
+
+  async restoreWindow(title?: string): Promise<ActionResult> {
+    return this.setWindowShowState(9, 'Restored', title);
+  }
+
+  async snapWindow(side: 'left' | 'right', title?: string): Promise<ActionResult> {
+    if (this.platform !== 'win32') {
+      return { ok: false, message: `snapWindow unsupported on ${this.platform}` };
+    }
+    if (title) {
+      await this.focusWindow(title);
+      await this.wait(120);
+    }
+    const vk = side === 'left' ? '0x25' : '0x27';
+    await this.runPowerShell(`
+      Add-Type -TypeDefinition '
+        using System.Runtime.InteropServices;
+        public class SaathiKeys {
+          [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo);
+        }'
+      [SaathiKeys]::keybd_event(0x5B, 0, 0, 0)
+      [SaathiKeys]::keybd_event(${vk}, 0, 0, 0)
+      Start-Sleep -Milliseconds 40
+      [SaathiKeys]::keybd_event(${vk}, 0, 2, 0)
+      [SaathiKeys]::keybd_event(0x5B, 0, 2, 0)
+    `);
+    return { ok: true, message: `Snapped ${title ? `"${title}"` : 'active window'} to ${side}` };
+  }
+
+  async showDesktop(): Promise<ActionResult> {
+    if (this.platform !== 'win32') {
+      return { ok: false, message: `showDesktop unsupported on ${this.platform}` };
+    }
+    await this.runPowerShell(`(New-Object -ComObject Shell.Application).ToggleDesktop()`);
+    return { ok: true, message: 'Toggled desktop (Show Desktop)' };
+  }
+
+  async switchWindow(direction: 'next' | 'prev' = 'next', title?: string): Promise<ActionResult> {
+    if (title) return this.focusWindow(title);
+    if (this.platform !== 'win32') {
+      return { ok: false, message: `switchWindow unsupported on ${this.platform}` };
+    }
+    const combo = direction === 'prev' ? '%+{TAB}' : '%{TAB}';
+    await this.runPowerShell(`
+      Add-Type -AssemblyName System.Windows.Forms
+      [System.Windows.Forms.SendKeys]::SendWait('${combo}')
+    `);
+    return { ok: true, message: `Switched window (${direction})` };
+  }
+
+  async listRunningApps(): Promise<RunningAppInfo[]> {
+    const windows = await this.listWindows();
+    const grouped = new Map<string, string[]>();
+    for (const w of windows) {
+      const list = grouped.get(w.processName) ?? [];
+      list.push(w.title);
+      grouped.set(w.processName, list);
+    }
+    return [...grouped.entries()].map(([processName, titles]) => ({
+      processName,
+      windowCount: titles.length,
+      titles,
+    }));
   }
 
   async wait(ms: number): Promise<{ ok: boolean; message: string }> {
@@ -406,21 +665,25 @@ export class RealDesktopDriver implements DesktopDriver {
     if (this.platform === 'win32') {
       try {
         const out = await this.runPowerShell(`
-          Get-Process | Where-Object { $_.MainWindowTitle -ne '' } |
-            Select-Object @{n='id';e={[string]$_.Id}}, @{n='title';e={$_.MainWindowTitle}}, @{n='processName';e={$_.ProcessName}} |
+          Add-Type -TypeDefinition '
+            using System;
+            using System.Runtime.InteropServices;
+            public class SaathiWinInfo {
+              [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+              [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+              [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
+            }'
+          $fg = [SaathiWinInfo]::GetForegroundWindow()
+          Get-Process | Where-Object { $_.MainWindowTitle -ne '' -and $_.MainWindowHandle -ne [IntPtr]::Zero } |
+            Select-Object @{n='id';e={[string]$_.Id}}, @{n='title';e={$_.MainWindowTitle}}, @{n='processName';e={$_.ProcessName}}, @{n='hwnd';e={[string]$_.MainWindowHandle}}, @{n='isActive';e={$_.MainWindowHandle -eq $fg}}, @{n='state';e={ if ([SaathiWinInfo]::IsIconic($_.MainWindowHandle)) { 'minimized' } elseif ([SaathiWinInfo]::IsZoomed($_.MainWindowHandle)) { 'maximized' } else { 'normal' } }} |
             ConvertTo-Json -Compress
         `);
         if (!out) return [];
         const parsed = JSON.parse(out) as
-          | { id: string; title: string; processName: string }
-          | Array<{ id: string; title: string; processName: string }>;
+          | WindowInfo
+          | WindowInfo[];
         const arr = Array.isArray(parsed) ? parsed : [parsed];
-        return arr.map((w, idx) => ({
-          id: w.id,
-          title: w.title,
-          processName: w.processName,
-          isActive: idx === 0,
-        }));
+        return arr;
       } catch {
         return [];
       }

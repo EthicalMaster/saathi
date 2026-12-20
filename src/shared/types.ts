@@ -70,6 +70,7 @@ export type RiskActionClass =
   | 'payment'
   | 'password_entry'
   | 'close_unsaved'
+  | 'force_close'
   | 'shell_command'
   | 'system_setting';
 
@@ -122,6 +123,8 @@ export interface TaskSummary {
   providerId?: string;
   modelId?: string;
   driverMode: 'Real' | 'Mock';
+  executionPath?: 'fast' | 'vision';
+  intentName?: string;
   verdict: string;
   startedAt: string;
   endedAt?: string;
@@ -165,6 +168,7 @@ export interface AgentStatusEvent {
   providerId?: string;
   modelId?: string;
   driverMode?: 'Real' | 'Mock';
+  executionPath?: 'fast' | 'vision';
   confirmationId?: string;
   risk?: RiskAssessment;
 }
@@ -185,7 +189,15 @@ export interface WindowInfo {
   title: string;
   processName: string;
   isActive: boolean;
+  state?: 'normal' | 'minimized' | 'maximized';
+  hwnd?: string;
   bounds?: { x: number; y: number; width: number; height: number };
+}
+
+export interface RunningAppInfo {
+  processName: string;
+  windowCount: number;
+  titles: string[];
 }
 
 export type WakeMode = 'vosk' | 'ptt' | 'typed';

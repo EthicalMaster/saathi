@@ -104,6 +104,81 @@ export const AGENT_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'close_window',
+    description:
+      'Gracefully close a window using WM_CLOSE (stops and asks the user if an unsaved-changes dialog appears).',
+    parameters: {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+    },
+  },
+  {
+    name: 'close_app',
+    description: 'Gracefully close an application by friendly name or process name (never force-kills).',
+    parameters: {
+      type: 'object',
+      properties: { name: { type: 'string' } },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'force_close',
+    description: 'Force terminate a process (ALWAYS requires explicit user confirmation).',
+    parameters: {
+      type: 'object',
+      properties: { name: { type: 'string' } },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'minimize_window',
+    description: 'Minimize the active window or a window matching title.',
+    parameters: { type: 'object', properties: { title: { type: 'string' } } },
+  },
+  {
+    name: 'maximize_window',
+    description: 'Maximize the active window or a window matching title.',
+    parameters: { type: 'object', properties: { title: { type: 'string' } } },
+  },
+  {
+    name: 'restore_window',
+    description: 'Restore a minimized/maximized window.',
+    parameters: { type: 'object', properties: { title: { type: 'string' } } },
+  },
+  {
+    name: 'snap_window',
+    description: 'Snap the active or matching window to the left or right half of the screen.',
+    parameters: {
+      type: 'object',
+      properties: {
+        side: { type: 'string', enum: ['left', 'right'] },
+        title: { type: 'string' },
+      },
+      required: ['side'],
+    },
+  },
+  {
+    name: 'show_desktop',
+    description: 'Minimize all windows and show the desktop.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'switch_window',
+    description: 'Switch to the next/previous window or a named window.',
+    parameters: {
+      type: 'object',
+      properties: {
+        direction: { type: 'string', enum: ['next', 'prev'] },
+        title: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'list_running_apps',
+    description: 'List currently running GUI apps grouped by process name.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
     name: 'wait',
     description: 'Wait for a short duration in milliseconds for UI updates or page loads.',
     parameters: {

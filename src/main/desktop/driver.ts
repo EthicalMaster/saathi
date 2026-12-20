@@ -1,4 +1,11 @@
-import type { WindowInfo } from '../../shared/types';
+import type { RunningAppInfo, WindowInfo } from '../../shared/types';
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+  /** Set when an unsaved-changes dialog stopped a graceful close and requires user decision. */
+  needsUserConfirmation?: boolean;
+}
 
 export interface DisplayBounds {
   /** Logical origin X in virtual desktop coordinates */
@@ -52,13 +59,23 @@ export interface DesktopDriver {
   type(text: string, pressEnter?: boolean): Promise<{ ok: boolean; message: string }>;
   key(combo: string): Promise<{ ok: boolean; message: string }>;
   scroll(direction: 'up' | 'down' | 'left' | 'right', amount?: number): Promise<{ ok: boolean; message: string }>;
-  openApp(name: string): Promise<{ ok: boolean; message: string }>;
-  focusWindow(title: string): Promise<{ ok: boolean; message: string }>;
-  wait(ms: number): Promise<{ ok: boolean; message: string }>;
+  openApp(name: string): Promise<ActionResult>;
+  focusWindow(title: string): Promise<ActionResult>;
+  closeWindow(title?: string): Promise<ActionResult>;
+  closeApp(name: string): Promise<ActionResult>;
+  forceClose(name: string): Promise<ActionResult>;
+  minimizeWindow(title?: string): Promise<ActionResult>;
+  maximizeWindow(title?: string): Promise<ActionResult>;
+  restoreWindow(title?: string): Promise<ActionResult>;
+  snapWindow(side: 'left' | 'right', title?: string): Promise<ActionResult>;
+  showDesktop(): Promise<ActionResult>;
+  switchWindow(direction?: 'next' | 'prev', title?: string): Promise<ActionResult>;
+  listRunningApps(): Promise<RunningAppInfo[]>;
+  wait(ms: number): Promise<ActionResult>;
   readClipboard(): Promise<string>;
-  writeClipboard(text: string): Promise<{ ok: boolean; message: string }>;
+  writeClipboard(text: string): Promise<ActionResult>;
   listWindows(): Promise<WindowInfo[]>;
-  openUrl(url: string): Promise<{ ok: boolean; message: string }>;
+  openUrl(url: string): Promise<ActionResult>;
   getFocusedField(): Promise<FocusedFieldInfo>;
 }
 

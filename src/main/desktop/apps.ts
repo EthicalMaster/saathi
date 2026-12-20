@@ -53,6 +53,48 @@ export function resolveApp(name: string, platform: NodeJS.Platform = process.pla
   };
 }
 
+const APP_PROCESS_ALIASES: Record<string, string[]> = {
+  notepad: ['notepad'],
+  calculator: ['calculatorapp', 'calculator', 'calc', 'applicationframehost'],
+  calc: ['calculatorapp', 'calculator', 'calc', 'applicationframehost'],
+  paint: ['mspaint'],
+  explorer: ['explorer'],
+  'file explorer': ['explorer'],
+  chrome: ['chrome'],
+  'google chrome': ['chrome'],
+  edge: ['msedge'],
+  'microsoft edge': ['msedge'],
+  firefox: ['firefox'],
+  vscode: ['code'],
+  'vs code': ['code'],
+  browser: ['msedge', 'chrome', 'firefox', 'brave'],
+  youtube: ['msedge', 'chrome', 'firefox', 'brave'],
+  gmail: ['msedge', 'chrome', 'firefox', 'brave'],
+  whatsapp: ['whatsapp', 'msedge', 'chrome'],
+  spotify: ['spotify', 'msedge', 'chrome'],
+  github: ['msedge', 'chrome', 'firefox', 'brave'],
+};
+
+/**
+ * Resolve friendly app name to candidate process/title match terms for graceful closing.
+ */
+export function resolveCloseTargets(name: string): {
+  processNames: string[];
+  titleHints: string[];
+} {
+  const key = name.trim().toLowerCase();
+  const processNames = APP_PROCESS_ALIASES[key] ?? [key.replace(/\.exe$/i, '')];
+  const titleHints = [key];
+  if (key === 'calc') titleHints.push('calculator');
+  if (key === 'vscode') titleHints.push('visual studio code');
+  if (key === 'vs code') titleHints.push('visual studio code');
+  if (key === 'youtube') titleHints.push('youtube');
+  if (key === 'gmail') titleHints.push('gmail');
+  if (key === 'chrome') titleHints.push('google chrome');
+  if (key === 'edge') titleHints.push('microsoft edge');
+  return { processNames, titleHints };
+}
+
 export function validateSafeUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
