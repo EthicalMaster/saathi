@@ -1,5 +1,7 @@
 # Saathi
 
+[![CI](https://github.com/EthicalMaster/saathi/actions/workflows/ci.yml/badge.svg)](https://github.com/EthicalMaster/saathi/actions/workflows/ci.yml)
+
 **Saathi** is a hands-free voice desktop assistant for **Windows (primary)** and **macOS (secondary)** built with Electron, TypeScript (strict), and React. Say **"Hey Saathi"** (or press `Ctrl+Space` for the floating command bar), speak in **Hindi, English, or Hinglish**, and Saathi observes your screen and executes tasks using a **ReAct loop** with multi-provider fallback chains and hard safety rails.
 
 > Working name is defined in a single place: [`src/shared/brand.ts`](src/shared/brand.ts).
@@ -58,12 +60,13 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 | --- | --- |
 | `npm run dev` | Start Vite dev server + Electron |
 | `npm start` | Build and launch Electron app |
-| `npm run verify` | Typecheck + ESLint + Vitest unit/integration/UI tests + build |
+| `npm run verify` | Typecheck + ESLint + build (Vite, main, sandbox-safe preload) + Vitest tests |
 | `npm run test:live` | Opt-in live API smoke tests (skips cleanly without keys) |
 | `npm run doctor` | Check Node version, config, keys, platform permissions, Vosk & Ollama |
 | `npm run audit:secrets` | Scan repository for hardcoded API key patterns |
 | `npm run smoke:notepad` | Manual-only Windows smoke script (opens Notepad and types test text) |
 | `npm run package:win` | Build Windows NSIS installer + portable executable |
+| `npm run package:win:unsigned` | Build Windows installer locally without code signing |
 | `npm run package:mac` | Build macOS DMG + zip |
 
 ## Documentation

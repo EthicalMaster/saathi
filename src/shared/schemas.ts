@@ -10,6 +10,7 @@ export const CapabilitySchema = z.enum([
   'tts',
   'embedding',
   'realtime',
+  'untagged',
 ]);
 
 export const ProviderIdSchema = z.enum([

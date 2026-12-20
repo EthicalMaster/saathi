@@ -10,6 +10,7 @@ import type {
   HealthStatus,
   ModelInfo,
   ProviderId,
+  ProviderRefreshProgressEvent,
   RiskActionClass,
   TaskSummary,
   WakeStatus,
@@ -73,6 +74,11 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [keyDrafts, setKeyDrafts] = useState<Partial<Record<ProviderId, string>>>({});
   const [modelSearch, setModelSearch] = useState('');
   const [capFilter, setCapFilter] = useState<Capability | 'all'>('all');
+  const [showAll, setShowAll] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshProgress, setRefreshProgress] = useState<
+    Partial<Record<ProviderId, ProviderRefreshProgressEvent>>
+  >({});
   const [customModelId, setCustomModelId] = useState('');
   const [customModelProvider, setCustomModelProvider] = useState<ProviderId>('openai-compat');
   const [commandInput, setCommandInput] = useState('');
@@ -102,6 +108,9 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
       setTasks(tsk);
       setWakeStatus(wk);
     })();
+    return api.onRefreshProgress((evt) => {
+      setRefreshProgress((prev) => ({ ...prev, [evt.providerId]: evt }));
+    });
   }, [api]);
 
   const refreshLogs = async () => {
@@ -140,10 +149,35 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
     notify(`${providerId}: ${res.ok ? 'Connected' : res.message ?? 'Failed'}`);
   };
 
-  const handleRefreshModels = async () => {
-    const refreshed = await api.refreshModels();
-    setModels(refreshed);
-    notify(`Models refreshed (${refreshed.length} total).`);
+  const handleRefreshModels = async (providerId?: ProviderId) => {
+    setRefreshing(true);
+    try {
+      const response = await api.refreshModels(providerId);
+      setModels(response.models);
+      setRefreshProgress((prev) => {
+        const next = { ...prev };
+        for (const r of response.results) {
+          next[r.providerId] = {
+            providerId: r.providerId,
+            status: r.ok ? 'done' : 'error',
+            result: r,
+          };
+        }
+        return next;
+      });
+      await refreshLogs();
+      const failed = response.results.filter((r) => !r.ok).length;
+      const totalFound = response.results.reduce((sum, r) => sum + r.foundCount, 0);
+      notify(
+        failed > 0
+          ? `Refreshed: ${totalFound} found, ${response.models.length} shown (${failed} provider failed).`
+          : `Models refreshed: ${totalFound} found, ${response.models.length} shown.`,
+      );
+    } catch (err) {
+      notify(`Refresh failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const handleAddCustomModel = async (e: React.FormEvent) => {
@@ -173,7 +207,11 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
     setConfig(updated);
   };
 
+  const untaggedCount = models.filter((m) => m.capabilities.includes('untagged')).length;
+
   const filteredModels = models.filter((m) => {
+    const isUntagged = m.capabilities.includes('untagged');
+    if (!showAll && isUntagged && capFilter !== 'untagged') return false;
     const matchesSearch =
       !modelSearch.trim() ||
       m.id.toLowerCase().includes(modelSearch.toLowerCase()) ||
@@ -369,11 +407,59 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
 
             <div className="card">
               <div className="card-header">
-                <h3>Models ({filteredModels.length})</h3>
-                <button type="button" className="btn-secondary" onClick={() => void handleRefreshModels()}>
-                  Refresh Models
+                <div>
+                  <h3>
+                    Models ({filteredModels.length} shown / {models.length} total)
+                  </h3>
+                  {untaggedCount > 0 && (
+                    <p className="muted">
+                      {untaggedCount} untagged model{untaggedCount === 1 ? '' : 's'}{' '}
+                      {showAll ? 'shown' : 'hidden — enable "Show all" to view'}.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={refreshing}
+                  onClick={() => void handleRefreshModels()}
+                >
+                  {refreshing ? 'Refreshing…' : 'Refresh Models'}
                 </button>
               </div>
+
+              {Object.keys(refreshProgress).length > 0 && (
+                <ul className="refresh-status-list" aria-label="Per-provider refresh status">
+                  {PROVIDERS.map((p) => {
+                    const entry = refreshProgress[p.id];
+                    if (!entry) return null;
+                    const r = entry.result;
+                    return (
+                      <li
+                        key={p.id}
+                        className={`refresh-status-row refresh-${entry.status}`}
+                      >
+                        <strong>{p.label}</strong>
+                        {entry.status === 'loading' && <span>Loading…</span>}
+                        {entry.status === 'pending' && <span>Queued…</span>}
+                        {entry.status === 'done' && r && (
+                          <span>
+                            Found {r.foundCount}, shown {r.shownCount}
+                            {r.pagesFetched > 0 ? ` (${r.pagesFetched}p)` : ''} · {r.latencyMs}ms
+                            {r.cacheBypassed ? ' · live' : ' · cached'}
+                          </span>
+                        )}
+                        {entry.status === 'error' && r && (
+                          <span className="refresh-error-text">
+                            Error (shown {r.shownCount}): {r.error}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
               <div className="inline-form">
                 <input
                   type="search"
@@ -391,9 +477,21 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                   <option value="vision">vision</option>
                   <option value="tools">tools</option>
                   <option value="text">text</option>
+                  <option value="json">json</option>
                   <option value="stt">stt</option>
                   <option value="tts">tts</option>
+                  <option value="embedding">embedding</option>
+                  <option value="realtime">realtime</option>
+                  <option value="untagged">untagged</option>
                 </select>
+                <label className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={showAll}
+                    onChange={(e) => setShowAll(e.target.checked)}
+                  />
+                  Show all
+                </label>
               </div>
               <table className="data-table">
                 <thead>
@@ -413,7 +511,10 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                       </td>
                       <td>
                         {m.capabilities.map((cap) => (
-                          <span key={cap} className="cap-badge">
+                          <span
+                            key={cap}
+                            className={`cap-badge ${cap === 'untagged' ? 'cap-untagged' : ''}`}
+                          >
                             {cap}
                           </span>
                         ))}
@@ -603,6 +704,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                       <th>Provider / Model</th>
                       <th>Outcome</th>
                       <th>Latency</th>
+                      <th>Error</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -615,6 +717,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                         </td>
                         <td>{a.outcome}</td>
                         <td>{a.latencyMs}ms</td>
+                        <td className="muted">{a.errorMessage ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>

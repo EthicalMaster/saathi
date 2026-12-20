@@ -10,7 +10,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm run build:renderer && npm run build:main",
     "build:renderer": "vite build",
-    "build:main": "tsc -p tsconfig.main.json",
+    "build:main": "tsc -p tsconfig.main.json && node scripts/build-preload.mjs",
     "start": "npm run build && electron .",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
     "lint": "eslint src test scripts --max-warnings=0",
@@ -19,7 +19,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:live": "vitest run --config vitest.live.config.ts",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "verify": "npm run typecheck && npm run lint && npm run build && npm run test",
     "doctor": "node --import tsx scripts/doctor.ts",
     "smoke:notepad": "node --import tsx scripts/smoke-notepad.ts",
     "audit:secrets": "node scripts/audit-secrets.mjs",
@@ -41,7 +41,7 @@
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.5",
     "@vitejs/plugin-react": "4.3.4",
-    "electron": "35.0.0",
+    "electron": "^35.0.0",
     "electron-builder": "25.1.8",
     "eslint": "9.22.0",
     "eslint-config-prettier": "10.1.1",
@@ -87,5 +87,9 @@
         "NSScreenCaptureUsageDescription": "Saathi needs screen recording access to see and control your desktop."
       }
     }
+  },
+  "allowScripts": {
+    "electron@35.0.0": true,
+    "esbuild@0.25.12": true
   }
 }

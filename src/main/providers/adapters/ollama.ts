@@ -3,10 +3,16 @@ import {
   normalizeThrownError,
 } from '../errors';
 import {
+  MAX_PAGINATION_PAGES,
+  resolveNextPage,
+  type GenericPageMeta,
+} from '../pagination';
+import {
   inferCapabilitiesFromModelId,
   type ChatRequest,
   type ChatResponse,
   type HealthStatus,
+  type ListModelsOptions,
   type ModelInfo,
   type ProviderAdapter,
 } from '../types';
@@ -18,7 +24,7 @@ export interface OllamaAdapterOptions {
   timeoutMs?: number;
 }
 
-interface OllamaTagsResponse {
+interface OllamaTagsResponse extends GenericPageMeta {
   models?: Array<{ name: string; size?: number }>;
 }
 
@@ -42,26 +48,54 @@ export class OllamaAdapter implements ProviderAdapter {
     });
   }
 
-  async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
-    try {
-      const res = await this.fetchFn(`${this.baseUrl}/api/tags`, { method: 'GET', signal });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
+  async listModels(signal?: AbortSignal, opts?: ListModelsOptions): Promise<ModelInfo[]> {
+    const endpoint = `${this.baseUrl}/api/tags`;
+    const byId = new Map<string, ModelInfo>();
+    const seenTokens = new Set<string>();
+    let currentUrl: string | undefined = endpoint;
+
+    for (let page = 1; currentUrl && page <= MAX_PAGINATION_PAGES; page++) {
+      try {
+        const res = await this.fetchFn(currentUrl, { method: 'GET', signal });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
+        }
+        const data = (await res.json()) as OllamaTagsResponse;
+        const pageItems = data.models ?? [];
+        for (const m of pageItems) {
+          if (!m?.name) continue;
+          byId.set(m.name, {
+            id: m.name,
+            providerId: 'ollama' as const,
+            name: `${m.name} (local)`,
+            capabilities: inferCapabilitiesFromModelId(m.name),
+            priceTier: 'free' as const,
+            latencyTier: 'slow' as const,
+            source: 'discovered' as const,
+          });
+        }
+        opts?.onPage?.(page, byId.size);
+
+        const next = resolveNextPage({
+          baseUrl: endpoint,
+          currentUrl,
+          meta: data,
+          linkHeader: res.headers.get('link'),
+          pageItemCount: pageItems.length,
+          accumulatedCount: byId.size,
+        });
+        if (!next || seenTokens.has(next.tokenKey)) {
+          break;
+        }
+        seenTokens.add(next.tokenKey);
+        currentUrl = next.url;
+      } catch (err) {
+        throw normalizeThrownError(this.id, err);
       }
-      const data = (await res.json()) as OllamaTagsResponse;
-      return (data.models ?? []).map((m) => ({
-        id: m.name,
-        providerId: 'ollama' as const,
-        name: `${m.name} (local)`,
-        capabilities: inferCapabilitiesFromModelId(m.name),
-        priceTier: 'free' as const,
-        latencyTier: 'slow' as const,
-        source: 'discovered' as const,
-      }));
-    } catch (err) {
-      throw normalizeThrownError(this.id, err);
     }
+
+    return [...byId.values()];
   }
 
   async chat(req: ChatRequest): Promise<ChatResponse> {

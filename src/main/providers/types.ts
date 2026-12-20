@@ -100,9 +100,14 @@ export interface AudioOutput {
   model: string;
 }
 
+export interface ListModelsOptions {
+  signal?: AbortSignal;
+  onPage?: (page: number, accumulatedCount: number) => void;
+}
+
 export interface ProviderAdapter {
   id: ProviderId;
-  listModels(signal?: AbortSignal): Promise<ModelInfo[]>;
+  listModels(signal?: AbortSignal, opts?: ListModelsOptions): Promise<ModelInfo[]>;
   chat(req: ChatRequest): Promise<ChatResponse>;
   transcribe?(audio: AudioInput, opts?: TranscribeOptions): Promise<Transcript>;
   speak?(text: string, opts?: SpeakOptions): Promise<AudioOutput>;
@@ -114,16 +119,18 @@ export function inferCapabilitiesFromModelId(modelId: string, ownedBy?: string):
   if (lower.includes('whisper') || lower.includes('distil-whisper')) {
     return ['stt'];
   }
-  if (lower.includes('tts') || lower.includes('playai')) {
+  if (lower.includes('tts') || lower.includes('playai') || lower.includes('orpheus')) {
     return ['tts'];
   }
-  if (lower.includes('embed')) {
+  if (lower.includes('embed') || lower.includes('bge-') || lower.includes('e5-')) {
     return ['embedding'];
   }
-  const caps = new Set<Capability>(['text']);
+  const isGuard = lower.includes('guard') || lower.includes('safeguard') || lower.includes('moderation');
   const looksVision =
     lower.includes('vision') ||
-    lower.includes('vl') ||
+    lower.includes('-vl') ||
+    lower.includes('vl:') ||
+    lower.includes('2.5vl') ||
     lower.includes('llava') ||
     lower.includes('llama-4-scout') ||
     lower.includes('llama-4-maverick') ||
@@ -131,14 +138,32 @@ export function inferCapabilitiesFromModelId(modelId: string, ownedBy?: string):
     lower.includes('qwen2.5vl') ||
     lower.includes('qwen2-vl') ||
     lower.includes('gpt-4o') ||
+    lower.includes('gpt-4.1') ||
+    lower.includes('gpt-5') ||
     lower.includes('gemini') ||
     lower.includes('pixtral') ||
-    lower.includes('gemma-3');
+    lower.includes('gemma-3') ||
+    lower.includes('claude-3') ||
+    lower.includes('claude-4') ||
+    lower.includes('claude-sonnet') ||
+    lower.includes('claude-opus') ||
+    lower.includes('claude-haiku');
 
+  const looksTextKnown =
+    looksVision ||
+    isGuard ||
+    /\b(llama|qwen|mistral|mixtral|deepseek|gemma|gpt-|o1|o3|o4|claude|command-r|phi-|yi-|solar|compound|allam|kimi|glm|nemotron)\b/i.test(
+      lower,
+    );
+
+  if (!looksTextKnown) {
+    return ['untagged'];
+  }
+
+  const caps = new Set<Capability>(['text']);
   if (looksVision) {
     caps.add('vision');
   }
-  const isGuard = lower.includes('guard') || lower.includes('safeguard');
   if (!isGuard) {
     caps.add('tools');
     caps.add('json');

@@ -121,7 +121,7 @@ export class ProviderRouter {
     });
   }
 
-  private recordAttempt(entry: Omit<AttemptLogEntry, 'id' | 'timestamp'>): void {
+  recordAttempt(entry: Omit<AttemptLogEntry, 'id' | 'timestamp'>): void {
     this.attemptLog.push({
       ...entry,
       id: `att_${++attemptCounter}`,

@@ -1,8 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS, type SaathiApi } from '../shared/ipc';
-import type { AgentStatusEvent } from '../shared/types';
+import type { AgentStatusEvent, ProviderRefreshProgressEvent } from '../shared/types';
 
 const api: SaathiApi = {
+  ping: () => ipcRenderer.invoke(IPC_CHANNELS.APP_PING),
   getConfig: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET),
   updateConfig: (patch) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_UPDATE, patch),
   exportConfig: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_EXPORT),
@@ -12,6 +13,15 @@ const api: SaathiApi = {
   clearSecret: (providerId) => ipcRenderer.invoke(IPC_CHANNELS.SECRET_CLEAR, providerId),
   checkProviderHealth: (providerId) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_HEALTH, providerId),
   refreshModels: (providerId) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_REFRESH_MODELS, providerId),
+  onRefreshProgress: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: ProviderRefreshProgressEvent) => {
+      cb(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.PROVIDER_REFRESH_PROGRESS, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.PROVIDER_REFRESH_PROGRESS, listener);
+    };
+  },
   listModels: () => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_LIST_MODELS),
   addCustomModel: (model) => ipcRenderer.invoke(IPC_CHANNELS.PROVIDER_ADD_CUSTOM_MODEL, model),
   updateChain: (key, entries) => ipcRenderer.invoke(IPC_CHANNELS.CHAIN_UPDATE, key, entries),

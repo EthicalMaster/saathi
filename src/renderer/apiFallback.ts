@@ -1,12 +1,22 @@
 import type { SaathiApi, SecretStatusMap } from '@shared/ipc';
 import type { AppConfig } from '@shared/schemas';
-import type { AgentStatusEvent, TaskSummary } from '@shared/types';
+import type { AgentStatusEvent, ModelInfo, ProviderRefreshProgressEvent, TaskSummary } from '@shared/types';
 import defaultConfig from '../../config/providers.default.json';
 
 export function createBrowserFallbackApi(): SaathiApi {
   let config = defaultConfig as AppConfig;
   const listeners = new Set<(evt: AgentStatusEvent) => void>();
+  const refreshListeners = new Set<(evt: ProviderRefreshProgressEvent) => void>();
   const tasks: TaskSummary[] = [];
+  let models: ModelInfo[] = [
+    {
+      id: 'mock-vision-tools-v1',
+      providerId: 'mock',
+      name: 'Mock Vision + Tools',
+      capabilities: ['text', 'vision', 'tools', 'json'],
+      source: 'seed',
+    },
+  ];
   const secrets: SecretStatusMap = {
     groq: { configured: false, masked: '' },
     gemini: { configured: false, masked: '' },
@@ -17,6 +27,12 @@ export function createBrowserFallbackApi(): SaathiApi {
   };
 
   return {
+    ping: async () => ({
+      ok: false,
+      electronVersion: 'browser-preview',
+      preloadLoaded: false,
+      timestamp: new Date().toISOString(),
+    }),
     getConfig: async () => config,
     updateConfig: async (patch) => {
       config = { ...config, ...patch };
@@ -43,17 +59,38 @@ export function createBrowserFallbackApi(): SaathiApi {
       message: providerId === 'mock' ? 'Mock ready' : 'Electron main process required',
       checkedAt: new Date().toISOString(),
     }),
-    refreshModels: async () => [],
-    listModels: async () => [
-      {
-        id: 'mock-vision-tools-v1',
-        providerId: 'mock',
-        name: 'Mock Vision + Tools',
-        capabilities: ['text', 'vision', 'tools', 'json'],
-        source: 'seed',
-      },
-    ],
-    addCustomModel: async (m) => [m],
+    refreshModels: async (providerId) => {
+      const targetIds = providerId ? [providerId] : (['mock'] as const);
+      const results = targetIds.map((pid) => {
+        const res = {
+          providerId: pid,
+          ok: pid === 'mock',
+          foundCount: pid === 'mock' ? models.filter((m) => m.providerId === 'mock').length : 0,
+          shownCount: models.filter((m) => m.providerId === pid).length,
+          pagesFetched: pid === 'mock' ? 1 : 0,
+          latencyMs: 1,
+          cacheBypassed: true,
+          error: pid === 'mock' ? undefined : 'Electron main process required',
+        };
+        refreshListeners.forEach((fn) =>
+          fn({ providerId: pid, status: res.ok ? 'done' : 'error', result: res }),
+        );
+        return res;
+      });
+      return { models: [...models], results };
+    },
+    onRefreshProgress: (cb) => {
+      refreshListeners.add(cb);
+      return () => refreshListeners.delete(cb);
+    },
+    listModels: async () => [...models],
+    addCustomModel: async (m) => {
+      models = [
+        ...models.filter((item) => !(item.providerId === m.providerId && item.id === m.id)),
+        { ...m, source: 'user' },
+      ];
+      return [...models];
+    },
     updateChain: async (key, entries) => {
       config = { ...config, chains: { ...config.chains, [key]: entries } };
       return config;

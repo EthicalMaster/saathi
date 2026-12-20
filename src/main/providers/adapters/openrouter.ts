@@ -17,6 +17,7 @@ export class OpenRouterAdapter extends OpenAICompatAdapter {
       timeoutMs: options.timeoutMs ?? 30000,
       supportsTranscribe: false,
       requireApiKey: true,
+      modelsPageSize: 1000,
       defaultHeaders: {
         'HTTP-Referer': 'https://saathi.local',
         'X-Title': 'Saathi Desktop Assistant',

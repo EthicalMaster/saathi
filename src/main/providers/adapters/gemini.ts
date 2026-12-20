@@ -3,13 +3,16 @@ import {
   normalizeThrownError,
   ProviderError,
 } from '../errors';
+import { MAX_PAGINATION_PAGES } from '../pagination';
 import {
   inferCapabilitiesFromModelId,
   type AudioInput,
+  type Capability,
   type ChatMessage,
   type ChatRequest,
   type ChatResponse,
   type HealthStatus,
+  type ListModelsOptions,
   type ModelInfo,
   type ProviderAdapter,
   type ToolCall,
@@ -22,15 +25,44 @@ export interface GeminiAdapterOptions {
   baseUrl?: string;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+  pageSize?: number;
+}
+
+interface GeminiModelItem {
+  name?: string;
+  displayName?: string;
+  inputTokenLimit?: number;
+  supportedGenerationMethods?: string[];
 }
 
 interface GeminiModelsResponse {
-  models?: Array<{
-    name?: string;
-    displayName?: string;
-    inputTokenLimit?: number;
-    supportedGenerationMethods?: string[];
-  }>;
+  models?: GeminiModelItem[];
+  nextPageToken?: string;
+}
+
+function inferGeminiCapabilities(cleanId: string, methods: string[]): Capability[] {
+  const lowerMethods = methods.map((m) => m.toLowerCase());
+  const caps = new Set<Capability>();
+
+  if (lowerMethods.some((m) => m === 'embedcontent' || m === 'embedtext')) {
+    caps.add('embedding');
+  }
+  if (lowerMethods.some((m) => m === 'bidigeneratecontent')) {
+    caps.add('realtime');
+  }
+  if (lowerMethods.some((m) => m === 'generatecontent')) {
+    caps.add('text');
+    caps.add('tools');
+    caps.add('json');
+    caps.add('vision');
+    if (cleanId.toLowerCase().includes('gemini')) {
+      caps.add('stt');
+    }
+  }
+  if (caps.size > 0) {
+    return [...caps];
+  }
+  return inferCapabilitiesFromModelId(cleanId, 'google');
 }
 
 interface GeminiGenerateResponse {
@@ -140,6 +172,7 @@ export class GeminiAdapter implements ProviderAdapter {
   private readonly getApiKey: () => string | undefined;
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly pageSize: number;
 
   constructor(options: GeminiAdapterOptions) {
     this.baseUrl = (options.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(
@@ -149,6 +182,7 @@ export class GeminiAdapter implements ProviderAdapter {
     this.getApiKey = options.getApiKey;
     this.fetchFn = options.fetchFn ?? fetch;
     this.timeoutMs = options.timeoutMs ?? 30000;
+    this.pageSize = Math.max(1, Math.min(options.pageSize ?? 1000, 1000));
   }
 
   private requireKey(): string {
@@ -182,44 +216,60 @@ export class GeminiAdapter implements ProviderAdapter {
     };
   }
 
-  async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
-    const { signal: reqSignal, cleanup } = this.withTimeout(signal);
-    try {
-      const key = this.requireKey();
-      const res = await this.fetchFn(`${this.baseUrl}/models?key=${encodeURIComponent(key)}`, {
-        method: 'GET',
-        signal: reqSignal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
-      }
-      const data = (await res.json()) as GeminiModelsResponse;
-      return (data.models ?? [])
-        .filter((m) =>
-          (m.supportedGenerationMethods ?? []).some((method) =>
-            method.includes('generateContent'),
-          ),
-        )
-        .map((m) => {
-          const cleanId = (m.name ?? '').replace(/^models\//, '');
-          const caps = new Set(inferCapabilitiesFromModelId(cleanId, 'google'));
-          caps.add('vision');
-          caps.add('stt');
-          return {
+  async listModels(signal?: AbortSignal, opts?: ListModelsOptions): Promise<ModelInfo[]> {
+    const key = this.requireKey();
+    const byId = new Map<string, ModelInfo>();
+    const seenTokens = new Set<string>();
+    let pageToken: string | undefined;
+
+    for (let page = 1; page <= MAX_PAGINATION_PAGES; page++) {
+      const { signal: reqSignal, cleanup } = this.withTimeout(signal);
+      try {
+        const url = new URL(`${this.baseUrl}/models`);
+        url.searchParams.set('pageSize', String(this.pageSize));
+        if (pageToken) {
+          url.searchParams.set('pageToken', pageToken);
+        }
+        url.searchParams.set('key', key);
+
+        const res = await this.fetchFn(url.toString(), {
+          method: 'GET',
+          signal: reqSignal,
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
+        }
+        const data = (await res.json()) as GeminiModelsResponse;
+        for (const m of data.models ?? []) {
+          const cleanId = (m.name ?? '').replace(/^models\//, '').trim();
+          if (!cleanId) continue;
+          const methods = m.supportedGenerationMethods ?? [];
+          byId.set(cleanId, {
             id: cleanId,
             providerId: 'gemini' as const,
             name: m.displayName ?? cleanId,
-            capabilities: [...caps],
+            capabilities: inferGeminiCapabilities(cleanId, methods),
             contextWindow: m.inputTokenLimit,
             source: 'discovered' as const,
-          };
-        });
-    } catch (err) {
-      throw normalizeThrownError(this.id, err);
-    } finally {
-      cleanup();
+          });
+        }
+        opts?.onPage?.(page, byId.size);
+
+        const nextToken = data.nextPageToken?.trim();
+        if (!nextToken || seenTokens.has(nextToken)) {
+          break;
+        }
+        seenTokens.add(nextToken);
+        pageToken = nextToken;
+      } catch (err) {
+        throw normalizeThrownError(this.id, err);
+      } finally {
+        cleanup();
+      }
     }
+
+    return [...byId.values()];
   }
 
   async chat(req: ChatRequest): Promise<ChatResponse> {

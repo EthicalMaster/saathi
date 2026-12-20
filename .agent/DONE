@@ -1,45 +1,20 @@
 # Saathi Build — DONE
 
-## Summary
-Clean-room autonomous build of **Saathi**, a hands-free voice desktop assistant for Windows (primary) and macOS (secondary) using Electron, TypeScript (strict), React, Vite, Vitest, ESLint, Prettier, Zod, and Pino.
+## Latest Fix (2026-12-20): Sandboxed Preload Bridge & Startup Self-Test
+- **Root cause reproduced**: Electron 35.0.0 logged `PRELOAD_ERROR: Error: module not found: ../shared/ipc` because `BrowserWindow` enables `sandbox: true`, which forbids relative `require("../shared/ipc")` emitted by `tsc`.
+- **Fix**: Bundled `src/preload/index.ts` into a self-contained sandbox-safe CommonJS bundle (`dist-electron/preload/index.js`, 4.0kb) via `scripts/build-preload.mjs` (`esbuild`), keeping `sandbox: true`, `contextIsolation: true`, and `nodeIntegration: false`.
+- **No silent preview mode inside Electron**: `App.tsx` detects `Electron/` in `navigator.userAgent` and shows a blocking red error screen (`role="alert"`) if `window.saathi` is missing; browser fallback is allowed only outside Electron and explicitly labeled `BROWSER PREVIEW - NOT CONNECTED`.
+- **Startup self-test & diagnostics**: Added `app:ping` IPC, `resolvePreloadPath()` existence check, `preload-error` + `console-message` listeners, and main→renderer ping self-test logging `[SELF-TEST][dashboard] PASS/FAIL`.
+- **`.env` loading**: Added `src/main/config/env.ts` (`loadDotEnv()` — skips existing env vars, never logs values) called at startup in `src/main/index.ts`.
+- **Verification**:
+  - `npm run verify` (**PASS**): strict `tsc`, ESLint (`--max-warnings=0`), Vite + main + `esbuild` preload build, **15/15 test files (87/87 tests)** including `test/unit/preloadBuild.test.ts` and `test/ui/bridgeGuard.test.tsx`.
+  - Live Electron launch: **`[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`** (zero `PRELOAD-ERROR`s).
+  - Live Groq Test (`loadDotEnv()` + `GroqAdapter.health()`): **`{"ok":true,"providerId":"groq","latencyMs":492,"message":"Connected"}`**.
 
-## What Was Built
-- **Foundations (M0)**: Electron + strict TS + React + Vite + Vitest + ESLint + Prettier; single-source brand (`src/shared/brand.ts`); typed IPC (`src/shared/ipc.ts`); atomic Zod-validated `ConfigStore` with corrupt-config backup & recovery; `SecretStore` (`safeStorage` + `.env` dev fallback + masking); secret-redacting Pino logger with ring buffer; `.env.example`; `scripts/doctor.ts`; `scripts/audit-secrets.mjs`.
-- **Multi-Provider Core (M1)**: `ModelRegistry` with capability inference, disk caching + TTL, user custom models, and runtime deprecation marks; adapters for **Groq** (chat, tools, vision, Whisper STT, 429 `retry-after`), **Gemini** (vision, function calling, audio STT), **OpenAI-compatible**, **OpenRouter**, **Ollama (local)**, and **Mock**.
-- **Router & Fallbacks (M2)**: Per-capability fallback chains (`vision+tools`, `vision`, `text+tools`, `text`, `stt`, `tts`), retry/backoff/jitter, `retry-after`, `CircuitBreaker`, 404 model dropping, auth failure disabling, malformed tool call repair prompt, two-stage vision+tools planning, and redacted attempt log ring buffer.
-- **ReAct Agent Loop & Safety (M3)**: Tool schemas, `MockDesktopDriver`, screenshot downscaling & diff hash, `AgentLoop` with `SessionAbortController` (<500 ms abort), step/wall-time/token budgets, 3x loop detection, verification + re-plan on unchanged screen, `classifyRisk` (hands-free risky action confirmations, password-field hard block, whitelist), Hinglish/Hindi/English prompt builder, and prompt-injection warning detection.
-- **Real Desktop Driver (M4)**: `RealDesktopDriver` (Windows PowerShell/user32/UIAutomation + macOS `osascript` + Electron `desktopCapturer`), DPI (100/125/150/200%) & multi-monitor coordinate math, quadratic Bezier curved pointer motion, app alias resolver, safe URL scheme validator, and manual `scripts/smoke-notepad.ts`.
-- **Voice Pipeline (M5)**: `EnergyVad` (speech start/end/barge-in), `SttService` (router + typed fallback), `WakeEngineChain` (Vosk → PTT → Typed), and `TtsService` (provider + OS-native fallback).
-- **UI (M6)**: React Dashboard (Home, Connections, Fallback Chains, Voice, Safety, Logs, Settings), always-on-top Floating Bar (`Ctrl+Space`), `ErrorBoundary`, dark/light theme, browser preview fallback, system tray, and global hotkeys (`Ctrl+Space`, `Ctrl+Alt+Space`, `Esc`).
-- **Hardening & Docs (M7, M8)**: Zero-key/offline mode, config migration hook, secrets audit (`audit:secrets` clean), log redaction tests, `.github/workflows/ci.yml`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md`, `docs/MANUAL_QA.md`, `CHANGELOG.md`.
-
-## Partial Items (`[~]`)
-- **M8.1 (`package:win`)**: Unpacked Windows app (`release/win-unpacked/Saathi.exe`) built successfully; NSIS/portable step hit non-admin Windows symlink privilege error extracting `winCodeSign-2.6.0.7z` macOS dylib symlinks. Workaround added (`npm run package:win:unsigned`) and documented in `.agent/BLOCKERS.md`.
-
-## Final Audit Status (Section 8)
-1. `npm run verify` (typecheck + lint + 74/74 tests + build): **PASS**
-2. Zero-key Mock provider + Mock desktop execution: **PASS** (verified by integration tests & `apiFallback`)
-3. Groq, Gemini, OpenAI-compat, OpenRouter, Ollama, Mock contract suite: **PASS** (24/24)
-4. Router ordered fallback, backoff, `retry-after`, circuit breaker, recovery: **PASS** (5/5)
-5. Agent loop success, verification-retry, loop detection, abort <500ms, budgets, prompt injection: **PASS** (10/10)
-6. Safety risky actions gated, password fields hard-blocked, kill switch: **PASS**
-7. Secrets audit clean (`npm run audit:secrets`), logs redacted, `.env` gitignored: **PASS**
-8. Wake chain degrades Vosk → PTT → Typed cleanly: **PASS**
-9. Windows packaging: **PARTIAL** (`release/win-unpacked/Saathi.exe` built; exact `winCodeSign` symlink error + workaround in `.agent/BLOCKERS.md`)
-10. `README.md` and `.agent/NEEDS_USER.md` complete: **PASS**
-
-## Known Limitations
-- Stretch goals (M9: Gemini Live realtime, local whisper.cpp, routines, CDP browser actions) intentionally deferred until requested.
-- Real OS desktop automation on Linux is a stub (Windows primary, macOS secondary).
-- Offline Vosk wake-word requires optional user model download (gracefully falls back to PTT `Ctrl+Alt+Space` and Floating Bar `Ctrl+Space`).
+## Previous Fixes
+- "Refresh models" pagination (`Gemini` `pageSize=1000` + `nextPageToken`, `OpenRouter` `limit=1000` + `offset`, `Groq`/`OpenAI-compat`/`Ollama` cursors & `Link` headers), `untagged` + `"Show all"` toggle, cache bypass, per-provider progress/error rows, `list_models` logging, and custom model preservation.
 
 ## Exact Commands to Run First
 ```bash
-npm ci
-npm install-scripts approve electron esbuild
-node node_modules/electron/install.js
-cp .env.example .env
-# Optional: add GROQ_API_KEY and/or GEMINI_API_KEY to .env
-npm run doctor
 npm start
 ```

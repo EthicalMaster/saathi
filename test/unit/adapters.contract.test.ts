@@ -17,8 +17,8 @@ function jsonResponse(body: unknown, status = 200, headers: Record<string, strin
 
 function makeOpenAIMockFetch(): typeof fetch {
   return async (input) => {
-    const url = String(input);
-    if (url.endsWith('/models')) {
+    const parsed = new URL(String(input));
+    if (parsed.pathname.endsWith('/models')) {
       return jsonResponse({
         data: [
           { id: 'meta-llama/llama-4-scout-17b-16e-instruct', owned_by: 'meta' },
@@ -26,7 +26,7 @@ function makeOpenAIMockFetch(): typeof fetch {
         ],
       });
     }
-    if (url.endsWith('/audio/transcriptions')) {
+    if (parsed.pathname.endsWith('/audio/transcriptions')) {
       return jsonResponse({ text: 'YouTube kholo', language: 'hi' });
     }
     return jsonResponse({
@@ -53,8 +53,8 @@ function makeOpenAIMockFetch(): typeof fetch {
 
 function makeGeminiMockFetch(): typeof fetch {
   return async (input) => {
-    const url = String(input);
-    if (url.includes('/models?key=')) {
+    const parsed = new URL(String(input));
+    if (parsed.pathname.endsWith('/models') && parsed.searchParams.has('key')) {
       return jsonResponse({
         models: [
           {

@@ -6,7 +6,8 @@ export type Capability =
   | 'stt'
   | 'tts'
   | 'embedding'
-  | 'realtime';
+  | 'realtime'
+  | 'untagged';
 
 export type ProviderId =
   | 'groq'
@@ -28,6 +29,28 @@ export interface ModelInfo {
   priceTier?: 'free' | 'low' | 'medium' | 'high';
   source: ModelSource;
   deprecated?: boolean;
+}
+
+export interface ProviderRefreshResult {
+  providerId: ProviderId;
+  ok: boolean;
+  foundCount: number;
+  shownCount: number;
+  pagesFetched: number;
+  latencyMs: number;
+  cacheBypassed: boolean;
+  error?: string;
+}
+
+export interface ProviderRefreshProgressEvent {
+  providerId: ProviderId;
+  status: 'pending' | 'loading' | 'done' | 'error';
+  result?: ProviderRefreshResult;
+}
+
+export interface RefreshModelsResponse {
+  models: ModelInfo[];
+  results: ProviderRefreshResult[];
 }
 
 export interface HealthStatus {

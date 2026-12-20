@@ -6,11 +6,14 @@ import type {
   HealthStatus,
   ModelInfo,
   ProviderId,
+  ProviderRefreshProgressEvent,
+  RefreshModelsResponse,
   TaskSummary,
   WakeStatus,
 } from './types';
 
 export const IPC_CHANNELS = {
+  APP_PING: 'app:ping',
   CONFIG_GET: 'config:get',
   CONFIG_UPDATE: 'config:update',
   CONFIG_EXPORT: 'config:export',
@@ -20,6 +23,7 @@ export const IPC_CHANNELS = {
   SECRET_CLEAR: 'secret:clear',
   PROVIDER_HEALTH: 'provider:health',
   PROVIDER_REFRESH_MODELS: 'provider:refreshModels',
+  PROVIDER_REFRESH_PROGRESS: 'provider:refreshProgress',
   PROVIDER_LIST_MODELS: 'provider:listModels',
   PROVIDER_ADD_CUSTOM_MODEL: 'provider:addCustomModel',
   CHAIN_UPDATE: 'chain:update',
@@ -46,7 +50,15 @@ export interface SecretStatusMap {
   mock: { configured: boolean; masked: string };
 }
 
+export interface AppPingResult {
+  ok: boolean;
+  electronVersion: string;
+  preloadLoaded: boolean;
+  timestamp: string;
+}
+
 export interface SaathiApi {
+  ping: () => Promise<AppPingResult>;
   getConfig: () => Promise<AppConfig>;
   updateConfig: (patch: Partial<AppConfig>) => Promise<AppConfig>;
   exportConfig: () => Promise<string>;
@@ -55,7 +67,8 @@ export interface SaathiApi {
   getSecretStatus: () => Promise<SecretStatusMap>;
   clearSecret: (providerId: ProviderId) => Promise<SecretStatusMap>;
   checkProviderHealth: (providerId: ProviderId) => Promise<HealthStatus>;
-  refreshModels: (providerId?: ProviderId) => Promise<ModelInfo[]>;
+  refreshModels: (providerId?: ProviderId) => Promise<RefreshModelsResponse>;
+  onRefreshProgress: (cb: (event: ProviderRefreshProgressEvent) => void) => () => void;
   listModels: () => Promise<ModelInfo[]>;
   addCustomModel: (model: ModelInfo) => Promise<ModelInfo[]>;
   updateChain: (key: ChainKey, entries: ChainEntry[]) => Promise<AppConfig>;

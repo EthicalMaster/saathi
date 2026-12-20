@@ -16,3 +16,18 @@
 - 2026-12-20: `npm run verify` PASSED: typecheck OK, ESLint 0 warnings, 12/12 test files (74/74 tests) passed, Vite renderer + tsc main build succeeded.
 - 2026-12-20: `npm run audit:secrets` PASSED (no hardcoded key patterns). `npm run doctor` PASSED (all checks OK). `npm run test:live` skipped cleanly (2 skipped, 0 failed).
 - 2026-12-20: Running `npm run package:win` for M8.1 final check.
+- 2026-12-20: Fixed "Refresh models" bug on Connections page:
+  - Root causes: (1) No pagination in `listModels()` (Gemini defaulted to `pageSize=50` and ignored `nextPageToken`; OpenRouter/Groq/OpenAI-compat/Ollama ignored pagination cursors/links); (2) `GeminiAdapter` silently dropped models without `generateContent` (and matched `bidigeneratecontent` via substring); (3) `inferCapabilitiesFromModelId()` guessed tags instead of returning `['untagged']` for unknown models; (4) `src/main/index.ts` swallowed `listModels` errors with `.catch(() => undefined)` and wrote nothing to `router.attemptLog`; (5) `PROVIDER_ADD_CUSTOM_MODEL` deduped only by `id` instead of `(providerId, id)`, and UI had no per-provider progress/error rows or "Show all" toggle.
+  - Changes: added `src/main/providers/pagination.ts` & `src/main/providers/refresh.ts`; updated `types.ts`, `schemas.ts`, `ipc.ts`, `preload/index.ts`, `openaiCompat.ts`, `openrouter.ts`, `gemini.ts`, `ollama.ts`, `registry.ts`, `router.ts`, `index.ts`, `apiFallback.ts`, `Dashboard.tsx`, `styles.css`.
+  - Regression tests: added `test/unit/modelDiscovery.test.ts` (7 tests) and expanded `test/ui/dashboard.test.tsx`.
+  - Verified: `npm run verify` passed (typecheck + ESLint 0 warnings + 13/13 test files, 82/82 tests + build).
+- 2026-12-20: Fixed missing Electron preload bridge (`window.saathi` undefined -> silent preview mode):
+  - Reproduced in Electron 35.0.0: `PRELOAD_ERROR: Error: module not found: ../shared/ipc` at `preloadRequire (node:electron/js2c/sandbox_bundle)`. Cause: `BrowserWindow` uses `sandbox: true`, which forbids relative `require("../shared/ipc")` emitted by `tsc`.
+  - Root-cause fix: added `scripts/build-preload.mjs` using `esbuild` to bundle `src/preload/index.ts` into a self-contained sandbox-safe CJS file (`dist-electron/preload/index.js`, 4.0kb), keeping `sandbox: true`, `contextIsolation: true`, and `nodeIntegration: false`. Updated `build:main` and `verify` order (`build` before `test`).
+  - Removed silent preview fallback inside Electron: `App.tsx` checks `navigator.userAgent.includes('Electron/')` and shows a blocking red error screen (`role="alert"`) if `window.saathi` is missing. Outside Electron, mounts fallback labeled `"BROWSER PREVIEW - NOT CONNECTED"`.
+  - Added `src/main/config/env.ts` (`loadDotEnv()` without logging secrets) so `.env` keys work in `npm start`.
+  - Added `app:ping` IPC channel, `preload-error`/`console-message` diagnostics, and main→renderer startup self-test logging `[SELF-TEST] PASS/FAIL`.
+  - Regression tests: added `test/unit/preloadBuild.test.ts` (exists + exposes `saathi` + no relative `require()`) and `test/ui/bridgeGuard.test.tsx` (3 tests).
+  - Verified: `npm run verify` PASS (typecheck + ESLint 0 warnings + build + 15/15 test files, 87/87 tests). Live Electron run printed `[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`. Live `GroqAdapter.health()` with `loadDotEnv()` returned `{"ok":true,"providerId":"groq","latencyMs":492,"message":"Connected"}`.
+
+

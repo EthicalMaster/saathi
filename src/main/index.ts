@@ -12,6 +12,7 @@ import {
   shell,
   Tray,
 } from 'electron';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { BRAND } from '../shared/brand';
@@ -24,8 +25,13 @@ import {
   ProviderIdSchema,
   type AppConfig,
 } from '../shared/schemas';
-import type { AgentStatusEvent, ProviderId } from '../shared/types';
+import type {
+  AgentStatusEvent,
+  ProviderId,
+  ProviderRefreshProgressEvent,
+} from '../shared/types';
 import { AgentSessionManager } from './agent/session';
+import { loadDotEnv } from './config/env';
 import { SecretStore } from './config/secrets';
 import { ConfigStore } from './config/store';
 import { MockDesktopDriver } from './desktop/mockDriver';
@@ -39,6 +45,7 @@ import { OllamaAdapter } from './providers/adapters/ollama';
 import { OpenAICompatAdapter } from './providers/adapters/openaiCompat';
 import { OpenRouterAdapter } from './providers/adapters/openrouter';
 import { ModelRegistry } from './providers/registry';
+import { refreshProviderModels } from './providers/refresh';
 import { ProviderRouter } from './providers/router';
 import type { ProviderAdapter } from './providers/types';
 import { SttService } from './voice/stt';
@@ -101,7 +108,63 @@ function broadcastStatus(event: AgentStatusEvent): void {
   floatingWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, event);
 }
 
+function broadcastRefreshProgress(event: ProviderRefreshProgressEvent): void {
+  mainWindow?.webContents.send(IPC_CHANNELS.PROVIDER_REFRESH_PROGRESS, event);
+}
+
+function resolvePreloadPath(): string {
+  const preloadPath = path.join(__dirname, '../preload/index.js');
+  if (!fs.existsSync(preloadPath)) {
+    const msg = `Preload script missing at ${preloadPath}. Run "npm run build" to bundle it.`;
+    console.error(`[PRELOAD] ${msg}`);
+    logger.error({ preloadPath }, msg);
+  }
+  return preloadPath;
+}
+
+function attachDiagnostics(win: BrowserWindow, label: string): void {
+  win.webContents.on('preload-error', (_event, preloadPath, err) => {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error(`[PRELOAD-ERROR][${label}] ${preloadPath}: ${detail}`);
+    logger.error({ label, preloadPath, err: detail }, 'Preload script failed to load');
+  });
+
+  win.webContents.on('console-message', (event) => {
+    if (event.level === 'error' || event.level === 'warning') {
+      console.log(`[RENDERER-${event.level.toUpperCase()}][${label}] ${event.message}`);
+    }
+  });
+}
+
+function runBridgeSelfTest(win: BrowserWindow, label: string): void {
+  win.webContents.once('did-finish-load', () => {
+    void (async () => {
+      try {
+        const result = (await win.webContents.executeJavaScript(
+          `window.saathi && typeof window.saathi.ping === 'function' ? window.saathi.ping() : { ok: false, reason: 'window.saathi.ping is missing' }`,
+        )) as { ok?: boolean; electronVersion?: string; reason?: string };
+
+        if (result?.ok) {
+          const msg = `[SELF-TEST][${label}] PASS — preload bridge active (Electron ${result.electronVersion ?? 'unknown'})`;
+          console.log(msg);
+          logger.info({ label, electronVersion: result.electronVersion }, 'Bridge self-test PASS');
+        } else {
+          const reason = result?.reason ?? 'unknown failure';
+          const msg = `[SELF-TEST][${label}] FAIL — ${reason}`;
+          console.error(msg);
+          logger.error({ label, reason }, 'Bridge self-test FAIL');
+        }
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
+        console.error(`[SELF-TEST][${label}] FAIL — ${detail}`);
+        logger.error({ label, err: detail }, 'Bridge self-test FAIL');
+      }
+    })();
+  });
+}
+
 function createDashboardWindow(): BrowserWindow {
+  const preloadPath = resolvePreloadPath();
   const win = new BrowserWindow({
     width: 1180,
     height: 780,
@@ -110,12 +173,15 @@ function createDashboardWindow(): BrowserWindow {
     title: BRAND.name,
     backgroundColor: '#0f1115',
     webPreferences: {
-      preload: path.join(__dirname, '../preload/index.js'),
+      preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
+
+  attachDiagnostics(win, 'dashboard');
+  runBridgeSelfTest(win, 'dashboard');
 
   const devUrl = process.env['VITE_DEV_SERVER_URL'];
   if (devUrl) {
@@ -131,6 +197,7 @@ function createDashboardWindow(): BrowserWindow {
 }
 
 function createFloatingWindow(): BrowserWindow {
+  const preloadPath = resolvePreloadPath();
   const primary = screen.getPrimaryDisplay();
   const width = 560;
   const height = 220;
@@ -147,12 +214,14 @@ function createFloatingWindow(): BrowserWindow {
     show: false,
     backgroundColor: '#171a21',
     webPreferences: {
-      preload: path.join(__dirname, '../preload/index.js'),
+      preload: preloadPath,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
+
+  attachDiagnostics(win, 'floating');
 
   const devUrl = process.env['VITE_DEV_SERVER_URL'];
   if (devUrl) {
@@ -168,6 +237,11 @@ function createFloatingWindow(): BrowserWindow {
 }
 
 async function bootstrap(): Promise<void> {
+  const loadedEnvKeys = loadDotEnv();
+  if (loadedEnvKeys.length > 0) {
+    logger.info({ keys: loadedEnvKeys }, 'Loaded environment keys from .env');
+  }
+
   const userDataDir = app.getPath('userData');
   const configStore = new ConfigStore(userDataDir);
   const loadResult = configStore.load();
@@ -285,6 +359,12 @@ async function bootstrap(): Promise<void> {
   };
 
   // Register IPC handlers with strict zod validation
+  ipcMain.handle(IPC_CHANNELS.APP_PING, () => ({
+    ok: true,
+    electronVersion: process.versions.electron,
+    preloadLoaded: true,
+    timestamp: new Date().toISOString(),
+  }));
   ipcMain.handle(IPC_CHANNELS.CONFIG_GET, () => configStore.get());
   ipcMain.handle(IPC_CHANNELS.CONFIG_UPDATE, (_e, patch: unknown) => {
     const partial = AppConfigSchema.partial().parse(patch);
@@ -324,25 +404,34 @@ async function bootstrap(): Promise<void> {
     return adapter.health();
   });
   ipcMain.handle(IPC_CHANNELS.PROVIDER_REFRESH_MODELS, async (_e, providerId: unknown) => {
+    const targets: ProviderAdapter[] = [];
     if (providerId) {
       const pid = ProviderIdSchema.parse(providerId);
       const adapter = adapters.get(pid);
-      if (adapter) {
-        await registry.discoverForAdapter(adapter, true).catch(() => undefined);
-      }
+      if (adapter) targets.push(adapter);
     } else {
-      for (const adapter of adapters.values()) {
-        await registry.discoverForAdapter(adapter, true).catch(() => undefined);
-      }
+      targets.push(...adapters.values());
     }
-    return registry.listAll();
+    return refreshProviderModels({
+      adapters: targets,
+      registry,
+      router,
+      onProgress: (evt) => broadcastRefreshProgress(evt),
+      onError: (pid, errorMessage) =>
+        logger.warn({ providerId: pid, errorMessage }, 'listModels failed'),
+    });
   });
   ipcMain.handle(IPC_CHANNELS.PROVIDER_LIST_MODELS, () => registry.listAll());
   ipcMain.handle(IPC_CHANNELS.PROVIDER_ADD_CUSTOM_MODEL, (_e, rawModel: unknown) => {
     const model = ModelInfoSchema.parse(rawModel);
     const all = registry.addUserModel(model);
     configStore.update({
-      userModels: [...configStore.get().userModels.filter((m) => m.id !== model.id), { ...model, source: 'user' }],
+      userModels: [
+        ...configStore
+          .get()
+          .userModels.filter((m) => !(m.providerId === model.providerId && m.id === model.id)),
+        { ...model, source: 'user' },
+      ],
     });
     return all;
   });

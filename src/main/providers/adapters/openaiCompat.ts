@@ -4,12 +4,19 @@ import {
   ProviderError,
 } from '../errors';
 import {
+  MAX_PAGINATION_PAGES,
+  resolveNextPage,
+  type GenericPageMeta,
+} from '../pagination';
+import {
   inferCapabilitiesFromModelId,
   type AudioInput,
+  type Capability,
   type ChatMessage,
   type ChatRequest,
   type ChatResponse,
   type HealthStatus,
+  type ListModelsOptions,
   type ModelInfo,
   type ProviderAdapter,
   type ProviderId,
@@ -28,10 +35,46 @@ export interface OpenAICompatOptions {
   supportsTranscribe?: boolean;
   defaultTranscribeModel?: string;
   requireApiKey?: boolean;
+  /** Optional max page size query parameter (`limit`) for endpoints that support limit/offset pagination (e.g. OpenRouter max 1000). */
+  modelsPageSize?: number;
+  /** Optional max pages safety cap to prevent runaway pagination loops. */
+  maxModelPages?: number;
 }
 
-interface OpenAIModelsResponse {
-  data?: Array<{ id: string; owned_by?: string; context_window?: number }>;
+interface OpenAIModelItem {
+  id: string;
+  name?: string;
+  owned_by?: string;
+  context_window?: number;
+  context_length?: number;
+  architecture?: {
+    input_modalities?: string[];
+    output_modalities?: string[];
+  };
+  supported_parameters?: string[];
+}
+
+interface OpenAIModelsResponse extends GenericPageMeta {
+  data?: OpenAIModelItem[];
+}
+
+function inferOpenAIModelCapabilities(m: OpenAIModelItem): Capability[] {
+  const fromMeta = new Set<Capability>();
+  const inputs = m.architecture?.input_modalities ?? [];
+  const outputs = m.architecture?.output_modalities ?? [];
+  if (inputs.includes('text') || outputs.includes('text')) fromMeta.add('text');
+  if (inputs.includes('image')) fromMeta.add('vision');
+  if (inputs.includes('audio')) fromMeta.add('stt');
+  if (outputs.includes('audio')) fromMeta.add('tts');
+  const params = m.supported_parameters ?? [];
+  if (params.includes('tools')) fromMeta.add('tools');
+  if (params.includes('response_format') || params.includes('structured_outputs')) {
+    fromMeta.add('json');
+  }
+  if (fromMeta.size > 0) {
+    return [...fromMeta];
+  }
+  return inferCapabilitiesFromModelId(m.id, m.owned_by);
 }
 
 interface OpenAIChatCompletionResponse {
@@ -147,6 +190,8 @@ export class OpenAICompatAdapter implements ProviderAdapter {
   protected readonly supportsTranscribe: boolean;
   protected readonly defaultTranscribeModel: string;
   protected readonly requireApiKey: boolean;
+  protected readonly modelsPageSize?: number;
+  protected readonly maxModelPages: number;
 
   constructor(options: OpenAICompatOptions) {
     this.id = options.id ?? 'openai-compat';
@@ -158,6 +203,8 @@ export class OpenAICompatAdapter implements ProviderAdapter {
     this.supportsTranscribe = options.supportsTranscribe ?? true;
     this.defaultTranscribeModel = options.defaultTranscribeModel ?? 'whisper-1';
     this.requireApiKey = options.requireApiKey ?? true;
+    this.modelsPageSize = options.modelsPageSize;
+    this.maxModelPages = options.maxModelPages ?? MAX_PAGINATION_PAGES;
   }
 
   protected buildHeaders(contentType?: string): Record<string, string> {
@@ -198,33 +245,73 @@ export class OpenAICompatAdapter implements ProviderAdapter {
     };
   }
 
-  async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
-    const { signal: reqSignal, cleanup } = this.withTimeout(signal);
-    try {
-      const res = await this.fetchFn(`${this.baseUrl}/models`, {
-        method: 'GET',
-        headers: this.buildHeaders(),
-        signal: reqSignal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
-      }
-      const json = (await res.json()) as OpenAIModelsResponse;
-      return (json.data ?? []).map((m) => ({
-        id: m.id,
-        providerId: this.id,
-        name: m.id,
-        capabilities: inferCapabilitiesFromModelId(m.id, m.owned_by),
-        contextWindow: m.context_window,
-        priceTier: m.id.includes(':free') ? 'free' : undefined,
-        source: 'discovered' as const,
-      }));
-    } catch (err) {
-      throw normalizeThrownError(this.id, err);
-    } finally {
-      cleanup();
+  async listModels(signal?: AbortSignal, opts?: ListModelsOptions): Promise<ModelInfo[]> {
+    const modelsEndpoint = `${this.baseUrl}/models`;
+    const initialUrl = new URL(modelsEndpoint);
+    if (this.modelsPageSize !== undefined) {
+      initialUrl.searchParams.set('limit', String(this.modelsPageSize));
+      initialUrl.searchParams.set('offset', '0');
     }
+
+    const byId = new Map<string, ModelInfo>();
+    const seenTokens = new Set<string>();
+    let currentUrl: string | undefined = initialUrl.toString();
+    let offset = this.modelsPageSize !== undefined ? 0 : undefined;
+
+    for (let page = 1; currentUrl && page <= this.maxModelPages; page++) {
+      const { signal: reqSignal, cleanup } = this.withTimeout(signal);
+      try {
+        const res = await this.fetchFn(currentUrl, {
+          method: 'GET',
+          headers: this.buildHeaders(),
+          signal: reqSignal,
+        });
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
+        }
+        const json = (await res.json()) as OpenAIModelsResponse;
+        const pageItems = json.data ?? [];
+        for (const m of pageItems) {
+          if (!m?.id) continue;
+          byId.set(m.id, {
+            id: m.id,
+            providerId: this.id,
+            name: m.name ?? m.id,
+            capabilities: inferOpenAIModelCapabilities(m),
+            contextWindow: m.context_window ?? m.context_length,
+            priceTier: m.id.includes(':free') ? 'free' : undefined,
+            source: 'discovered' as const,
+          });
+        }
+        opts?.onPage?.(page, byId.size);
+
+        const next = resolveNextPage({
+          baseUrl: modelsEndpoint,
+          currentUrl,
+          meta: json,
+          linkHeader: res.headers.get('link'),
+          pageItemCount: pageItems.length,
+          accumulatedCount: byId.size,
+          limitParam: this.modelsPageSize,
+          offsetParam: offset,
+        });
+        if (!next || seenTokens.has(next.tokenKey)) {
+          break;
+        }
+        seenTokens.add(next.tokenKey);
+        currentUrl = next.url;
+        if (offset !== undefined) {
+          offset += pageItems.length;
+        }
+      } catch (err) {
+        throw normalizeThrownError(this.id, err);
+      } finally {
+        cleanup();
+      }
+    }
+
+    return [...byId.values()];
   }
 
   async chat(req: ChatRequest): Promise<ChatResponse> {

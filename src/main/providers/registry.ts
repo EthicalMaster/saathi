@@ -218,14 +218,27 @@ export class ModelRegistry {
   }
 
   async discoverForAdapter(adapter: ProviderAdapter, force = false): Promise<ModelInfo[]> {
+    const detailed = await this.discoverDetailed(adapter, force);
+    return detailed.models;
+  }
+
+  async discoverDetailed(
+    adapter: ProviderAdapter,
+    force = false,
+  ): Promise<{ models: ModelInfo[]; pagesFetched: number; cacheBypassed: boolean }> {
     const cached = this.cache.get(adapter.id);
     if (!force && cached && this.now() - cached.fetchedAt < this.ttlMs) {
-      return cached.models;
+      return { models: cached.models, pagesFetched: 0, cacheBypassed: false };
     }
-    const models = await adapter.listModels();
+    let pagesFetched = 1;
+    const models = await adapter.listModels(undefined, {
+      onPage: (page) => {
+        pagesFetched = Math.max(pagesFetched, page);
+      },
+    });
     this.cache.set(adapter.id, { fetchedAt: this.now(), models });
     this.saveDiskCache();
-    return models;
+    return { models, pagesFetched, cacheBypassed: true };
   }
 
   setUserModels(models: ModelInfo[]): void {
