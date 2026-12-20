@@ -1,20 +1,14 @@
 # Saathi Build — DONE
 
-## Latest Fix (2026-12-20): Sandboxed Preload Bridge & Startup Self-Test
-- **Root cause reproduced**: Electron 35.0.0 logged `PRELOAD_ERROR: Error: module not found: ../shared/ipc` because `BrowserWindow` enables `sandbox: true`, which forbids relative `require("../shared/ipc")` emitted by `tsc`.
-- **Fix**: Bundled `src/preload/index.ts` into a self-contained sandbox-safe CommonJS bundle (`dist-electron/preload/index.js`, 4.0kb) via `scripts/build-preload.mjs` (`esbuild`), keeping `sandbox: true`, `contextIsolation: true`, and `nodeIntegration: false`.
-- **No silent preview mode inside Electron**: `App.tsx` detects `Electron/` in `navigator.userAgent` and shows a blocking red error screen (`role="alert"`) if `window.saathi` is missing; browser fallback is allowed only outside Electron and explicitly labeled `BROWSER PREVIEW - NOT CONNECTED`.
-- **Startup self-test & diagnostics**: Added `app:ping` IPC, `resolvePreloadPath()` existence check, `preload-error` + `console-message` listeners, and main→renderer ping self-test logging `[SELF-TEST][dashboard] PASS/FAIL`.
-- **`.env` loading**: Added `src/main/config/env.ts` (`loadDotEnv()` — skips existing env vars, never logs values) called at startup in `src/main/index.ts`.
-- **Verification**:
-  - `npm run verify` (**PASS**): strict `tsc`, ESLint (`--max-warnings=0`), Vite + main + `esbuild` preload build, **15/15 test files (87/87 tests)** including `test/unit/preloadBuild.test.ts` and `test/ui/bridgeGuard.test.tsx`.
-  - Live Electron launch: **`[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`** (zero `PRELOAD-ERROR`s).
-  - Live Groq Test (`loadDotEnv()` + `GroqAdapter.health()`): **`{"ok":true,"providerId":"groq","latencyMs":492,"message":"Connected"}`**.
+## GitHub Repository Published (2026-12-20)
+- **URL**: https://github.com/EthicalMaster/saathi (public, branch `main`, remote `origin`)
+- **Topics**: `voice-assistant`, `electron`, `ai-agent`, `groq`, `gemini`, `hinglish`, `desktop-automation`
+- **Commit**: `80c1179` (`feat: initial release of Saathi voice desktop agent`)
+- **Safety**: `npm run audit:secrets` clean, `git grep` verified zero real keys, `.env` verified ignored by `.gitignore`, MIT `LICENSE` added, CI badge added to `README.md`.
+- **Clean-room**: No code copied from Jiwa (`THIRD_PARTY_NOTICES.md` not required).
 
-## Previous Fixes
+## Build & Fix Highlights
+- Full Saathi build (M0–M8), `npm run verify` PASS (strict `tsc`, ESLint `--max-warnings=0`, Vite + main + `esbuild` sandbox-safe preload build, **15/15 test files, 87/87 tests**).
 - "Refresh models" pagination (`Gemini` `pageSize=1000` + `nextPageToken`, `OpenRouter` `limit=1000` + `offset`, `Groq`/`OpenAI-compat`/`Ollama` cursors & `Link` headers), `untagged` + `"Show all"` toggle, cache bypass, per-provider progress/error rows, `list_models` logging, and custom model preservation.
-
-## Exact Commands to Run First
-```bash
-npm start
-```
+- Sandboxed preload bridge fix (`scripts/build-preload.mjs`), blocking red bridge error screen inside Electron, explicit `"BROWSER PREVIEW - NOT CONNECTED"` banner outside Electron, `app:ping` startup self-test (`[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`), and `.env` dev loading (`src/main/config/env.ts`).
+- Live Groq Test verified: `{"ok":true,"providerId":"groq","latencyMs":492,"message":"Connected"}`.

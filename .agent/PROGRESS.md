@@ -29,5 +29,12 @@
   - Added `app:ping` IPC channel, `preload-error`/`console-message` diagnostics, and main→renderer startup self-test logging `[SELF-TEST] PASS/FAIL`.
   - Regression tests: added `test/unit/preloadBuild.test.ts` (exists + exposes `saathi` + no relative `require()`) and `test/ui/bridgeGuard.test.tsx` (3 tests).
   - Verified: `npm run verify` PASS (typecheck + ESLint 0 warnings + build + 15/15 test files, 87/87 tests). Live Electron run printed `[SELF-TEST][dashboard] PASS — preload bridge active (Electron 35.0.0)`. Live `GroqAdapter.health()` with `loadDotEnv()` returned `{"ok":true,"providerId":"groq","latencyMs":492,"message":"Connected"}`.
+- 2026-12-20: Published public GitHub repository `https://github.com/EthicalMaster/saathi`:
+  - Verified `README.md` against `package.json`/code, added CI badge for `.github/workflows/ci.yml`, added `package:win:unsigned` row, created MIT `LICENSE` (`Copyright (c) 2026 EthicalMaster`). No Jiwa code was copied so `THIRD_PARTY_NOTICES.md` is not required.
+  - Hardened `.gitignore` (`secrets.enc.json`, `*.corrupt.*.bak`, `user-data/`), verified `.env` ignored via `git check-ignore .env`.
+  - Audited secrets (`npm run audit:secrets` clean + `git grep` found zero real keys).
+  - Committed `80c1179` (`feat: initial release of Saathi voice desktop agent`) on `main`, created public repo via `gh repo create saathi --public --source=. --remote=origin --push`, and added topics (`voice-assistant`, `electron`, `ai-agent`, `groq`, `gemini`, `hinglish`, `desktop-automation`).
+  - Verified `git remote -v` (`origin https://github.com/EthicalMaster/saathi.git`), clean `git status`, `git log`, and `README.md` present on GitHub.
+
 
 
