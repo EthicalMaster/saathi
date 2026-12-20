@@ -1,0 +1,377 @@
+import {
+  classifyHttpError,
+  normalizeThrownError,
+  ProviderError,
+} from '../errors';
+import {
+  inferCapabilitiesFromModelId,
+  type AudioInput,
+  type ChatMessage,
+  type ChatRequest,
+  type ChatResponse,
+  type HealthStatus,
+  type ModelInfo,
+  type ProviderAdapter,
+  type ToolCall,
+  type TranscribeOptions,
+  type Transcript,
+} from '../types';
+
+export interface GeminiAdapterOptions {
+  getApiKey: () => string | undefined;
+  baseUrl?: string;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+}
+
+interface GeminiModelsResponse {
+  models?: Array<{
+    name?: string;
+    displayName?: string;
+    inputTokenLimit?: number;
+    supportedGenerationMethods?: string[];
+  }>;
+}
+
+interface GeminiGenerateResponse {
+  candidates?: Array<{
+    finishReason?: string;
+    content?: {
+      parts?: Array<{
+        text?: string;
+        functionCall?: { name?: string; args?: Record<string, unknown> };
+      }>;
+    };
+  }>;
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    totalTokenCount?: number;
+  };
+}
+
+function toGeminiContents(messages: ChatMessage[]): {
+  systemInstruction?: { parts: Array<{ text: string }> };
+  contents: Array<{ role: string; parts: Array<Record<string, unknown>> }>;
+} {
+  const systemParts: string[] = [];
+  const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
+
+  for (const msg of messages) {
+    if (msg.role === 'system') {
+      const txt =
+        typeof msg.content === 'string'
+          ? msg.content
+          : msg.content
+              .filter((p) => p.type === 'text')
+              .map((p) => p.text)
+              .join('\n');
+      if (txt) systemParts.push(txt);
+      continue;
+    }
+
+    if (msg.role === 'tool') {
+      contents.push({
+        role: 'function',
+        parts: [
+          {
+            functionResponse: {
+              name: msg.toolName ?? 'tool',
+              response: {
+                output: typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content),
+              },
+            },
+          },
+        ],
+      });
+      continue;
+    }
+
+    if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
+      const parts: Array<Record<string, unknown>> = [];
+      if (typeof msg.content === 'string' && msg.content.trim()) {
+        parts.push({ text: msg.content });
+      }
+      for (const tc of msg.toolCalls) {
+        parts.push({
+          functionCall: {
+            name: tc.name,
+            args: tc.args,
+          },
+        });
+      }
+      contents.push({ role: 'model', parts });
+      continue;
+    }
+
+    const parts: Array<Record<string, unknown>> = [];
+    if (typeof msg.content === 'string') {
+      parts.push({ text: msg.content });
+    } else {
+      for (const p of msg.content) {
+        if (p.type === 'text') {
+          parts.push({ text: p.text });
+        } else {
+          parts.push({
+            inlineData: {
+              mimeType: p.mimeType,
+              data: p.base64,
+            },
+          });
+        }
+      }
+    }
+    contents.push({
+      role: msg.role === 'assistant' ? 'model' : 'user',
+      parts,
+    });
+  }
+
+  return {
+    systemInstruction:
+      systemParts.length > 0 ? { parts: [{ text: systemParts.join('\n\n') }] } : undefined,
+    contents,
+  };
+}
+
+export class GeminiAdapter implements ProviderAdapter {
+  readonly id = 'gemini' as const;
+  private readonly baseUrl: string;
+  private readonly getApiKey: () => string | undefined;
+  private readonly fetchFn: typeof fetch;
+  private readonly timeoutMs: number;
+
+  constructor(options: GeminiAdapterOptions) {
+    this.baseUrl = (options.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(
+      /\/$/,
+      '',
+    );
+    this.getApiKey = options.getApiKey;
+    this.fetchFn = options.fetchFn ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? 30000;
+  }
+
+  private requireKey(): string {
+    const key = this.getApiKey();
+    if (!key) {
+      throw new ProviderError({
+        kind: 'auth',
+        providerId: this.id,
+        statusCode: 401,
+        message: 'Gemini API key is not configured',
+        retryable: false,
+      });
+    }
+    return key;
+  }
+
+  private withTimeout(signal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const onAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }
+    return {
+      signal: controller.signal,
+      cleanup: () => {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener('abort', onAbort);
+      },
+    };
+  }
+
+  async listModels(signal?: AbortSignal): Promise<ModelInfo[]> {
+    const { signal: reqSignal, cleanup } = this.withTimeout(signal);
+    try {
+      const key = this.requireKey();
+      const res = await this.fetchFn(`${this.baseUrl}/models?key=${encodeURIComponent(key)}`, {
+        method: 'GET',
+        signal: reqSignal,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
+      }
+      const data = (await res.json()) as GeminiModelsResponse;
+      return (data.models ?? [])
+        .filter((m) =>
+          (m.supportedGenerationMethods ?? []).some((method) =>
+            method.includes('generateContent'),
+          ),
+        )
+        .map((m) => {
+          const cleanId = (m.name ?? '').replace(/^models\//, '');
+          const caps = new Set(inferCapabilitiesFromModelId(cleanId, 'google'));
+          caps.add('vision');
+          caps.add('stt');
+          return {
+            id: cleanId,
+            providerId: 'gemini' as const,
+            name: m.displayName ?? cleanId,
+            capabilities: [...caps],
+            contextWindow: m.inputTokenLimit,
+            source: 'discovered' as const,
+          };
+        });
+    } catch (err) {
+      throw normalizeThrownError(this.id, err);
+    } finally {
+      cleanup();
+    }
+  }
+
+  async chat(req: ChatRequest): Promise<ChatResponse> {
+    const { signal: reqSignal, cleanup } = this.withTimeout(req.signal);
+    try {
+      const key = this.requireKey();
+      const { systemInstruction, contents } = toGeminiContents(req.messages);
+      const body: Record<string, unknown> = { contents };
+      if (systemInstruction) {
+        body['systemInstruction'] = systemInstruction;
+      }
+      if (req.tools && req.tools.length > 0) {
+        body['tools'] = [
+          {
+            functionDeclarations: req.tools.map((t) => ({
+              name: t.name,
+              description: t.description,
+              parameters: t.parameters,
+            })),
+          },
+        ];
+      }
+      if (req.responseFormat === 'json' || req.maxTokens !== undefined) {
+        const genCfg: Record<string, unknown> = {};
+        if (req.responseFormat === 'json') genCfg['responseMimeType'] = 'application/json';
+        if (req.maxTokens !== undefined) genCfg['maxOutputTokens'] = req.maxTokens;
+        body['generationConfig'] = genCfg;
+      }
+
+      const modelId = req.model.replace(/^models\//, '');
+      const url = `${this.baseUrl}/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await this.fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: reqSignal,
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
+      }
+
+      const data = (await res.json()) as GeminiGenerateResponse;
+      const parts = data.candidates?.[0]?.content?.parts ?? [];
+      const textParts: string[] = [];
+      const toolCalls: ToolCall[] = [];
+
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        if (part?.text) textParts.push(part.text);
+        if (part?.functionCall?.name) {
+          toolCalls.push({
+            id: `gemini_tc_${i}`,
+            name: part.functionCall.name,
+            args: part.functionCall.args ?? {},
+          });
+        }
+      }
+
+      const text = textParts.join('');
+      if (!text.trim() && toolCalls.length === 0) {
+        throw new ProviderError({
+          kind: 'empty_output',
+          providerId: this.id,
+          message: 'Gemini returned empty content and no function calls',
+          retryable: false,
+        });
+      }
+
+      if (req.onToken && text) {
+        req.onToken(text);
+      }
+
+      return {
+        text,
+        toolCalls,
+        finishReason: toolCalls.length > 0 ? 'tool_calls' : 'stop',
+        usage: data.usageMetadata
+          ? {
+              promptTokens: data.usageMetadata.promptTokenCount,
+              completionTokens: data.usageMetadata.candidatesTokenCount,
+              totalTokens: data.usageMetadata.totalTokenCount,
+            }
+          : undefined,
+        model: modelId,
+        providerId: 'gemini',
+        raw: data,
+      };
+    } catch (err) {
+      throw normalizeThrownError(this.id, err);
+    } finally {
+      cleanup();
+    }
+  }
+
+  async transcribe(audio: AudioInput, opts?: TranscribeOptions): Promise<Transcript> {
+    const model = opts?.model ?? 'gemini-3.1-flash-lite';
+    const langHint =
+      opts?.language === 'hi'
+        ? 'The audio may be in Hindi or Hinglish.'
+        : opts?.language === 'hinglish'
+          ? 'Transcribe Hinglish in Roman script.'
+          : 'Transcribe faithfully in the spoken language (keep Hinglish in Roman script).';
+
+    const res = await this.chat({
+      model,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: `${langHint} Return only the transcript text.` },
+            {
+              type: 'image',
+              mimeType: audio.mimeType,
+              base64: Buffer.from(audio.data).toString('base64'),
+            },
+          ],
+        },
+      ],
+      signal: opts?.signal,
+    });
+
+    return {
+      text: res.text.trim(),
+      language: opts?.language,
+      providerId: 'gemini',
+      model,
+    };
+  }
+
+  async health(signal?: AbortSignal): Promise<HealthStatus> {
+    const start = Date.now();
+    try {
+      await this.listModels(signal);
+      return {
+        ok: true,
+        providerId: 'gemini',
+        latencyMs: Date.now() - start,
+        message: 'Connected',
+        checkedAt: new Date().toISOString(),
+      };
+    } catch (err) {
+      const normalized = normalizeThrownError(this.id, err);
+      return {
+        ok: false,
+        providerId: 'gemini',
+        latencyMs: Date.now() - start,
+        message: normalized.message,
+        needsAuth: normalized.kind === 'auth',
+        checkedAt: new Date().toISOString(),
+      };
+    }
+  }
+}

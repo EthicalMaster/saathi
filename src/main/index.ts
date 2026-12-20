@@ -1,0 +1,462 @@
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  desktopCapturer,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  safeStorage,
+  screen,
+  shell,
+  Tray,
+} from 'electron';
+import os from 'node:os';
+import path from 'node:path';
+import { BRAND } from '../shared/brand';
+import { IPC_CHANNELS } from '../shared/ipc';
+import {
+  AppConfigSchema,
+  ChainEntrySchema,
+  ChainKeySchema,
+  ModelInfoSchema,
+  ProviderIdSchema,
+  type AppConfig,
+} from '../shared/schemas';
+import type { AgentStatusEvent, ProviderId } from '../shared/types';
+import { AgentSessionManager } from './agent/session';
+import { SecretStore } from './config/secrets';
+import { ConfigStore } from './config/store';
+import { MockDesktopDriver } from './desktop/mockDriver';
+import { RealDesktopDriver, type ScreenCapturer } from './desktop/realDriver';
+import { computeDownscaledSize } from './desktop/screenshot';
+import { createLogger } from './logging/logger';
+import { GeminiAdapter } from './providers/adapters/gemini';
+import { GroqAdapter } from './providers/adapters/groq';
+import { MockAdapter } from './providers/adapters/mock';
+import { OllamaAdapter } from './providers/adapters/ollama';
+import { OpenAICompatAdapter } from './providers/adapters/openaiCompat';
+import { OpenRouterAdapter } from './providers/adapters/openrouter';
+import { ModelRegistry } from './providers/registry';
+import { ProviderRouter } from './providers/router';
+import type { ProviderAdapter } from './providers/types';
+import { SttService } from './voice/stt';
+import { TtsService } from './voice/tts';
+import { WakeEngineChain } from './voice/wake/chain';
+import { PttWakeEngine } from './voice/wake/ptt';
+import { TypedWakeEngine } from './voice/wake/typed';
+import { VoskWakeEngine } from './voice/wake/vosk';
+import { z } from 'zod';
+
+const { logger } = createLogger();
+
+let mainWindow: BrowserWindow | null = null;
+let floatingWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+
+function createElectronCapturer(): ScreenCapturer {
+  return {
+    getPrimaryDisplay: () => {
+      const display = screen.getPrimaryDisplay();
+      return {
+        x: display.bounds.x,
+        y: display.bounds.y,
+        width: display.bounds.width,
+        height: display.bounds.height,
+        scaleFactor: display.scaleFactor,
+      };
+    },
+    capturePngBase64: async (maxEdge: number) => {
+      const primary = screen.getPrimaryDisplay();
+      const target = computeDownscaledSize(
+        primary.size.width * primary.scaleFactor,
+        primary.size.height * primary.scaleFactor,
+        maxEdge,
+      );
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: target.width, height: target.height },
+      });
+      const first = sources[0];
+      if (!first) return { base64: '', width: target.width, height: target.height };
+      const buf = first.thumbnail.toPNG();
+      const size = first.thumbnail.getSize();
+      return {
+        base64: buf.toString('base64'),
+        width: size.width,
+        height: size.height,
+      };
+    },
+    readClipboard: () => clipboard.readText(),
+    writeClipboard: (text) => clipboard.writeText(text),
+    openExternalUrl: async (url) => {
+      await shell.openExternal(url);
+    },
+  };
+}
+
+function broadcastStatus(event: AgentStatusEvent): void {
+  mainWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, event);
+  floatingWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, event);
+}
+
+function createDashboardWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1180,
+    height: 780,
+    minWidth: 860,
+    minHeight: 580,
+    title: BRAND.name,
+    backgroundColor: '#0f1115',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  const devUrl = process.env['VITE_DEV_SERVER_URL'];
+  if (devUrl) {
+    void win.loadURL(devUrl);
+  } else {
+    void win.loadFile(path.join(__dirname, '../../dist/index.html'));
+  }
+
+  win.on('closed', () => {
+    mainWindow = null;
+  });
+  return win;
+}
+
+function createFloatingWindow(): BrowserWindow {
+  const primary = screen.getPrimaryDisplay();
+  const width = 560;
+  const height = 220;
+  const win = new BrowserWindow({
+    width,
+    height,
+    x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
+    y: Math.round(primary.workArea.y + 64),
+    frame: false,
+    transparent: false,
+    alwaysOnTop: true,
+    resizable: false,
+    skipTaskbar: true,
+    show: false,
+    backgroundColor: '#171a21',
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  const devUrl = process.env['VITE_DEV_SERVER_URL'];
+  if (devUrl) {
+    void win.loadURL(`${devUrl}#floating`);
+  } else {
+    void win.loadFile(path.join(__dirname, '../../dist/index.html'), { hash: 'floating' });
+  }
+
+  win.on('closed', () => {
+    floatingWindow = null;
+  });
+  return win;
+}
+
+async function bootstrap(): Promise<void> {
+  const userDataDir = app.getPath('userData');
+  const configStore = new ConfigStore(userDataDir);
+  const loadResult = configStore.load();
+  if (loadResult.recoveredFromCorruption) {
+    logger.warn({ backupPath: loadResult.backupPath }, 'Recovered from corrupted config.json');
+  }
+
+  const secretStore = new SecretStore(userDataDir, safeStorage);
+  const registry = new ModelRegistry({ cacheDir: userDataDir });
+  registry.setUserModels(configStore.get().userModels);
+
+  const adapters = new Map<ProviderId, ProviderAdapter>();
+  adapters.set('mock', new MockAdapter());
+  adapters.set(
+    'groq',
+    new GroqAdapter({
+      getApiKey: () => secretStore.get('groq'),
+      baseUrl: configStore.get().providers.groq?.baseUrl,
+      timeoutMs: configStore.get().providers.groq?.timeoutMs,
+    }),
+  );
+  adapters.set(
+    'gemini',
+    new GeminiAdapter({
+      getApiKey: () => secretStore.get('gemini'),
+      baseUrl: configStore.get().providers.gemini?.baseUrl,
+      timeoutMs: configStore.get().providers.gemini?.timeoutMs,
+    }),
+  );
+  adapters.set(
+    'openrouter',
+    new OpenRouterAdapter({
+      getApiKey: () => secretStore.get('openrouter'),
+      baseUrl: configStore.get().providers.openrouter?.baseUrl,
+      timeoutMs: configStore.get().providers.openrouter?.timeoutMs,
+    }),
+  );
+  adapters.set(
+    'openai-compat',
+    new OpenAICompatAdapter({
+      id: 'openai-compat',
+      baseUrl: configStore.get().providers['openai-compat']?.baseUrl ?? 'https://api.openai.com/v1',
+      getApiKey: () => secretStore.get('openai-compat'),
+      timeoutMs: configStore.get().providers['openai-compat']?.timeoutMs,
+    }),
+  );
+  adapters.set(
+    'ollama',
+    new OllamaAdapter({
+      baseUrl: configStore.get().providers.ollama?.baseUrl,
+      timeoutMs: configStore.get().providers.ollama?.timeoutMs,
+    }),
+  );
+
+  const router = new ProviderRouter({
+    adapters,
+    registry,
+    getConfig: () => configStore.get(),
+    onAuthFailure: (providerId, message) => {
+      logger.warn({ providerId, message }, 'Provider disabled after auth failure');
+      broadcastStatus({
+        phase: 'error',
+        message: `${providerId} auth failed — falling back down chain.`,
+      });
+    },
+    onDeprecatedModel: (providerId, modelId) => {
+      logger.warn({ providerId, modelId }, 'Model marked deprecated after 404');
+    },
+  });
+
+  const driver = configStore.get().useMockDesktop
+    ? new MockDesktopDriver()
+    : new RealDesktopDriver(createElectronCapturer());
+
+  const tts = new TtsService(router);
+  const stt = new SttService(router);
+
+  const sessions = new AgentSessionManager({
+    router,
+    driver,
+    getConfig: () => configStore.get(),
+    onStatus: (evt) => {
+      broadcastStatus(evt);
+      if ((evt.phase === 'done' || evt.phase === 'error') && configStore.get().voice.ttsEnabled) {
+        void tts.speak(evt.message, {
+          voiceHint: configStore.get().voice.ttsVoiceName,
+          language: configStore.get().language,
+        });
+      }
+    },
+  });
+
+  const voskDir = path.join(userDataDir, 'models', 'vosk');
+  const pttEngine = new PttWakeEngine(true);
+  const wakeChain = new WakeEngineChain(
+    [new VoskWakeEngine(voskDir), pttEngine, new TypedWakeEngine()],
+    os.platform() === 'win32' || os.platform() === 'darwin',
+  );
+  await wakeChain.start((phrase) => {
+    logger.info({ phrase }, 'Wake triggered');
+    if (!floatingWindow) floatingWindow = createFloatingWindow();
+    floatingWindow.show();
+    floatingWindow.focus();
+    broadcastStatus({ phase: 'listening', message: 'Listening... speak or type your command.' });
+  });
+
+  const toggleFloating = () => {
+    if (!floatingWindow) floatingWindow = createFloatingWindow();
+    if (floatingWindow.isVisible()) {
+      floatingWindow.hide();
+    } else {
+      floatingWindow.show();
+      floatingWindow.focus();
+    }
+  };
+
+  // Register IPC handlers with strict zod validation
+  ipcMain.handle(IPC_CHANNELS.CONFIG_GET, () => configStore.get());
+  ipcMain.handle(IPC_CHANNELS.CONFIG_UPDATE, (_e, patch: unknown) => {
+    const partial = AppConfigSchema.partial().parse(patch);
+    return configStore.update(partial as Partial<AppConfig>);
+  });
+  ipcMain.handle(IPC_CHANNELS.CONFIG_EXPORT, () => configStore.exportSanitized());
+  ipcMain.handle(IPC_CHANNELS.CONFIG_IMPORT, (_e, jsonText: unknown) => {
+    const text = z.string().parse(jsonText);
+    return configStore.importSanitized(text);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SECRET_SET, (_e, providerId: unknown, key: unknown) => {
+    const pid = ProviderIdSchema.parse(providerId);
+    const val = z.string().parse(key);
+    secretStore.set(pid, val);
+    router.reEnableProvider(pid);
+    return secretStore.getStatus();
+  });
+  ipcMain.handle(IPC_CHANNELS.SECRET_STATUS, () => secretStore.getStatus());
+  ipcMain.handle(IPC_CHANNELS.SECRET_CLEAR, (_e, providerId: unknown) => {
+    const pid = ProviderIdSchema.parse(providerId);
+    secretStore.clear(pid);
+    return secretStore.getStatus();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.PROVIDER_HEALTH, async (_e, providerId: unknown) => {
+    const pid = ProviderIdSchema.parse(providerId);
+    const adapter = adapters.get(pid);
+    if (!adapter) {
+      return {
+        ok: false,
+        providerId: pid,
+        message: 'Adapter not registered',
+        checkedAt: new Date().toISOString(),
+      };
+    }
+    return adapter.health();
+  });
+  ipcMain.handle(IPC_CHANNELS.PROVIDER_REFRESH_MODELS, async (_e, providerId: unknown) => {
+    if (providerId) {
+      const pid = ProviderIdSchema.parse(providerId);
+      const adapter = adapters.get(pid);
+      if (adapter) {
+        await registry.discoverForAdapter(adapter, true).catch(() => undefined);
+      }
+    } else {
+      for (const adapter of adapters.values()) {
+        await registry.discoverForAdapter(adapter, true).catch(() => undefined);
+      }
+    }
+    return registry.listAll();
+  });
+  ipcMain.handle(IPC_CHANNELS.PROVIDER_LIST_MODELS, () => registry.listAll());
+  ipcMain.handle(IPC_CHANNELS.PROVIDER_ADD_CUSTOM_MODEL, (_e, rawModel: unknown) => {
+    const model = ModelInfoSchema.parse(rawModel);
+    const all = registry.addUserModel(model);
+    configStore.update({
+      userModels: [...configStore.get().userModels.filter((m) => m.id !== model.id), { ...model, source: 'user' }],
+    });
+    return all;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CHAIN_UPDATE, (_e, rawKey: unknown, rawEntries: unknown) => {
+    const key = ChainKeySchema.parse(rawKey);
+    const entries = z.array(ChainEntrySchema).parse(rawEntries);
+    const current = configStore.get().chains;
+    return configStore.update({ chains: { ...current, [key]: entries } });
+  });
+
+  ipcMain.handle(IPC_CHANNELS.AGENT_RUN, async (_e, rawCommand: unknown) => {
+    const command = z.string().min(1).max(2000).parse(rawCommand);
+    return sessions.runCommand(command);
+  });
+  ipcMain.handle(IPC_CHANNELS.AGENT_STOP, () => {
+    tts.stop();
+    sessions.stop();
+  });
+  ipcMain.handle(IPC_CHANNELS.AGENT_CONFIRM, (_e, rawId: unknown, rawApproved: unknown) => {
+    sessions.respondConfirmation(z.string().parse(rawId), z.boolean().parse(rawApproved));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.LOGS_GET, () => router.attemptLog.list());
+  ipcMain.handle(IPC_CHANNELS.AUDIT_GET, () => sessions.getAuditLogs());
+  ipcMain.handle(IPC_CHANNELS.TASKS_GET, () => sessions.getRecentTasks());
+  ipcMain.handle(IPC_CHANNELS.VOICE_STATUS, () => wakeChain.getStatus());
+  ipcMain.handle(IPC_CHANNELS.VOICE_TRANSCRIBE, async (_e, audioBase64: unknown, mimeType: unknown) => {
+    const b64 = z.string().parse(audioBase64);
+    const mime = z.string().default('audio/wav').parse(mimeType);
+    const res = await stt.transcribe(
+      { data: Buffer.from(b64, 'base64'), mimeType: mime, filename: 'input.wav' },
+      { language: configStore.get().language },
+    );
+    return {
+      text: res.transcript?.text ?? '',
+      providerId: res.transcript?.providerId ?? 'typed-fallback',
+    };
+  });
+  ipcMain.handle(IPC_CHANNELS.FLOATING_TOGGLE, () => toggleFloating());
+  ipcMain.handle(IPC_CHANNELS.FLOATING_HIDE, () => floatingWindow?.hide());
+  ipcMain.handle(IPC_CHANNELS.DASHBOARD_OPEN, () => {
+    if (!mainWindow) mainWindow = createDashboardWindow();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  // Global hotkeys
+  const hotkeys = configStore.get().hotkeys;
+  try {
+    globalShortcut.register(hotkeys.floatingBar, toggleFloating);
+    globalShortcut.register(hotkeys.pushToTalk, () => pttEngine.trigger());
+    globalShortcut.register(hotkeys.killSwitch, () => {
+      tts.stop();
+      sessions.stop();
+    });
+  } catch (err) {
+    logger.warn({ err }, 'One or more global shortcuts failed to register');
+  }
+
+  // System tray
+  try {
+    const icon = nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip(BRAND.name);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        {
+          label: `Open ${BRAND.name}`,
+          click: () => {
+            if (!mainWindow) mainWindow = createDashboardWindow();
+            mainWindow.show();
+          },
+        },
+        { label: 'Toggle Floating Bar', click: toggleFloating },
+        {
+          label: 'Stop Active Task',
+          click: () => {
+            tts.stop();
+            sessions.stop();
+          },
+        },
+        { type: 'separator' },
+        { label: 'Quit', click: () => app.quit() },
+      ]),
+    );
+  } catch {
+    // Tray icon creation may fail on headless environments
+  }
+
+  mainWindow = createDashboardWindow();
+  floatingWindow = createFloatingWindow();
+}
+
+process.on('unhandledRejection', (reason) => {
+  logger.error({ reason }, 'Unhandled promise rejection');
+});
+
+void app.whenReady().then(() => {
+  void bootstrap();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      mainWindow = createDashboardWindow();
+    }
+  });
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  tray?.destroy();
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

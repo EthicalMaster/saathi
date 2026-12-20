@@ -1,0 +1,140 @@
+export type Capability =
+  | 'text'
+  | 'vision'
+  | 'tools'
+  | 'json'
+  | 'stt'
+  | 'tts'
+  | 'embedding'
+  | 'realtime';
+
+export type ProviderId =
+  | 'groq'
+  | 'gemini'
+  | 'openai-compat'
+  | 'openrouter'
+  | 'ollama'
+  | 'mock';
+
+export type ModelSource = 'discovered' | 'user' | 'seed';
+
+export interface ModelInfo {
+  id: string;
+  providerId: ProviderId;
+  name: string;
+  capabilities: Capability[];
+  contextWindow?: number;
+  latencyTier?: 'fast' | 'medium' | 'slow';
+  priceTier?: 'free' | 'low' | 'medium' | 'high';
+  source: ModelSource;
+  deprecated?: boolean;
+}
+
+export interface HealthStatus {
+  ok: boolean;
+  providerId: ProviderId;
+  latencyMs?: number;
+  message?: string;
+  needsAuth?: boolean;
+  checkedAt: string;
+}
+
+export type SafetyMode = 'hands-free' | 'ask-for-risky' | 'ask-always';
+
+export type RiskActionClass =
+  | 'delete_files'
+  | 'send_message'
+  | 'payment'
+  | 'password_entry'
+  | 'close_unsaved'
+  | 'shell_command'
+  | 'system_setting';
+
+export type RiskLevel = 'low' | 'medium' | 'high' | 'blocked';
+
+export interface RiskAssessment {
+  level: RiskLevel;
+  reason: string;
+  actionClass?: RiskActionClass;
+  requiresConfirmation: boolean;
+  blocked: boolean;
+}
+
+export type AgentLanguage = 'auto' | 'en' | 'hi' | 'hinglish';
+
+export type AgentPhase =
+  | 'idle'
+  | 'listening'
+  | 'transcribing'
+  | 'observing'
+  | 'thinking'
+  | 'acting'
+  | 'verifying'
+  | 'awaiting_confirmation'
+  | 'speaking'
+  | 'done'
+  | 'error'
+  | 'aborted';
+
+export interface AttemptLogEntry {
+  id: string;
+  timestamp: string;
+  capability: string;
+  providerId: string;
+  modelId: string;
+  latencyMs: number;
+  outcome: 'success' | 'error' | 'timeout' | 'rate_limited' | 'auth_failed' | 'deprecated' | 'circuit_open' | 'repaired';
+  statusCode?: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  errorMessage?: string;
+}
+
+export interface TaskSummary {
+  id: string;
+  command: string;
+  status: 'running' | 'completed' | 'failed' | 'aborted';
+  summary: string;
+  steps: number;
+  startedAt: string;
+  endedAt?: string;
+}
+
+export interface AgentStatusEvent {
+  phase: AgentPhase;
+  message: string;
+  taskId?: string;
+  step?: number;
+  maxSteps?: number;
+  detail?: string;
+  confirmationId?: string;
+  risk?: RiskAssessment;
+}
+
+export interface ActionAuditEntry {
+  id: string;
+  timestamp: string;
+  taskId: string;
+  tool: string;
+  summary: string;
+  riskLevel: RiskLevel;
+  approved: boolean;
+  resultOk: boolean;
+}
+
+export interface WindowInfo {
+  id: string;
+  title: string;
+  processName: string;
+  isActive: boolean;
+  bounds?: { x: number; y: number; width: number; height: number };
+}
+
+export type WakeMode = 'vosk' | 'ptt' | 'typed';
+
+export interface WakeStatus {
+  activeEngine: WakeMode;
+  availableEngines: WakeMode[];
+  micAvailable: boolean;
+  reason?: string;
+}

@@ -1,0 +1,680 @@
+import { useEffect, useState } from 'react';
+import { BRAND } from '@shared/brand';
+import type { SaathiApi, SecretStatusMap } from '@shared/ipc';
+import type { AppConfig, ChainEntry, ChainKey } from '@shared/schemas';
+import type {
+  ActionAuditEntry,
+  AgentStatusEvent,
+  AttemptLogEntry,
+  Capability,
+  HealthStatus,
+  ModelInfo,
+  ProviderId,
+  RiskActionClass,
+  TaskSummary,
+  WakeStatus,
+} from '@shared/types';
+
+export type DashboardTab =
+  | 'home'
+  | 'connections'
+  | 'chains'
+  | 'voice'
+  | 'safety'
+  | 'logs'
+  | 'settings';
+
+const TABS: Array<{ id: DashboardTab; label: string }> = [
+  { id: 'home', label: 'Home' },
+  { id: 'connections', label: 'Connections' },
+  { id: 'chains', label: 'Fallback Chains' },
+  { id: 'voice', label: 'Voice' },
+  { id: 'safety', label: 'Safety' },
+  { id: 'logs', label: 'Logs' },
+  { id: 'settings', label: 'Settings' },
+];
+
+const PROVIDERS: Array<{ id: ProviderId; label: string; description: string; needsKey: boolean }> = [
+  { id: 'groq', label: 'Groq', description: 'Ultra-fast Whisper STT & Llama vision/tools', needsKey: true },
+  { id: 'gemini', label: 'Gemini', description: 'Google AI Studio multimodal Flash models', needsKey: true },
+  { id: 'openrouter', label: 'OpenRouter', description: 'Unified gateway with free & frontier models', needsKey: true },
+  { id: 'openai-compat', label: 'OpenAI-Compatible', description: 'OpenAI, Together, DeepSeek, Mistral, LM Studio, vLLM', needsKey: true },
+  { id: 'ollama', label: 'Ollama (Local)', description: 'Offline local models at localhost:11434', needsKey: false },
+  { id: 'mock', label: 'Mock (Built-in)', description: 'Zero-key deterministic demo/test provider', needsKey: false },
+];
+
+const RISK_CLASSES: Array<{ id: RiskActionClass; label: string }> = [
+  { id: 'delete_files', label: 'Deleting files' },
+  { id: 'send_message', label: 'Sending messages / emails' },
+  { id: 'payment', label: 'Payments & purchases' },
+  { id: 'close_unsaved', label: 'Closing windows (Alt+F4)' },
+  { id: 'shell_command', label: 'Shell / terminal commands' },
+  { id: 'system_setting', label: 'System settings changes' },
+];
+
+const CHAIN_KEYS: ChainKey[] = ['vision+tools', 'vision', 'text+tools', 'text', 'stt', 'tts'];
+
+interface DashboardProps {
+  api: SaathiApi;
+  status: AgentStatusEvent;
+  onStatusChange: (evt: AgentStatusEvent) => void;
+}
+
+export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.Element {
+  const [tab, setTab] = useState<DashboardTab>('home');
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [secrets, setSecrets] = useState<SecretStatusMap | null>(null);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [attempts, setAttempts] = useState<AttemptLogEntry[]>([]);
+  const [audit, setAudit] = useState<ActionAuditEntry[]>([]);
+  const [tasks, setTasks] = useState<TaskSummary[]>([]);
+  const [wakeStatus, setWakeStatus] = useState<WakeStatus | null>(null);
+  const [health, setHealth] = useState<Partial<Record<ProviderId, HealthStatus>>>({});
+  const [keyDrafts, setKeyDrafts] = useState<Partial<Record<ProviderId, string>>>({});
+  const [modelSearch, setModelSearch] = useState('');
+  const [capFilter, setCapFilter] = useState<Capability | 'all'>('all');
+  const [customModelId, setCustomModelId] = useState('');
+  const [customModelProvider, setCustomModelProvider] = useState<ProviderId>('openai-compat');
+  const [commandInput, setCommandInput] = useState('');
+  const [toast, setToast] = useState<string>('');
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3000);
+  };
+
+  useEffect(() => {
+    void (async () => {
+      const [cfg, sec, mdl, log, aud, tsk, wk] = await Promise.all([
+        api.getConfig(),
+        api.getSecretStatus(),
+        api.listModels(),
+        api.getAttemptLogs(),
+        api.getAuditLogs(),
+        api.getRecentTasks(),
+        api.getVoiceStatus(),
+      ]);
+      setConfig(cfg);
+      setSecrets(sec);
+      setModels(mdl);
+      setAttempts(log);
+      setAudit(aud);
+      setTasks(tsk);
+      setWakeStatus(wk);
+    })();
+  }, [api]);
+
+  const refreshLogs = async () => {
+    const [log, aud, tsk] = await Promise.all([
+      api.getAttemptLogs(),
+      api.getAuditLogs(),
+      api.getRecentTasks(),
+    ]);
+    setAttempts(log);
+    setAudit(aud);
+    setTasks(tsk);
+  };
+
+  const handleRunCommand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cmd = commandInput.trim();
+    if (!cmd) return;
+    onStatusChange({ phase: 'thinking', message: `Running: ${cmd}` });
+    await api.runCommand(cmd);
+    setCommandInput('');
+    await refreshLogs();
+  };
+
+  const handleSaveKey = async (providerId: ProviderId) => {
+    const draft = keyDrafts[providerId]?.trim() ?? '';
+    if (!draft) return;
+    const updated = await api.setSecret(providerId, draft);
+    setSecrets(updated);
+    setKeyDrafts((prev) => ({ ...prev, [providerId]: '' }));
+    notify(`Saved ${providerId} key securely.`);
+  };
+
+  const handleTestProvider = async (providerId: ProviderId) => {
+    const res = await api.checkProviderHealth(providerId);
+    setHealth((prev) => ({ ...prev, [providerId]: res }));
+    notify(`${providerId}: ${res.ok ? 'Connected' : res.message ?? 'Failed'}`);
+  };
+
+  const handleRefreshModels = async () => {
+    const refreshed = await api.refreshModels();
+    setModels(refreshed);
+    notify(`Models refreshed (${refreshed.length} total).`);
+  };
+
+  const handleAddCustomModel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customModelId.trim()) return;
+    const updated = await api.addCustomModel({
+      id: customModelId.trim(),
+      providerId: customModelProvider,
+      name: customModelId.trim(),
+      capabilities: ['text', 'vision', 'tools'],
+      source: 'user',
+    });
+    setModels(updated);
+    setCustomModelId('');
+    notify(`Added custom model ${customModelId.trim()}.`);
+  };
+
+  const moveChainEntry = async (key: ChainKey, idx: number, dir: -1 | 1) => {
+    if (!config) return;
+    const list = [...(config.chains[key] ?? [])];
+    const target = idx + dir;
+    if (target < 0 || target >= list.length) return;
+    const [item] = list.splice(idx, 1);
+    if (!item) return;
+    list.splice(target, 0, item);
+    const updated = await api.updateChain(key, list as ChainEntry[]);
+    setConfig(updated);
+  };
+
+  const filteredModels = models.filter((m) => {
+    const matchesSearch =
+      !modelSearch.trim() ||
+      m.id.toLowerCase().includes(modelSearch.toLowerCase()) ||
+      m.providerId.toLowerCase().includes(modelSearch.toLowerCase()) ||
+      m.name.toLowerCase().includes(modelSearch.toLowerCase());
+    const matchesCap = capFilter === 'all' || m.capabilities.includes(capFilter);
+    return matchesSearch && matchesCap;
+  });
+
+  const theme = config?.theme ?? 'dark';
+
+  return (
+    <div className={`dashboard theme-${theme}`}>
+      <aside className="sidebar" aria-label="Primary navigation">
+        <div className="sidebar-brand">
+          <span className="brand-dot" aria-hidden="true" />
+          <h1>{BRAND.name}</h1>
+        </div>
+        <nav className="nav-list">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`nav-item ${tab === t.id ? 'active' : ''}`}
+              aria-current={tab === t.id ? 'page' : undefined}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          <button type="button" className="btn-secondary" onClick={() => void api.toggleFloatingBar()}>
+            Floating Bar (Ctrl+Space)
+          </button>
+        </div>
+      </aside>
+
+      <main className="main-content">
+        <header className="top-bar">
+          <div>
+            <h2>{TABS.find((t) => t.id === tab)?.label}</h2>
+            <span className={`status-pill status-${status.phase}`} aria-live="polite">
+              {status.phase}: {status.message}
+            </span>
+          </div>
+          <div className="top-bar-actions">
+            <button type="button" className="btn-danger" onClick={() => void api.stopAgent()}>
+              Stop (Esc)
+            </button>
+          </div>
+        </header>
+
+        {toast && (
+          <div className="toast" role="status">
+            {toast}
+          </div>
+        )}
+
+        {status.phase === 'awaiting_confirmation' && status.confirmationId && (
+          <div className="card confirm-banner" role="alert">
+            <strong>Safety Confirmation Required:</strong> {status.message}
+            <div className="confirm-row">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => void api.respondConfirmation(status.confirmationId!, true)}
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => void api.respondConfirmation(status.confirmationId!, false)}
+              >
+                Deny
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'home' && (
+          <section className="page-grid">
+            <div className="card">
+              <h3>Quick Command</h3>
+              <form className="inline-form" onSubmit={(e) => void handleRunCommand(e)}>
+                <input
+                  type="text"
+                  value={commandInput}
+                  onChange={(e) => setCommandInput(e.target.value)}
+                  placeholder='Try: "YouTube kholo aur lofi music search karo"'
+                  aria-label="Run a command"
+                />
+                <button type="submit" className="btn-primary">
+                  Run
+                </button>
+              </form>
+              <p className="muted">
+                Driver mode: <strong>{config?.useMockDesktop ? 'Mock Desktop (safe)' : 'Real Desktop'}</strong>{' '}
+                · Wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
+              </p>
+            </div>
+
+            <div className="card">
+              <h3>Recent Tasks</h3>
+              {tasks.length === 0 ? (
+                <p className="muted">No tasks run yet. Try a Hinglish or English command above.</p>
+              ) : (
+                <ul className="task-list">
+                  {tasks.map((task) => (
+                    <li key={task.id} className="task-item">
+                      <div>
+                        <strong>{task.command}</strong>
+                        <p className="muted">{task.summary}</p>
+                      </div>
+                      <span className={`badge badge-${task.status}`}>
+                        {task.status} ({task.steps} steps)
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {tab === 'connections' && (
+          <section className="page-stack">
+            <div className="provider-grid">
+              {PROVIDERS.map((p) => {
+                const sec = secrets?.[p.id];
+                const h = health[p.id];
+                return (
+                  <div key={p.id} className="card">
+                    <div className="card-header">
+                      <div>
+                        <h3>{p.label}</h3>
+                        <p className="muted">{p.description}</p>
+                      </div>
+                      <span className={`badge ${sec?.configured ? 'badge-completed' : 'badge-failed'}`}>
+                        {sec?.configured ? `Configured (${sec.masked})` : 'No key'}
+                      </span>
+                    </div>
+                    {p.needsKey && (
+                      <div className="inline-form">
+                        <input
+                          type="password"
+                          placeholder={`Enter ${p.label} API key`}
+                          aria-label={`${p.label} API key`}
+                          value={keyDrafts[p.id] ?? ''}
+                          onChange={(e) =>
+                            setKeyDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => void handleSaveKey(p.id)}
+                        >
+                          Save
+                        </button>
+                      </div>
+                    )}
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => void handleTestProvider(p.id)}
+                      >
+                        Test
+                      </button>
+                      {p.needsKey && sec?.configured && (
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          onClick={() => {
+                            void api.clearSecret(p.id).then(setSecrets);
+                          }}
+                        >
+                          Clear Key
+                        </button>
+                      )}
+                      {h && (
+                        <span className="muted">
+                          {h.ok ? `OK (${h.latencyMs ?? 0}ms)` : h.message}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h3>Models ({filteredModels.length})</h3>
+                <button type="button" className="btn-secondary" onClick={() => void handleRefreshModels()}>
+                  Refresh Models
+                </button>
+              </div>
+              <div className="inline-form">
+                <input
+                  type="search"
+                  placeholder="Search models..."
+                  value={modelSearch}
+                  onChange={(e) => setModelSearch(e.target.value)}
+                  aria-label="Search models"
+                />
+                <select
+                  value={capFilter}
+                  onChange={(e) => setCapFilter(e.target.value as Capability | 'all')}
+                  aria-label="Filter by capability"
+                >
+                  <option value="all">All capabilities</option>
+                  <option value="vision">vision</option>
+                  <option value="tools">tools</option>
+                  <option value="text">text</option>
+                  <option value="stt">stt</option>
+                  <option value="tts">tts</option>
+                </select>
+              </div>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Provider</th>
+                    <th>Model ID</th>
+                    <th>Capabilities</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredModels.map((m) => (
+                    <tr key={`${m.providerId}:${m.id}`}>
+                      <td>{m.providerId}</td>
+                      <td>
+                        <code>{m.id}</code>
+                      </td>
+                      <td>
+                        {m.capabilities.map((cap) => (
+                          <span key={cap} className="cap-badge">
+                            {cap}
+                          </span>
+                        ))}
+                      </td>
+                      <td>{m.source}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <form className="inline-form" onSubmit={(e) => void handleAddCustomModel(e)}>
+                <select
+                  value={customModelProvider}
+                  onChange={(e) => setCustomModelProvider(e.target.value as ProviderId)}
+                  aria-label="Custom model provider"
+                >
+                  {PROVIDERS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.id}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  placeholder="Custom model ID..."
+                  value={customModelId}
+                  onChange={(e) => setCustomModelId(e.target.value)}
+                  aria-label="Custom model ID"
+                />
+                <button type="submit" className="btn-secondary">
+                  Add Custom Model
+                </button>
+              </form>
+            </div>
+          </section>
+        )}
+
+        {tab === 'chains' && config && (
+          <section className="page-stack">
+            {CHAIN_KEYS.map((key) => (
+              <div key={key} className="card">
+                <h3>Chain: {key}</h3>
+                <ol className="chain-list">
+                  {(config.chains[key] ?? []).map((entry, idx) => (
+                    <li key={`${entry.providerId}:${entry.modelId}:${idx}`} className="chain-item">
+                      <span>
+                        <strong>{entry.providerId}</strong> / <code>{entry.modelId}</code>
+                      </span>
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={idx === 0}
+                          onClick={() => void moveChainEntry(key, idx, -1)}
+                          aria-label={`Move ${entry.modelId} up`}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost"
+                          disabled={idx === (config.chains[key]?.length ?? 0) - 1}
+                          onClick={() => void moveChainEntry(key, idx, 1)}
+                          aria-label={`Move ${entry.modelId} down`}
+                        >
+                          ↓
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {tab === 'voice' && config && (
+          <section className="card page-stack">
+            <h3>Voice & Wake Word</h3>
+            <p className="muted">
+              Active wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
+              {wakeStatus?.reason ? ` — ${wakeStatus.reason}` : ''}
+            </p>
+            <label className="field-row">
+              <span>Preferred language</span>
+              <select
+                value={config.voice.preferredLanguage}
+                onChange={(e) => {
+                  void api
+                    .updateConfig({
+                      voice: {
+                        ...config.voice,
+                        preferredLanguage: e.target.value as AppConfig['voice']['preferredLanguage'],
+                      },
+                    })
+                    .then(setConfig);
+                }}
+              >
+                <option value="auto">Auto (Hindi / English / Hinglish)</option>
+                <option value="hinglish">Hinglish (Roman)</option>
+                <option value="hi">Hindi (Devanagari)</option>
+                <option value="en">English</option>
+              </select>
+            </label>
+            <label className="field-row">
+              <span>Spoken replies (TTS)</span>
+              <input
+                type="checkbox"
+                checked={config.voice.ttsEnabled}
+                onChange={(e) => {
+                  void api
+                    .updateConfig({ voice: { ...config.voice, ttsEnabled: e.target.checked } })
+                    .then(setConfig);
+                }}
+              />
+            </label>
+            <p className="muted">
+              Wake phrases: {config.voice.wakePhrases.join(', ')}
+            </p>
+          </section>
+        )}
+
+        {tab === 'safety' && config && (
+          <section className="card page-stack">
+            <h3>Safety Rails</h3>
+            <label className="field-row">
+              <span>Approval mode</span>
+              <select
+                value={config.safety.mode}
+                onChange={(e) => {
+                  void api
+                    .updateConfig({
+                      safety: { ...config.safety, mode: e.target.value as AppConfig['safety']['mode'] },
+                    })
+                    .then(setConfig);
+                }}
+              >
+                <option value="hands-free">Hands-free (still confirms risky actions)</option>
+                <option value="ask-for-risky">Ask for risky actions</option>
+                <option value="ask-always">Ask before every action</option>
+              </select>
+            </label>
+            <h4>Whitelisted Action Classes (bypass confirmation)</h4>
+            {RISK_CLASSES.map((rc) => {
+              const checked = config.safety.whitelistedClasses.includes(rc.id);
+              return (
+                <label key={rc.id} className="field-row">
+                  <span>{rc.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? [...config.safety.whitelistedClasses, rc.id]
+                        : config.safety.whitelistedClasses.filter((c) => c !== rc.id);
+                      void api
+                        .updateConfig({ safety: { ...config.safety, whitelistedClasses: next } })
+                        .then(setConfig);
+                    }}
+                  />
+                </label>
+              );
+            })}
+            <p className="muted">
+              Password fields are always hard-blocked regardless of mode. Kill switch: <code>Esc</code>.
+            </p>
+          </section>
+        )}
+
+        {tab === 'logs' && (
+          <section className="page-stack">
+            <div className="card">
+              <div className="card-header">
+                <h3>Provider Attempt Logs ({attempts.length})</h3>
+                <button type="button" className="btn-secondary" onClick={() => void refreshLogs()}>
+                  Refresh
+                </button>
+              </div>
+              {attempts.length === 0 ? (
+                <p className="muted">No provider attempts logged yet.</p>
+              ) : (
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Chain</th>
+                      <th>Provider / Model</th>
+                      <th>Outcome</th>
+                      <th>Latency</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {attempts.map((a) => (
+                      <tr key={a.id}>
+                        <td>{new Date(a.timestamp).toLocaleTimeString()}</td>
+                        <td>{a.capability}</td>
+                        <td>
+                          {a.providerId} / <code>{a.modelId}</code>
+                        </td>
+                        <td>{a.outcome}</td>
+                        <td>{a.latencyMs}ms</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            <div className="card">
+              <h3>Action Audit Log ({audit.length})</h3>
+              {audit.length === 0 ? (
+                <p className="muted">No desktop actions recorded yet.</p>
+              ) : (
+                <ul className="task-list">
+                  {audit.map((entry) => (
+                    <li key={entry.id} className="task-item">
+                      <span>
+                        <strong>{entry.tool}</strong>: {entry.summary}
+                      </span>
+                      <span className="cap-badge">{entry.riskLevel}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {tab === 'settings' && config && (
+          <section className="card page-stack">
+            <h3>General Settings</h3>
+            <label className="field-row">
+              <span>Theme</span>
+              <select
+                value={config.theme}
+                onChange={(e) => {
+                  void api.updateConfig({ theme: e.target.value as 'dark' | 'light' }).then(setConfig);
+                }}
+              >
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+              </select>
+            </label>
+            <label className="field-row">
+              <span>Use Mock Desktop (safe demo mode)</span>
+              <input
+                type="checkbox"
+                checked={config.useMockDesktop}
+                onChange={(e) => {
+                  void api.updateConfig({ useMockDesktop: e.target.checked }).then(setConfig);
+                }}
+              />
+            </label>
+            <p className="muted">
+              Hotkeys: Floating Bar <code>{config.hotkeys.floatingBar}</code> · Push-to-Talk{' '}
+              <code>{config.hotkeys.pushToTalk}</code> · Kill Switch{' '}
+              <code>{config.hotkeys.killSwitch}</code>
+            </p>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}

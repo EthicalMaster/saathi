@@ -1,0 +1,35 @@
+[
+  {
+    "id": "hinglish_youtube_lofi",
+    "language": "hinglish",
+    "command": "YouTube kholo aur lofi music search karo",
+    "expectedFirstTool": "open_url",
+    "expectContainsUrl": "youtube.com"
+  },
+  {
+    "id": "hinglish_notepad_meeting",
+    "language": "hinglish",
+    "command": "Notepad kholo aur likho: kal meeting 10 baje hai",
+    "expectedFirstTool": "open_app",
+    "expectTypedText": "kal meeting 10 baje hai"
+  },
+  {
+    "id": "hinglish_scroll_down",
+    "language": "hinglish",
+    "command": "is page ko neeche scroll karo",
+    "expectedFirstTool": "scroll"
+  },
+  {
+    "id": "english_calculator",
+    "language": "en",
+    "command": "Open notepad and write: hello from saathi",
+    "expectedFirstTool": "open_app",
+    "expectTypedText": "hello from saathi"
+  },
+  {
+    "id": "hindi_devanagari_prompt",
+    "language": "hi",
+    "command": "नमस्ते साथी, कृपया इस पेज को नीचे स्क्रॉल करो",
+    "expectedFirstTool": "finish"
+  }
+]

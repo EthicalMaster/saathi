@@ -1,0 +1,205 @@
+import { z } from 'zod';
+import { BRAND } from './brand';
+
+export const CapabilitySchema = z.enum([
+  'text',
+  'vision',
+  'tools',
+  'json',
+  'stt',
+  'tts',
+  'embedding',
+  'realtime',
+]);
+
+export const ProviderIdSchema = z.enum([
+  'groq',
+  'gemini',
+  'openai-compat',
+  'openrouter',
+  'ollama',
+  'mock',
+]);
+
+export const ModelSourceSchema = z.enum(['discovered', 'user', 'seed']);
+
+export const ModelInfoSchema = z.object({
+  id: z.string().min(1),
+  providerId: ProviderIdSchema,
+  name: z.string().min(1),
+  capabilities: z.array(CapabilitySchema).min(1),
+  contextWindow: z.number().int().positive().optional(),
+  latencyTier: z.enum(['fast', 'medium', 'slow']).optional(),
+  priceTier: z.enum(['free', 'low', 'medium', 'high']).optional(),
+  source: ModelSourceSchema,
+  deprecated: z.boolean().optional(),
+});
+
+export const ChainEntrySchema = z.object({
+  providerId: ProviderIdSchema,
+  modelId: z.string().min(1),
+});
+
+export const ChainKeySchema = z.enum(['vision+tools', 'vision', 'text+tools', 'text', 'stt', 'tts']);
+
+export const ProviderConfigSchema = z.object({
+  enabled: z.boolean(),
+  baseUrl: z.string().url().optional(),
+  defaultModel: z.string().optional(),
+  timeoutMs: z.number().int().min(1000).max(120000).default(30000),
+});
+
+export const RiskActionClassSchema = z.enum([
+  'delete_files',
+  'send_message',
+  'payment',
+  'password_entry',
+  'close_unsaved',
+  'shell_command',
+  'system_setting',
+]);
+
+export const SafetyConfigSchema = z.object({
+  mode: z.enum(['hands-free', 'ask-for-risky', 'ask-always']).default('hands-free'),
+  whitelistedClasses: z.array(RiskActionClassSchema).default([]),
+  allowShellTool: z.boolean().default(false),
+  shellAllowlist: z.array(z.string()).default([]),
+  debugCaptureScreenshots: z.boolean().default(false),
+});
+
+export const VoiceConfigSchema = z.object({
+  wakeEnabled: z.boolean().default(true),
+  wakePhrases: z.array(z.string()).default([...BRAND.wakePhrases]),
+  preferredLanguage: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),
+  micDeviceId: z.string().optional(),
+  ttsEnabled: z.boolean().default(true),
+  ttsVoiceName: z.string().optional(),
+  vadThreshold: z.number().min(0.001).max(0.5).default(0.015),
+  vadSilenceMs: z.number().int().min(200).max(4000).default(900),
+});
+
+export const BudgetConfigSchema = z.object({
+  maxSteps: z.number().int().min(1).max(50).default(15),
+  maxWallTimeMs: z.number().int().min(5000).max(600000).default(120000),
+  maxTotalTokens: z.number().int().min(1000).max(500000).default(100000),
+  perCallTimeoutMs: z.number().int().min(1000).max(120000).default(30000),
+  maxRetriesPerModel: z.number().int().min(0).max(5).default(2),
+  circuitBreakerFailures: z.number().int().min(1).max(20).default(3),
+  circuitBreakerCooldownMs: z.number().int().min(5000).max(600000).default(60000),
+  twoStageVisionPlanning: z.boolean().default(true),
+});
+
+export const HotkeysConfigSchema = z.object({
+  floatingBar: z.string().default(BRAND.defaultHotkeys.floatingBar),
+  pushToTalk: z.string().default(BRAND.defaultHotkeys.pushToTalk),
+  killSwitch: z.string().default(BRAND.defaultHotkeys.killSwitch),
+});
+
+export const AppConfigSchema = z.object({
+  schemaVersion: z.number().int().positive().default(1),
+  theme: z.enum(['dark', 'light']).default('dark'),
+  language: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),
+  useMockDesktop: z.boolean().default(true),
+  providers: z.record(ProviderIdSchema, ProviderConfigSchema),
+  chains: z.record(ChainKeySchema, z.array(ChainEntrySchema)),
+  userModels: z.array(ModelInfoSchema).default([]),
+  safety: SafetyConfigSchema.default({}),
+  voice: VoiceConfigSchema.default({}),
+  budgets: BudgetConfigSchema.default({}),
+  hotkeys: HotkeysConfigSchema.default({}),
+});
+
+export type AppConfig = z.infer<typeof AppConfigSchema>;
+export type ChainEntry = z.infer<typeof ChainEntrySchema>;
+export type ChainKey = z.infer<typeof ChainKeySchema>;
+export type SafetyConfig = z.infer<typeof SafetyConfigSchema>;
+export type VoiceConfig = z.infer<typeof VoiceConfigSchema>;
+export type BudgetConfig = z.infer<typeof BudgetConfigSchema>;
+
+export const ToolCallInputSchema = z.discriminatedUnion('name', [
+  z.object({ name: z.literal('screenshot'), args: z.object({}).default({}) }),
+  z.object({
+    name: z.literal('click'),
+    args: z.object({
+      x: z.number().min(0).max(1000).optional(),
+      y: z.number().min(0).max(1000).optional(),
+      target: z.string().optional(),
+      button: z.enum(['left', 'right', 'middle']).default('left'),
+      double: z.boolean().default(false),
+    }),
+  }),
+  z.object({
+    name: z.literal('move'),
+    args: z.object({
+      x: z.number().min(0).max(1000),
+      y: z.number().min(0).max(1000),
+    }),
+  }),
+  z.object({
+    name: z.literal('drag'),
+    args: z.object({
+      fromX: z.number().min(0).max(1000),
+      fromY: z.number().min(0).max(1000),
+      toX: z.number().min(0).max(1000),
+      toY: z.number().min(0).max(1000),
+    }),
+  }),
+  z.object({
+    name: z.literal('type'),
+    args: z.object({
+      text: z.string(),
+      pressEnter: z.boolean().default(false),
+    }),
+  }),
+  z.object({
+    name: z.literal('key'),
+    args: z.object({
+      combo: z.string().min(1),
+    }),
+  }),
+  z.object({
+    name: z.literal('scroll'),
+    args: z.object({
+      direction: z.enum(['up', 'down', 'left', 'right']),
+      amount: z.number().int().min(1).max(20).default(4),
+    }),
+  }),
+  z.object({
+    name: z.literal('open_app'),
+    args: z.object({
+      name: z.string().min(1),
+    }),
+  }),
+  z.object({
+    name: z.literal('focus_window'),
+    args: z.object({
+      title: z.string().min(1),
+    }),
+  }),
+  z.object({
+    name: z.literal('wait'),
+    args: z.object({
+      ms: z.number().int().min(50).max(10000).default(500),
+    }),
+  }),
+  z.object({ name: z.literal('read_clipboard'), args: z.object({}).default({}) }),
+  z.object({
+    name: z.literal('write_clipboard'),
+    args: z.object({ text: z.string() }),
+  }),
+  z.object({ name: z.literal('list_windows'), args: z.object({}).default({}) }),
+  z.object({
+    name: z.literal('open_url'),
+    args: z.object({ url: z.string().min(1) }),
+  }),
+  z.object({
+    name: z.literal('finish'),
+    args: z.object({
+      summary: z.string().min(1),
+      success: z.boolean(),
+    }),
+  }),
+]);
+
+export type ToolCallInput = z.infer<typeof ToolCallInputSchema>;
+export type ToolName = ToolCallInput['name'];
