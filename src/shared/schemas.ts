@@ -271,6 +271,44 @@ export const ToolCallInputSchema = z.discriminatedUnion('name', [
     }),
   }),
   z.object({
+    name: z.literal('volume_up'),
+    args: z.object({ steps: z.number().int().min(1).max(20).default(3) }),
+  }),
+  z.object({
+    name: z.literal('volume_down'),
+    args: z.object({ steps: z.number().int().min(1).max(20).default(3) }),
+  }),
+  z.object({
+    name: z.literal('volume_set'),
+    args: z.object({ level: z.number().min(0).max(100) }),
+  }),
+  z.object({ name: z.literal('volume_mute'), args: z.object({}).default({}) }),
+  z.object({
+    name: z.literal('media_control'),
+    args: z.object({ action: z.enum(['play_pause', 'next', 'prev', 'stop']) }),
+  }),
+  z.object({
+    name: z.literal('brightness_set'),
+    args: z.object({ level: z.number().min(0).max(100) }),
+  }),
+  z.object({
+    name: z.literal('open_settings'),
+    args: z.object({ page: z.string().min(1) }),
+  }),
+  z.object({
+    name: z.literal('open_folder'),
+    args: z.object({ target: z.string().min(1) }),
+  }),
+  z.object({
+    name: z.literal('set_timer'),
+    args: z.object({
+      durationSec: z.number().int().min(1).max(86400),
+      label: z.string().optional(),
+    }),
+  }),
+  z.object({ name: z.literal('lock_screen'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('sleep_pc'), args: z.object({}).default({}) }),
+  z.object({
     name: z.literal('finish'),
     args: z.object({
       summary: z.string().min(1),

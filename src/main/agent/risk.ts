@@ -61,6 +61,16 @@ export function classifyRisk(
     );
   }
 
+  if (tool.name === 'sleep_pc' || tool.name === 'lock_screen') {
+    return evaluateActionClass(
+      'system_setting',
+      tool.name === 'sleep_pc'
+        ? 'Putting the PC to sleep interrupts active work.'
+        : 'Locking the screen will sign you out of the active view.',
+      safety,
+    );
+  }
+
   if (tool.name === 'force_close') {
     return {
       level: 'high',

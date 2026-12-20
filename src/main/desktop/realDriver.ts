@@ -12,6 +12,7 @@ import {
   type Point,
   type ScreenshotResult,
 } from './driver';
+import { resolveKnownFolder, resolveSettingsUri } from './system';
 import { computeDownscaledSize, computeScreenHash } from './screenshot';
 
 const execFileAsync = promisify(execFile);
@@ -706,6 +707,112 @@ export class RealDesktopDriver implements DesktopDriver {
       return { ok: true, message: `Opened ${safe}` };
     }
     return { ok: false, message: `openUrl unsupported on ${this.platform}` };
+  }
+
+  private async tapVirtualKey(vkHex: string, repeats = 1): Promise<void> {
+    const count = Math.max(1, Math.min(repeats, 50));
+    await this.runPowerShell(`
+      Add-Type -TypeDefinition '
+        using System.Runtime.InteropServices;
+        public class SaathiVk {
+          [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo);
+        }'
+      for ($i = 0; $i -lt ${count}; $i++) {
+        [SaathiVk]::keybd_event(${vkHex}, 0, 0, 0)
+        Start-Sleep -Milliseconds 15
+        [SaathiVk]::keybd_event(${vkHex}, 0, 2, 0)
+        Start-Sleep -Milliseconds 15
+      }
+    `);
+  }
+
+  async volumeUp(steps = 3): Promise<ActionResult> {
+    if (this.platform !== 'win32') return { ok: false, message: `volumeUp unsupported on ${this.platform}` };
+    await this.tapVirtualKey('0xAF', steps);
+    return { ok: true, message: `Volume up (${steps} step(s))` };
+  }
+
+  async volumeDown(steps = 3): Promise<ActionResult> {
+    if (this.platform !== 'win32') return { ok: false, message: `volumeDown unsupported on ${this.platform}` };
+    await this.tapVirtualKey('0xAE', steps);
+    return { ok: true, message: `Volume down (${steps} step(s))` };
+  }
+
+  async volumeSet(level: number): Promise<ActionResult> {
+    const clamped = Math.max(0, Math.min(100, Math.round(level)));
+    if (this.platform !== 'win32') return { ok: false, message: `volumeSet unsupported on ${this.platform}` };
+    // Reset to 0 using 50 Volume Down presses (2% per press on Windows), then step up
+    await this.tapVirtualKey('0xAE', 50);
+    const upSteps = Math.round(clamped / 2);
+    if (upSteps > 0) await this.tapVirtualKey('0xAF', upSteps);
+    return { ok: true, message: `Volume set to ~${clamped}%` };
+  }
+
+  async volumeMute(): Promise<ActionResult> {
+    if (this.platform !== 'win32') return { ok: false, message: `volumeMute unsupported on ${this.platform}` };
+    await this.tapVirtualKey('0xAD', 1);
+    return { ok: true, message: 'Toggled audio mute' };
+  }
+
+  async mediaControl(action: 'play_pause' | 'next' | 'prev' | 'stop'): Promise<ActionResult> {
+    if (this.platform !== 'win32') return { ok: false, message: `mediaControl unsupported on ${this.platform}` };
+    const map: Record<typeof action, string> = {
+      play_pause: '0xB3',
+      next: '0xB0',
+      prev: '0xB1',
+      stop: '0xB2',
+    };
+    await this.tapVirtualKey(map[action], 1);
+    return { ok: true, message: `Media ${action}` };
+  }
+
+  async brightnessSet(level: number): Promise<ActionResult> {
+    const clamped = Math.max(0, Math.min(100, Math.round(level)));
+    if (this.platform !== 'win32') return { ok: false, message: `brightnessSet unsupported on ${this.platform}` };
+    try {
+      const out = await this.runPowerShell(`
+        $m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1
+        if ($m) { $m | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = 1; Brightness = ${clamped} } | Out-Null; 'OK' } else { 'UNSUPPORTED' }
+      `);
+      if (out === 'OK') return { ok: true, message: `Brightness set to ${clamped}%` };
+      return { ok: false, message: 'Display does not support WMI brightness control.' };
+    } catch {
+      return { ok: false, message: 'Brightness control not supported on this monitor.' };
+    }
+  }
+
+  async openSettings(page: string): Promise<ActionResult> {
+    const uri = resolveSettingsUri(page);
+    if (this.platform !== 'win32') return { ok: false, message: `openSettings unsupported on ${this.platform}` };
+    await this.runPowerShell(`Start-Process '${escapePowerShellSingleQuoted(uri)}'`);
+    return { ok: true, message: `Opened Windows Settings (${uri})` };
+  }
+
+  async openFolder(target: string): Promise<ActionResult> {
+    const resolved = resolveKnownFolder(target);
+    if (this.platform === 'win32') {
+      await this.runPowerShell(`Start-Process explorer.exe -ArgumentList '${escapePowerShellSingleQuoted(resolved)}'`);
+      return { ok: true, message: `Opened folder "${resolved}"` };
+    }
+    if (this.platform === 'darwin') {
+      await execFileAsync('open', [resolved]);
+      return { ok: true, message: `Opened folder "${resolved}"` };
+    }
+    return { ok: false, message: `openFolder unsupported on ${this.platform}` };
+  }
+
+  async lockScreen(): Promise<ActionResult> {
+    if (this.platform !== 'win32') return { ok: false, message: `lockScreen unsupported on ${this.platform}` };
+    await execFileAsync('rundll32.exe', ['user32.dll,LockWorkStation']);
+    return { ok: true, message: 'Locked workstation' };
+  }
+
+  async sleepPc(): Promise<ActionResult> {
+    if (this.platform !== 'win32') return { ok: false, message: `sleepPc unsupported on ${this.platform}` };
+    await this.runPowerShell(
+      `Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)`,
+    );
+    return { ok: true, message: 'Suspended PC (sleep)' };
   }
 
   async getFocusedField(): Promise<FocusedFieldInfo> {

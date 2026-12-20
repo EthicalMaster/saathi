@@ -1,6 +1,7 @@
 import type { RunningAppInfo, WindowInfo } from '../../shared/types';
 import { resolveApp, resolveCloseTargets, validateSafeUrl } from './apps';
 import type { ActionResult, DesktopDriver, DisplayBounds, FocusedFieldInfo, ScreenshotResult } from './driver';
+import { resolveKnownFolder, resolveSettingsUri } from './system';
 import { computeScreenHash } from './screenshot';
 
 export interface MockActionLog {
@@ -24,6 +25,9 @@ export class MockDesktopDriver implements DesktopDriver {
   private visibleText = '';
   private freezeNextChange = false;
   private simulateUnsavedDialog = false;
+  private volumeLevel = 50;
+  private muted = false;
+  private brightnessLevel = 70;
   readonly actions: MockActionLog[] = [];
   readonly openedUrls: string[] = [];
 
@@ -436,6 +440,67 @@ export class MockDesktopDriver implements DesktopDriver {
     this.activeWindowTitle = `Browser - ${new URL(safe).hostname}`;
     this.bumpRevision();
     return { ok: true, message: `Opened ${safe}` };
+  }
+
+  async volumeUp(steps = 2): Promise<ActionResult> {
+    this.volumeLevel = Math.min(100, this.volumeLevel + steps * 2);
+    this.actions.push({ action: 'volume_up', args: { steps, level: this.volumeLevel }, timestamp: new Date().toISOString() });
+    return { ok: true, message: `Volume increased to ${this.volumeLevel}%` };
+  }
+
+  async volumeDown(steps = 2): Promise<ActionResult> {
+    this.volumeLevel = Math.max(0, this.volumeLevel - steps * 2);
+    this.actions.push({ action: 'volume_down', args: { steps, level: this.volumeLevel }, timestamp: new Date().toISOString() });
+    return { ok: true, message: `Volume decreased to ${this.volumeLevel}%` };
+  }
+
+  async volumeSet(level: number): Promise<ActionResult> {
+    this.volumeLevel = Math.max(0, Math.min(100, Math.round(level)));
+    this.actions.push({ action: 'volume_set', args: { level: this.volumeLevel }, timestamp: new Date().toISOString() });
+    return { ok: true, message: `Volume set to ${this.volumeLevel}%` };
+  }
+
+  async volumeMute(): Promise<ActionResult> {
+    this.muted = !this.muted;
+    this.actions.push({ action: 'volume_mute', args: { muted: this.muted }, timestamp: new Date().toISOString() });
+    return { ok: true, message: this.muted ? 'Audio muted' : 'Audio unmuted' };
+  }
+
+  async mediaControl(action: 'play_pause' | 'next' | 'prev' | 'stop'): Promise<ActionResult> {
+    this.actions.push({ action: 'media_control', args: { action }, timestamp: new Date().toISOString() });
+    return { ok: true, message: `Media ${action}` };
+  }
+
+  async brightnessSet(level: number): Promise<ActionResult> {
+    this.brightnessLevel = Math.max(0, Math.min(100, Math.round(level)));
+    this.actions.push({ action: 'brightness_set', args: { level: this.brightnessLevel }, timestamp: new Date().toISOString() });
+    return { ok: true, message: `Brightness set to ${this.brightnessLevel}%` };
+  }
+
+  async openSettings(page: string): Promise<ActionResult> {
+    const uri = resolveSettingsUri(page);
+    this.actions.push({ action: 'open_settings', args: { page, uri }, timestamp: new Date().toISOString() });
+    this.activeWindowTitle = `Settings - ${page}`;
+    this.bumpRevision();
+    return { ok: true, message: `Opened ${uri}` };
+  }
+
+  async openFolder(target: string): Promise<ActionResult> {
+    const resolved = resolveKnownFolder(target);
+    this.actions.push({ action: 'open_folder', args: { target, resolved }, timestamp: new Date().toISOString() });
+    this.activeWindowTitle = `Explorer - ${resolved}`;
+    this.bumpRevision();
+    return { ok: true, message: `Opened folder "${resolved}"` };
+  }
+
+  async lockScreen(): Promise<ActionResult> {
+    this.actions.push({ action: 'lock_screen', args: {}, timestamp: new Date().toISOString() });
+    return { ok: true, message: 'Screen locked (mock)' };
+  }
+
+  async sleepPc(): Promise<ActionResult> {
+    this.actions.push({ action: 'sleep_pc', args: {}, timestamp: new Date().toISOString() });
+    return { ok: true, message: 'PC entering sleep (mock)' };
   }
 
   async getFocusedField(): Promise<FocusedFieldInfo> {

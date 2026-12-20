@@ -9,6 +9,7 @@ import type {
 } from '../../shared/types';
 import { buildSearchUrl, buildYouTubeSearchUrl, executeBrowserShortcut } from '../desktop/browser';
 import type { DesktopDriver } from '../desktop/driver';
+import { defaultTimerManager } from '../desktop/system';
 import type { ChatMessage } from '../providers/types';
 import type { ProviderRouter } from '../providers/router';
 import { SessionAbortController } from './abort';
@@ -605,6 +606,30 @@ export class AgentLoop {
         return d.openUrl(buildSearchUrl(tool.args.query, tool.args.engine));
       case 'youtube_search_play':
         return d.openUrl(buildYouTubeSearchUrl(tool.args.query));
+      case 'volume_up':
+        return d.volumeUp(tool.args.steps);
+      case 'volume_down':
+        return d.volumeDown(tool.args.steps);
+      case 'volume_set':
+        return d.volumeSet(tool.args.level);
+      case 'volume_mute':
+        return d.volumeMute();
+      case 'media_control':
+        return d.mediaControl(tool.args.action);
+      case 'brightness_set':
+        return d.brightnessSet(tool.args.level);
+      case 'open_settings':
+        return d.openSettings(tool.args.page);
+      case 'open_folder':
+        return d.openFolder(tool.args.target);
+      case 'set_timer': {
+        const timer = defaultTimerManager.schedule(tool.args.durationSec, tool.args.label);
+        return { ok: true, message: `Timer set: "${timer.label}" for ${timer.durationSec}s` };
+      }
+      case 'lock_screen':
+        return d.lockScreen();
+      case 'sleep_pc':
+        return d.sleepPc();
       case 'finish':
         return { ok: tool.args.success, message: tool.args.summary };
     }

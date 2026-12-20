@@ -247,6 +247,49 @@ export const AGENT_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'volume_up',
+    description: 'Increase system audio volume.',
+    parameters: { type: 'object', properties: { steps: { type: 'integer', minimum: 1, maximum: 20 } } },
+  },
+  {
+    name: 'volume_down',
+    description: 'Decrease system audio volume.',
+    parameters: { type: 'object', properties: { steps: { type: 'integer', minimum: 1, maximum: 20 } } },
+  },
+  {
+    name: 'volume_set',
+    description: 'Set system volume percentage (0-100).',
+    parameters: { type: 'object', properties: { level: { type: 'number', minimum: 0, maximum: 100 } }, required: ['level'] },
+  },
+  { name: 'volume_mute', description: 'Toggle system audio mute.', parameters: { type: 'object', properties: {} } },
+  {
+    name: 'media_control',
+    description: 'Control media playback (play_pause, next, prev, stop).',
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['play_pause', 'next', 'prev', 'stop'] } }, required: ['action'] },
+  },
+  {
+    name: 'brightness_set',
+    description: 'Set display brightness percentage (0-100) if supported.',
+    parameters: { type: 'object', properties: { level: { type: 'number', minimum: 0, maximum: 100 } }, required: ['level'] },
+  },
+  {
+    name: 'open_settings',
+    description: 'Open a Windows ms-settings page (wifi, bluetooth, display, sound, battery, apps, etc.).',
+    parameters: { type: 'object', properties: { page: { type: 'string' } }, required: ['page'] },
+  },
+  {
+    name: 'open_folder',
+    description: 'Open a known folder (downloads, documents, desktop, pictures, music, videos, home) or path.',
+    parameters: { type: 'object', properties: { target: { type: 'string' } }, required: ['target'] },
+  },
+  {
+    name: 'set_timer',
+    description: 'Set a countdown timer in seconds with an optional label.',
+    parameters: { type: 'object', properties: { durationSec: { type: 'integer', minimum: 1 }, label: { type: 'string' } }, required: ['durationSec'] },
+  },
+  { name: 'lock_screen', description: 'Lock the Windows workstation.', parameters: { type: 'object', properties: {} } },
+  { name: 'sleep_pc', description: 'Put the PC to sleep.', parameters: { type: 'object', properties: {} } },
+  {
     name: 'finish',
     description: 'Complete the task and report a concise final summary in the user language.',
     parameters: {

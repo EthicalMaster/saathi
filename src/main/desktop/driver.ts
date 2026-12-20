@@ -76,6 +76,16 @@ export interface DesktopDriver {
   writeClipboard(text: string): Promise<ActionResult>;
   listWindows(): Promise<WindowInfo[]>;
   openUrl(url: string): Promise<ActionResult>;
+  volumeUp(steps?: number): Promise<ActionResult>;
+  volumeDown(steps?: number): Promise<ActionResult>;
+  volumeSet(level: number): Promise<ActionResult>;
+  volumeMute(): Promise<ActionResult>;
+  mediaControl(action: 'play_pause' | 'next' | 'prev' | 'stop'): Promise<ActionResult>;
+  brightnessSet(level: number): Promise<ActionResult>;
+  openSettings(page: string): Promise<ActionResult>;
+  openFolder(target: string): Promise<ActionResult>;
+  lockScreen(): Promise<ActionResult>;
+  sleepPc(): Promise<ActionResult>;
   getFocusedField(): Promise<FocusedFieldInfo>;
 }
 
