@@ -249,6 +249,27 @@ export const ToolCallInputSchema = z.discriminatedUnion('name', [
     name: z.literal('open_url'),
     args: z.object({ url: z.string().min(1) }),
   }),
+  z.object({ name: z.literal('new_tab'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('close_tab'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('next_tab'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('prev_tab'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('reload_tab'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('browser_back'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('browser_forward'), args: z.object({}).default({}) }),
+  z.object({ name: z.literal('focus_address_bar'), args: z.object({}).default({}) }),
+  z.object({
+    name: z.literal('web_search'),
+    args: z.object({
+      query: z.string().min(1),
+      engine: z.enum(['google', 'bing', 'duckduckgo']).default('google'),
+    }),
+  }),
+  z.object({
+    name: z.literal('youtube_search_play'),
+    args: z.object({
+      query: z.string().min(1),
+    }),
+  }),
   z.object({
     name: z.literal('finish'),
     args: z.object({

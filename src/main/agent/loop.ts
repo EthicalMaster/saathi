@@ -7,6 +7,7 @@ import type {
   RiskAssessment,
   TaskSummary,
 } from '../../shared/types';
+import { buildSearchUrl, buildYouTubeSearchUrl, executeBrowserShortcut } from '../desktop/browser';
 import type { DesktopDriver } from '../desktop/driver';
 import type { ChatMessage } from '../providers/types';
 import type { ProviderRouter } from '../providers/router';
@@ -591,6 +592,19 @@ export class AgentLoop {
       }
       case 'open_url':
         return d.openUrl(tool.args.url);
+      case 'new_tab':
+      case 'close_tab':
+      case 'next_tab':
+      case 'prev_tab':
+      case 'reload_tab':
+      case 'browser_back':
+      case 'browser_forward':
+      case 'focus_address_bar':
+        return executeBrowserShortcut(d, tool.name);
+      case 'web_search':
+        return d.openUrl(buildSearchUrl(tool.args.query, tool.args.engine));
+      case 'youtube_search_play':
+        return d.openUrl(buildYouTubeSearchUrl(tool.args.query));
       case 'finish':
         return { ok: tool.args.success, message: tool.args.summary };
     }

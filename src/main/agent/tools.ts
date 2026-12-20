@@ -217,6 +217,35 @@ export const AGENT_TOOLS: ToolDefinition[] = [
       required: ['url'],
     },
   },
+  { name: 'new_tab', description: 'Open a new tab in Edge/Chrome.', parameters: { type: 'object', properties: {} } },
+  { name: 'close_tab', description: 'Close the current browser tab.', parameters: { type: 'object', properties: {} } },
+  { name: 'next_tab', description: 'Switch to the next browser tab.', parameters: { type: 'object', properties: {} } },
+  { name: 'prev_tab', description: 'Switch to the previous browser tab.', parameters: { type: 'object', properties: {} } },
+  { name: 'reload_tab', description: 'Reload the active browser tab.', parameters: { type: 'object', properties: {} } },
+  { name: 'browser_back', description: 'Navigate back in the browser.', parameters: { type: 'object', properties: {} } },
+  { name: 'browser_forward', description: 'Navigate forward in the browser.', parameters: { type: 'object', properties: {} } },
+  { name: 'focus_address_bar', description: 'Focus the browser address bar.', parameters: { type: 'object', properties: {} } },
+  {
+    name: 'web_search',
+    description: 'Search the web in Google, Bing, or DuckDuckGo.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        engine: { type: 'string', enum: ['google', 'bing', 'duckduckgo'] },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'youtube_search_play',
+    description: 'Open YouTube search results for a song, video, or topic.',
+    parameters: {
+      type: 'object',
+      properties: { query: { type: 'string' } },
+      required: ['query'],
+    },
+  },
   {
     name: 'finish',
     description: 'Complete the task and report a concise final summary in the user language.',
