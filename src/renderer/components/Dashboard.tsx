@@ -1,4 +1,30 @@
 import { useEffect, useState } from 'react';
+import { motion, MotionConfig } from 'motion/react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { Toaster, toast as sonnerToast } from 'sonner';
+import {
+  Activity,
+  Bot,
+  Code2,
+  Compass,
+  FolderOpen,
+  Gauge,
+  Globe,
+  Home,
+  Link2,
+  ListTodo,
+  Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Repeat,
+  ScrollText,
+  Search,
+  Settings,
+  Shield,
+  Square,
+  Wrench,
+  Brain,
+} from 'lucide-react';
 import { BRAND } from '@shared/brand';
 import type { SaathiApi, SecretStatusMap } from '@shared/ipc';
 import type { AppConfig, ChainEntry, ChainKey } from '@shared/schemas';
@@ -29,6 +55,7 @@ import {
   TasksPanel,
   WorkspacesPanel,
 } from './Phase3Panels';
+import { AnimatedSwitch, CommandPalette, StatusOrb, TaskTimeline } from './UiPrimitives';
 
 export type DashboardTab =
   | 'home'
@@ -49,24 +76,24 @@ export type DashboardTab =
   | 'logs'
   | 'settings';
 
-const TABS: Array<{ id: DashboardTab; label: string }> = [
-  { id: 'home', label: 'Home' },
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'agents', label: 'Agents' },
-  { id: 'capabilities', label: 'Capabilities' },
-  { id: 'quota', label: 'Quota' },
-  { id: 'routines', label: 'Routines' },
-  { id: 'workspaces', label: 'Workspaces' },
-  { id: 'memory', label: 'Memory' },
-  { id: 'research', label: 'Research' },
-  { id: 'navigator', label: 'Navigator' },
-  { id: 'coder', label: 'Coder' },
-  { id: 'connections', label: 'Connections' },
-  { id: 'chains', label: 'Fallback Chains' },
-  { id: 'voice', label: 'Voice' },
-  { id: 'safety', label: 'Safety' },
-  { id: 'logs', label: 'Logs' },
-  { id: 'settings', label: 'Settings' },
+const TABS: Array<{ id: DashboardTab; label: string; icon: typeof Home }> = [
+  { id: 'home', label: 'Home', icon: Home },
+  { id: 'tasks', label: 'Tasks', icon: ListTodo },
+  { id: 'agents', label: 'Agents', icon: Bot },
+  { id: 'capabilities', label: 'Capabilities', icon: Wrench },
+  { id: 'quota', label: 'Quota', icon: Gauge },
+  { id: 'routines', label: 'Routines', icon: Repeat },
+  { id: 'workspaces', label: 'Workspaces', icon: FolderOpen },
+  { id: 'memory', label: 'Memory', icon: Brain },
+  { id: 'research', label: 'Research', icon: Globe },
+  { id: 'navigator', label: 'Navigator', icon: Compass },
+  { id: 'coder', label: 'Coder', icon: Code2 },
+  { id: 'connections', label: 'Connections', icon: Link2 },
+  { id: 'chains', label: 'Fallback Chains', icon: Activity },
+  { id: 'voice', label: 'Voice', icon: Mic },
+  { id: 'safety', label: 'Safety', icon: Shield },
+  { id: 'logs', label: 'Logs', icon: ScrollText },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 const PROVIDERS: Array<{ id: ProviderId; label: string; description: string; needsKey: boolean }> = [
@@ -123,9 +150,13 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [selfCheck, setSelfCheck] = useState<SelfCheckResult | null>(null);
   const [selfChecking, setSelfChecking] = useState(false);
   const [toast, setToast] = useState<string>('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [taskAnimRef] = useAutoAnimate<HTMLDivElement>();
 
   const notify = (msg: string) => {
     setToast(msg);
+    sonnerToast(msg);
     setTimeout(() => setToast(''), 3000);
   };
 
@@ -359,49 +390,137 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
     return matchesSearch && matchesCap;
   });
 
-  const theme = config?.theme ?? 'dark';
+  const prefersLight =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: light)').matches;
+  const resolvedTheme =
+    config?.theme === 'auto' ? (prefersLight ? 'light' : 'dark') : (config?.theme ?? 'dark');
+  const reduceMotion = Boolean(config?.reduceMotion);
+
+  const paletteItems = [
+    ...TABS.map((t) => ({
+      id: `tab-${t.id}`,
+      label: t.label,
+      group: 'Navigate',
+      onSelect: () => setTab(t.id),
+    })),
+    {
+      id: 'act-stop',
+      label: 'Stop Voice, TTS & Active Task',
+      group: 'Action',
+      onSelect: () => {
+        void api.stopVoice();
+        notify('Stopped everything.');
+      },
+    },
+    {
+      id: 'act-self-check',
+      label: 'Run self-check (Notepad)',
+      group: 'Action',
+      onSelect: () => void handleRunSelfCheck(),
+    },
+    {
+      id: 'act-widget',
+      label: 'Toggle Floating Orb Widget',
+      group: 'Action',
+      onSelect: () => void api.toggleFloatingBar(),
+    },
+  ];
 
   return (
-    <div className={`dashboard theme-${theme}`}>
-      <aside className="sidebar" aria-label="Primary navigation">
-        <div className="sidebar-brand">
-          <span className="brand-dot" aria-hidden="true" />
-          <h1>{BRAND.name}</h1>
-        </div>
-        <nav className="nav-list">
-          {TABS.map((t) => (
+    <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
+      <Toaster position="bottom-right" theme={resolvedTheme} />
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
+      <div
+        className={`dashboard theme-${resolvedTheme} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+        data-reduce-motion={reduceMotion ? 'true' : 'false'}
+      >
+        <aside className="sidebar" aria-label="Primary navigation">
+          <div className="sidebar-brand">
+            <div className="brand-group">
+              <span className="brand-dot" aria-hidden="true" />
+              {!sidebarCollapsed && <h1>{BRAND.name}</h1>}
+            </div>
             <button
-              key={t.id}
               type="button"
-              className={`nav-item ${tab === t.id ? 'active' : ''}`}
-              aria-current={tab === t.id ? 'page' : undefined}
-              onClick={() => setTab(t.id)}
+              className="btn-ghost"
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => setSidebarCollapsed((c) => !c)}
             >
-              {t.label}
+              {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <button type="button" className="btn-secondary" onClick={() => void api.toggleFloatingBar()}>
-            Floating Bar (Ctrl+Space)
-          </button>
-        </div>
-      </aside>
+          </div>
+          <nav className="nav-list">
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`nav-item ${active ? 'active' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                  title={t.label}
+                  onClick={() => setTab(t.id)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="nav-active"
+                      className="nav-active-pill"
+                      transition={{ duration: 0.16 }}
+                    />
+                  )}
+                  <Icon size={16} aria-hidden="true" />
+                  {!sidebarCollapsed && <span>{t.label}</span>}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="sidebar-footer">
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setPaletteOpen(true)}
+              title="Command Palette (Ctrl+K)"
+            >
+              <Search size={15} />
+              {!sidebarCollapsed && <span>Commands (Ctrl+K)</span>}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void api.toggleFloatingBar()}
+            >
+              {sidebarCollapsed ? 'Orb' : 'Floating Orb (Ctrl+Space)'}
+            </button>
+          </div>
+        </aside>
 
-      <main className="main-content">
-        <header className="top-bar">
-          <div>
-            <h2>{TABS.find((t) => t.id === tab)?.label}</h2>
-            <span className={`status-pill status-${status.phase}`} aria-live="polite">
-              {status.phase}: {status.message}
-            </span>
-          </div>
-          <div className="top-bar-actions">
-            <button type="button" className="btn-danger" onClick={() => void api.stopAgent()}>
-              Stop (Esc)
-            </button>
-          </div>
-        </header>
+        <main className="main-content">
+          <header className="top-bar">
+            <div className="mission-strip">
+              <StatusOrb phase={status.phase} />
+              <div>
+                <h2>{TABS.find((t) => t.id === tab)?.label}</h2>
+                <span className={`status-pill status-${status.phase}`} aria-live="polite">
+                  {status.phase}: {status.message}
+                </span>
+              </div>
+            </div>
+            <div className="top-bar-actions">
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => {
+                  void api.stopVoice();
+                  notify('Stopped voice, TTS, and active task.');
+                }}
+              >
+                <Square size={14} /> Stop (Esc)
+              </button>
+            </div>
+          </header>
 
         {toast && (
           <div className="toast" role="status">
@@ -432,7 +551,34 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
         )}
 
         {tab === 'home' && (
-          <section className="page-grid">
+          <motion.section
+            className="page-grid"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18 }}
+          >
+            {config && !config.onboardingCompleted && (
+              <div className="card card-subtle">
+                <div className="row-between">
+                  <div>
+                    <strong>Quick Setup Checklist</strong>
+                    <div className="muted small">
+                      1. Add API keys (Connections) · 2. Refresh &amp; Probe · 3. Confirm Real driver · 4. Test Mic &amp; Voice Mode · 5. Approve Workspaces · 6. Try &ldquo;open notepad&rdquo;
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() =>
+                      void api.updateConfig({ onboardingCompleted: true }).then(setConfig)
+                    }
+                  >
+                    Mark Ready
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="card">
               <h3>Quick Command</h3>
               <form className="inline-form" onSubmit={(e) => void handleRunCommand(e)}>
@@ -440,7 +586,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                   type="text"
                   value={commandInput}
                   onChange={(e) => setCommandInput(e.target.value)}
-                  placeholder='Try: "YouTube kholo aur lofi music search karo"'
+                  placeholder='Try: "idle mein tic tac toe banao" or "youtube pe lofi chalao"'
                   aria-label="Run a command"
                 />
                 <button type="submit" className="btn-primary">
@@ -449,22 +595,24 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
               </form>
               <div className="row-actions">
                 <span>Desktop driver:</span>
-                <button
-                  type="button"
-                  className={config?.useMockDesktop ? 'btn-primary' : 'btn-secondary'}
-                  onClick={() => void handleSetDriverMode(true)}
-                >
-                  Mock
-                </button>
-                <button
-                  type="button"
-                  className={!config?.useMockDesktop ? 'btn-primary' : 'btn-secondary'}
-                  onClick={() => void handleSetDriverMode(false)}
-                >
-                  Real
-                </button>
+                <div className="segmented" role="group" aria-label="Desktop driver mode">
+                  <button
+                    type="button"
+                    className={config?.useMockDesktop ? 'active' : ''}
+                    onClick={() => void handleSetDriverMode(true)}
+                  >
+                    Mock
+                  </button>
+                  <button
+                    type="button"
+                    className={!config?.useMockDesktop ? 'active' : ''}
+                    onClick={() => void handleSetDriverMode(false)}
+                  >
+                    Real
+                  </button>
+                </div>
                 <span className="muted">
-                  · Wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
+                  · Wake: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
                 </span>
                 <button
                   type="button"
@@ -496,53 +644,11 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
               )}
             </div>
 
-            <div className="card">
+            <div className="card" ref={taskAnimRef}>
               <h3>Recent Tasks</h3>
-              {tasks.length === 0 ? (
-                <p className="muted">No tasks run yet. Try a Hinglish or English command above.</p>
-              ) : (
-                <ul className="task-list">
-                  {tasks.map((task) => (
-                    <li key={task.id} className="task-item">
-                      <div>
-                        <strong>{task.command}</strong>
-                        <p className="muted">{task.summary}</p>
-                        <p className="muted">
-                          Profile: <strong>{task.profileId ?? 'operator'}</strong> · Path:{' '}
-                          <strong>
-                            {task.executionPath === 'fast'
-                              ? 'Fast'
-                              : task.executionPath === 'plan'
-                                ? 'Plan'
-                                : 'Vision'}
-                          </strong>{' '}
-                          · Provider: <code>{task.providerId ?? 'none'}</code> /{' '}
-                          <code>{task.modelId ?? 'none'}</code> · Driver:{' '}
-                          <strong>{task.driverMode}</strong> · Steps: {task.steps}
-                        </p>
-                        {task.tokensByLevel && (
-                          <p className="muted small">
-                            Perception tokens: L0={task.tokensByLevel.level0} L1={task.tokensByLevel.level1} L2={task.tokensByLevel.level2} L3={task.tokensByLevel.level3}
-                          </p>
-                        )}
-                        {task.assumptions && task.assumptions.length > 0 && (
-                          <p className="muted small">Assumptions: {task.assumptions.join(' · ')}</p>
-                        )}
-                        {task.report && (
-                          <p className="muted small">
-                            Report: {task.report.why} (done: {task.report.done.length}, not done: {task.report.notDone.length})
-                          </p>
-                        )}
-                      </div>
-                      <span className={`badge badge-${task.status}`}>
-                        {task.verdict}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <TaskTimeline tasks={tasks} />
             </div>
-          </section>
+          </motion.section>
         )}
 
         {tab === 'connections' && (
@@ -1081,11 +1187,11 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
             </label>
             <label className="field-row">
               <span>Reduce motion (respects OS prefers-reduced-motion)</span>
-              <input
-                type="checkbox"
+              <AnimatedSwitch
+                label="Reduce motion"
                 checked={config.reduceMotion}
-                onChange={(e) => {
-                  void api.updateConfig({ reduceMotion: e.target.checked }).then(setConfig);
+                onCheckedChange={(checked) => {
+                  void api.updateConfig({ reduceMotion: checked }).then(setConfig);
                 }}
               />
             </label>
@@ -1136,7 +1242,8 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
         {tab === 'research' && <ResearchPanel api={api} />}
         {tab === 'navigator' && <NavigatorPanel api={api} />}
         {tab === 'coder' && <CoderPanel api={api} />}
-      </main>
-    </div>
+        </main>
+      </div>
+    </MotionConfig>
   );
 }

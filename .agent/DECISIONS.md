@@ -55,4 +55,13 @@
 - **Alternatives**: Hardcoded agent subclasses per domain.
 - **Why**: Minimal code, easy auditability of tool permissions, single runtime path for quota scheduling, journaling, and safety checks.
 
+## D012: Phase 3 Stage 5 UI Stack (Lean Design Tokens + Motion + Radix + Icons + Palette)
+- **Decision**: Install `lucide-react`, `motion` (`motion/react`), `sonner`, `@formkit/auto-animate`, `cmdk`, and `@radix-ui/react-switch`. Keep a single CSS design-tokens sheet (`src/renderer/styles.css`) supporting dark/light/auto themes, WCAG AA contrast, `prefers-reduced-motion`, and in-app `reduceMotion`.
+- **Alternatives**: Full Tailwind v4 + PostCSS pipeline + Lottie runtime.
+- **Why**: Keeps build config minimal, stays well under the 350 KB gzipped renderer JS budget, avoids heavy Lottie JSON runtimes, and ships smooth transform/opacity animations, accessible Radix switches, `Ctrl+K` command palette, auto-animated lists, and toasts with zero CSS config churn.
+
+## D013: Idempotent Clipboard Paste + App Playbooks + Understand Rules Pre-Pass
+- **Decision**: Auto-promote any `type` containing `\n`, `>80` chars, non-ASCII, or leading whitespace to save-clipboard -> `Escape` (code editors) -> `Ctrl+A` -> `Ctrl+V` -> restore-clipboard -> read-back hash verify -> single retry -> approved scratch-file fallback (`src/main/coder/bufferWriter.ts`). Load `config/playbooks/*.md` only when active window title matches. Run fast deterministic `understandByRules` before optional LLM TaskSpec call.
+- **Why**: Eliminates the real IDLE tic-tac-toe staircase/duplication/truncation bug and achieves 100% profile routing / 98.4% target_app on the 64-case multilingual eval with zero wasted tokens.
+
 

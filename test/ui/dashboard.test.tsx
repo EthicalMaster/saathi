@@ -147,7 +147,10 @@ describe('Dashboard UI', () => {
         onStatusChange={vi.fn()}
       />,
     );
-    const input = screen.getByLabelText('Command input');
+    const orb = screen.getByRole('button', { name: /floating orb/i });
+    fireEvent.pointerDown(orb, { pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.pointerUp(orb, { pointerId: 1, screenX: 100, screenY: 100 });
+    const input = await screen.findByLabelText('Command input');
     fireEvent.change(input, { target: { value: 'YouTube kholo' } });
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => {

@@ -42,3 +42,8 @@ These items are **optional** to build/test (the app runs with zero keys using th
      - `[~]` Sikhao record & replay (confirming passwords/OTP are skipped).
      - `[~]` Hinglish dictation rewrite & clipboard paste.
      - `[~]` `npm run package:win:unsigned` verification on target machine (see `.agent/BLOCKERS.md` B002).
+     - `[~]` Phase 3 IDLE tic-tac-toe (`"Open IDLE, open a new file, write a tic tac toe game"` — verify zero staircase, paste read-back, `F5` run/output).
+     - `[~]` Phase 3 Hinglish IDLE calculator (`"idle mein calculator program likho aur chalao"`).
+     - `[~]` Phase 3 Auto voice conversation in Hindi/Hinglish + Stop button + voice `"ruko"`.
+     - `[~]` Phase 3 Floating orb dragging, edge snapping, and two-monitor position memory.
+     - `[~]` Phase 3 Dark/Light/Auto themes, `Reduce motion`, `Ctrl+K` palette, and visual screenshots into `media/` + idle CPU observation + axe-core visual review.

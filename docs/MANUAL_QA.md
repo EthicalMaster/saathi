@@ -37,3 +37,14 @@ Run `npm start` first and confirm main-process logs print `[SELF-TEST][dashboard
     - *Expected*: Transcribes audio via Groq Whisper first, rewrites cleanly, and pastes via clipboard into the focused editor.
 21. **Local Memory Toggle, Exclusions & Delete**: Enable Memory explicitly (default is `false`), visit a normal doc and a banking/gov login URL, search for a phrase from the doc, then click delete-all.
     - *Expected*: Normal snippet is searchable with source; banking/incognito/gov login pages are excluded; PII/secrets are redacted; delete-all empties storage completely.
+22. **IDLE Tic-Tac-Toe (No Staircase, Idempotent Paste, F5, Output)**: Open Python IDLE, run `"Open IDLE, open a new file, write a tic tac toe game"`.
+    - *Expected*: Opens an Editor file (`Ctrl+N`, not Shell), dismisses popup (`Escape`), pastes via `Ctrl+A`+`Ctrl+V` with exact indentation (zero staircase, zero duplication, zero cutoff), verifies by read-back, saves inside `Documents\Saathi\scratch\`, and runs via `F5` without errors.
+23. **IDLE Calculator Program (Hinglish)**: Run `"idle mein calculator program likho aur chalao"`.
+    - *Expected*: Routes to **Coder** profile (UI mode), compiles cleanly with `py_compile`, pastes accurately, runs cleanly.
+24. **Auto Voice Conversation (Hindi / Hinglish)**: Switch Voice mode to **Auto** on the Voice page or floating orb. Speak a Hindi/Hinglish request and let Saathi speak back.
+    - *Expected*: Echo gate prevents self-triggering, hallucination filter drops silence artefacts, reply stays <=2 sentences, returns to standby after ~20s idle.
+25. **Stop Button & Voice `"ruko"`**: While Saathi is acting or speaking, click **Stop** (Dashboard/Widget), press `Esc`, or say `"ruko"` / `"stop"` / `"chup"`.
+    - *Expected*: Stops TTS, listening, and active task within <500 ms.
+26. **Floating Orb Drag, Edge Snap & Multi-Monitor Memory**: Launch `npm start`, verify the collapsed widget is a compact ~56px transparent orb (does not steal focus), drag it across the screen (and second monitor if available), release to snap to nearest edge, restart, and verify remembered position clamps inside visible work area.
+27. **Themes, Reduced Motion & Command Palette (`Ctrl+K`)**: Switch **Settings → Theme** across `Dark`, `Light`, and `Auto`; toggle **Reduce motion** and verify animations stop; press `Ctrl+K` to jump across Dashboard tabs; inspect visual layout and keyboard navigation.
+28. **Phase 3 Dashboard Tabs Check**: Click through `Tasks`, `Agents`, `Capabilities`, `Quota`, `Routines`, `Workspaces`, `Memory`, `Research`, `Navigator`, and `Coder`. Verify zero console errors and that `Capabilities` toggles persist and `Memory` defaults to `Disabled`.

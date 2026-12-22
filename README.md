@@ -20,6 +20,20 @@
 - **Sikhao & Hinglish dictation**: teach-by-doing intent recorder (skips passwords/OTP/sensitive fields) compiling to A6 plans; dictation mode with optional rewrite + clipboard paste.
 - **Local-first Memory (off by default)**: text-only, event-driven, 90-day expiry, size cap, domain/app exclusions (banking, incognito, password managers, gov logins), PII/secret redaction, one-click delete, AES-256-GCM encrypted backup helper.
 
+## Phase 3 Highlights
+
+- **Fully wired Dashboard & Orchestrator**: Every service (`Capabilities`, `Quota`, `Routines`, `Workspaces`, `Memory`, `Agents`, `Tasks`, `Research`, `Navigator`, `Coder`, `Sikhao`) is reachable via IPC, preload, and dedicated Dashboard tabs. See [`docs/WIRING_MATRIX.md`](docs/WIRING_MATRIX.md).
+- **Reliable Code Writing (`src/main/coder/bufferWriter.ts` + `config/playbooks/*.md`)**: Multi-line, `>80`-char, non-ASCII, or indented text is **never** typed with keystrokes — it automatically uses save-clipboard → `Escape` (dismiss autocomplete) → `Ctrl+A` → `Ctrl+V` → restore-clipboard → hash read-back → single retry → approved scratch-file fallback (`Documents\Saathi\scratch\`). Active window titles are guarded before every paste.
+- **Understand Stage (`src/main/agent/understand.ts`)**: Schema-validated `TaskSpec` with Hinglish follow-up context, noisy STT normalization, high-ambiguity single clarifying question, and `npm run eval:understand` (64-case dataset: **100.0% profile routing / 98.4% target_app**; see [`docs/EVAL_NOTES.md`](docs/EVAL_NOTES.md)).
+- **Auto Voice Mode & Stop Controls (`src/main/voice/autoVoice.ts`)**: Push-to-talk, Wake word, and Auto continuous conversation modes with Whisper hallucination filtering, self-TTS echo gate, high-priority voice stop words (`"ruko"`, `"stop"`, `"chup"`, `"band karo"`), `Mute mic`, TTS speed control, and a prominent Stop button.
+- **Floating Orb Widget & UI Polish**: Transparent frameless ~56px always-on-top orb (non-focusable when collapsed), IPC drag + edge snap + per-monitor position memory, spring expand/collapse, `Ctrl+K` command palette, dark/light/auto themes, `Reduce motion` setting, collapsible animated sidebar, Radix switches, and Sonner toasts.
+
+## Troubleshooting
+
+- **Missing `electron.exe` after `npm ci` (Windows / Node 24)**: Run `npm run ensure:electron` (also invoked automatically via `prestart` on `npm start`). It extracts the cached Electron zip via PowerShell when `extract-zip` exits early.
+- **Windows Defender warning on `electron.exe` / `Saathi.exe`**: Add your local project folder to Windows Security → Virus & threat protection → Exclusions.
+- **Non-admin Windows packaging error (`winCodeSign` symlink)**: Use `npm run package:win:unsigned` locally.
+
 ## Quick Start (Clone → First Command)
 
 ```bash
@@ -82,7 +96,9 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 | `npm run doctor` | Check Node version, config, keys, platform permissions, Vosk & Ollama |
 | `npm run audit:secrets` | Scan repository for hardcoded API key patterns |
 | `npm run smoke:notepad` | Manual-only Windows smoke script (opens Notepad and types test text) |
-| `npm run smoke:real` | Real Windows driver smoke test (Notepad open/type/verify/graceful close + Calculator 25*4) |
+| `npm run smoke:real` | Real Windows driver smoke test (Notepad, Calculator, and IDLE if installed) |
+| `npm run eval:understand` | Run the 64-case multilingual Understand stage eval harness |
+| `npm run ensure:electron` | Verify/repair `node_modules/electron/dist/electron.exe` and `path.txt` |
 | `npm run package:win` | Build Windows NSIS installer + portable executable + zip |
 | `npm run package:win:unsigned` | Build Windows installer locally without code signing (non-admin friendly) |
 | `npm run package:mac` | Build macOS DMG + zip |
@@ -90,6 +106,9 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 ## Documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Pipeline, IPC, Phase 2 services, provider router, safety, desktop driver
+- [`docs/WIRING_MATRIX.md`](docs/WIRING_MATRIX.md) — Full IPC/preload/UI/test wiring status
+- [`docs/PLAYBOOKS.md`](docs/PLAYBOOKS.md) — App playbooks loaded per active window title
+- [`docs/EVAL_NOTES.md`](docs/EVAL_NOTES.md) — 64-case Understand eval results & fixes
 - [`docs/AGENT_PROFILES.md`](docs/AGENT_PROFILES.md) — Shared `AgentRuntime` and JSON profiles
 - [`docs/ADDING_A_CAPABILITY.md`](docs/ADDING_A_CAPABILITY.md) — Adding a new tool plugin
 - [`docs/NAVIGATOR_SAFETY.md`](docs/NAVIGATOR_SAFETY.md) — Indian government & multilingual portal hard rules

@@ -203,23 +203,35 @@ function createDashboardWindow(): BrowserWindow {
   return win;
 }
 
-function createFloatingWindow(): BrowserWindow {
+function createFloatingWindow(configStore?: ConfigStore): BrowserWindow {
   const preloadPath = resolvePreloadPath();
   const primary = screen.getPrimaryDisplay();
-  const width = 560;
-  const height = 220;
+  const width = 68;
+  const height = 68;
+  const saved = configStore?.get().widgetPosition[String(primary.id)];
+  const defaultX = Math.round(primary.workArea.x + primary.workArea.width - width - 20);
+  const defaultY = Math.round(primary.workArea.y + primary.workArea.height - height - 80);
+  const x = saved
+    ? Math.max(primary.workArea.x + 8, Math.min(primary.workArea.x + primary.workArea.width - width - 8, saved.x))
+    : defaultX;
+  const y = saved
+    ? Math.max(primary.workArea.y + 8, Math.min(primary.workArea.y + primary.workArea.height - height - 8, saved.y))
+    : defaultY;
+
   const win = new BrowserWindow({
     width,
     height,
-    x: Math.round(primary.workArea.x + (primary.workArea.width - width) / 2),
-    y: Math.round(primary.workArea.y + 64),
+    x,
+    y,
     frame: false,
-    transparent: false,
+    transparent: true,
     alwaysOnTop: true,
     resizable: false,
     skipTaskbar: true,
+    focusable: false,
+    hasShadow: false,
     show: false,
-    backgroundColor: '#171a21',
+    backgroundColor: '#00000000',
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
@@ -405,19 +417,17 @@ async function bootstrap(): Promise<void> {
   );
   await wakeChain.start((phrase) => {
     logger.info({ phrase }, 'Wake triggered');
-    if (!floatingWindow) floatingWindow = createFloatingWindow();
-    floatingWindow.show();
-    floatingWindow.focus();
+    if (!floatingWindow) floatingWindow = createFloatingWindow(configStore);
+    floatingWindow.showInactive();
     broadcastStatus({ phase: 'listening', message: 'Listening... speak or type your command.' });
   });
 
   const toggleFloating = () => {
-    if (!floatingWindow) floatingWindow = createFloatingWindow();
+    if (!floatingWindow) floatingWindow = createFloatingWindow(configStore);
     if (floatingWindow.isVisible()) {
       floatingWindow.hide();
     } else {
-      floatingWindow.show();
-      floatingWindow.focus();
+      floatingWindow.showInactive();
     }
   };
 
@@ -810,7 +820,7 @@ async function bootstrap(): Promise<void> {
   }
 
   mainWindow = createDashboardWindow();
-  floatingWindow = createFloatingWindow();
+  floatingWindow = createFloatingWindow(configStore);
 
   // First-run non-blocking auto Refresh -> Probe -> Auto-configure when at least one real key exists
   if (hasRealProviderKey() && !configStore.get().chainsAutoConfigured) {

@@ -110,9 +110,31 @@ async function checkOllama(): Promise<CheckResult> {
   }
 }
 
+function checkElectronBinary(): CheckResult {
+  const rel =
+    process.platform === 'win32'
+      ? path.join('node_modules', 'electron', 'dist', 'electron.exe')
+      : process.platform === 'darwin'
+        ? path.join('node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron')
+        : path.join('node_modules', 'electron', 'dist', 'electron');
+  const full = path.join(process.cwd(), rel);
+  const ok = fs.existsSync(full);
+  return {
+    name: 'Electron binary present',
+    ok,
+    detail: ok ? full : `Missing ${rel}`,
+    fix: ok
+      ? process.platform === 'win32'
+        ? 'If Defender flags electron.exe or unpacked Saathi.exe, add this project folder to Windows Security exclusions.'
+        : undefined
+      : 'Run `npm run ensure:electron` to extract or repair Electron from cache.',
+  };
+}
+
 async function main(): Promise<void> {
   const checks: CheckResult[] = [
     checkNode(),
+    checkElectronBinary(),
     checkConfigFile(),
     checkEnvKeys(),
     checkPlatformPermissions(),
