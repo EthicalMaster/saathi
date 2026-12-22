@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { RunningAppInfo, WindowInfo } from '../../shared/types';
 import { resolveApp, resolveCloseTargets, validateSafeUrl } from './apps';
+import { shouldUsePaste } from '../coder/bufferWriter';
 import {
   generateCurvedPath,
   normalizedToLogical,
@@ -280,6 +281,20 @@ export class RealDesktopDriver implements DesktopDriver {
     const focused = await this.getFocusedField();
     if (focused.isPassword) {
       return { ok: false, message: 'Refused: focused field is a password input' };
+    }
+    // Stage 2.1: Never type multi-line, long (>80 chars), non-ASCII, or indented text via keystrokes.
+    if (shouldUsePaste(text)) {
+      const savedClipboard = await this.readClipboard().catch(() => '');
+      try {
+        await this.writeClipboard(text);
+        await this.key('Ctrl+v');
+        if (pressEnter) {
+          await this.key('Enter');
+        }
+        return { ok: true, message: `Pasted ${text.length} chars via clipboard` };
+      } finally {
+        await this.writeClipboard(savedClipboard).catch(() => undefined);
+      }
     }
     if (this.platform === 'win32') {
       const escaped = escapePowerShellSingleQuoted(

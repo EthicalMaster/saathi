@@ -830,11 +830,40 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
 
         {tab === 'voice' && config && (
           <section className="card page-stack">
-            <h3>Voice & Wake Word</h3>
+            <h3>Voice &amp; Hands-Free Modes</h3>
             <p className="muted">
               Active wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
               {wakeStatus?.reason ? ` — ${wakeStatus.reason}` : ''}
             </p>
+            <label className="field-row">
+              <span>Voice mode</span>
+              <select
+                value={config.voice.mode}
+                onChange={(e) => {
+                  void api
+                    .updateConfig({
+                      voice: { ...config.voice, mode: e.target.value as AppConfig['voice']['mode'] },
+                    })
+                    .then(setConfig);
+                }}
+              >
+                <option value="ptt">Push-to-talk ({config.hotkeys.pushToTalk})</option>
+                <option value="wake">Wake word (&ldquo;Hey Saathi&rdquo;)</option>
+                <option value="auto">Auto (continuous conversation w/ echo gate)</option>
+              </select>
+            </label>
+            <label className="field-row">
+              <span>Mute microphone</span>
+              <input
+                type="checkbox"
+                checked={config.voice.muted}
+                onChange={(e) => {
+                  void api
+                    .updateConfig({ voice: { ...config.voice, muted: e.target.checked } })
+                    .then(setConfig);
+                }}
+              />
+            </label>
             <label className="field-row">
               <span>Preferred language</span>
               <select
@@ -857,13 +886,28 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
               </select>
             </label>
             <label className="field-row">
-              <span>Spoken replies (TTS)</span>
+              <span>Spoken replies (TTS, max 2 sentences)</span>
               <input
                 type="checkbox"
                 checked={config.voice.ttsEnabled}
                 onChange={(e) => {
                   void api
                     .updateConfig({ voice: { ...config.voice, ttsEnabled: e.target.checked } })
+                    .then(setConfig);
+                }}
+              />
+            </label>
+            <label className="field-row">
+              <span>Speech speed ({config.voice.ttsRate.toFixed(1)}x)</span>
+              <input
+                type="range"
+                min={0.6}
+                max={1.8}
+                step={0.1}
+                value={config.voice.ttsRate}
+                onChange={(e) => {
+                  void api
+                    .updateConfig({ voice: { ...config.voice, ttsRate: Number(e.target.value) } })
                     .then(setConfig);
                 }}
               />
@@ -877,8 +921,21 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
               >
                 {micTesting ? 'Recording 3s…' : 'Test microphone (3s)'}
               </button>
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => {
+                  void api.stopVoice();
+                  notify('Voice, TTS, and active task stopped.');
+                }}
+              >
+                Stop Voice &amp; Task
+              </button>
               {micResult && <span className="muted">{micResult}</span>}
             </div>
+            <p className="muted small">
+              High-priority stop words: &ldquo;ruko&rdquo;, &ldquo;stop&rdquo;, &ldquo;chup&rdquo;, &ldquo;band karo&rdquo;, &ldquo;cancel&rdquo; (Esc aborts globally in &lt;500 ms).
+            </p>
             <p className="muted">
               Wake phrases: {config.voice.wakePhrases.join(', ')}. For offline wake spotting, download{' '}
               <code>vosk-model-small-en-in-0.4</code> or <code>vosk-model-small-hi-0.22</code> from{' '}
@@ -1012,12 +1069,25 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
               <select
                 value={config.theme}
                 onChange={(e) => {
-                  void api.updateConfig({ theme: e.target.value as 'dark' | 'light' }).then(setConfig);
+                  void api
+                    .updateConfig({ theme: e.target.value as 'dark' | 'light' | 'auto' })
+                    .then(setConfig);
                 }}
               >
                 <option value="dark">Dark</option>
                 <option value="light">Light</option>
+                <option value="auto">Auto (system)</option>
               </select>
+            </label>
+            <label className="field-row">
+              <span>Reduce motion (respects OS prefers-reduced-motion)</span>
+              <input
+                type="checkbox"
+                checked={config.reduceMotion}
+                onChange={(e) => {
+                  void api.updateConfig({ reduceMotion: e.target.checked }).then(setConfig);
+                }}
+              />
             </label>
             <label className="field-row">
               <span>Use Mock Desktop (safe demo mode)</span>

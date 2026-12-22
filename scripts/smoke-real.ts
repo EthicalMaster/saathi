@@ -85,6 +85,47 @@ async function main(): Promise<void> {
   await closeProcess('calc');
   allOk = report('Calculator close', true) && allOk;
 
+  // --- Test 3: Python IDLE (skips cleanly if IDLE is missing) ---
+  console.log('\n=== Smoke Test 3: Python IDLE ===');
+  const idleCheck = await execFileAsync('python', ['-c', 'import idlelib'], { timeout: 5000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!idleCheck) {
+    console.log('[SKIP] IDLE not installed (python -c "import idlelib" failed)');
+  } else {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const scratchDir = path.join(os.homedir(), 'Documents', 'Saathi', 'scratch');
+    fs.mkdirSync(scratchDir, { recursive: true });
+    const fixtureSrc = path.resolve(process.cwd(), 'test/fixtures/code/tic_tac_toe.py');
+    const targetFile = path.join(scratchDir, 'saathi_idle_smoke.py');
+    fs.copyFileSync(fixtureSrc, targetFile);
+    await execFileAsync('python', ['-m', 'py_compile', targetFile], { timeout: 5000 });
+    report('IDLE smoke fixture py_compile', true, targetFile);
+    const { writeBufferIdempotent } = await import('../src/main/coder/bufferWriter');
+    const sampleCode = fs.readFileSync(targetFile, 'utf8');
+    await execFileAsync('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Start-Process python -ArgumentList '-m','idlelib','${targetFile.replace(/'/g, "''")}'`,
+    ]);
+    await driver.wait(1500);
+    await driver.focusWindow('saathi_idle_smoke');
+    await driver.wait(400);
+    const pasteRes = await writeBufferIdempotent({
+      driver,
+      text: sampleCode,
+      expectedWindowTitle: 'saathi_idle_smoke',
+      isCodeEditor: true,
+      approvedScratchDir: scratchDir,
+      filenameHint: 'saathi_idle_smoke.py',
+    });
+    allOk = report('IDLE paste + read-back verify', pasteRes.ok, pasteRes.message) && allOk;
+    await driver.closeWindow('saathi_idle_smoke');
+  }
+
   console.log(`\nOverall: ${allOk ? 'PASS' : 'FAIL'}\n`);
   process.exit(allOk ? 0 : 1);
 }

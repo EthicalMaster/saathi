@@ -9,32 +9,32 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial (human/GUI QA or deferred).
 - [x] 1.4 Specialist panels: Research, Navigator (trust badge + preview table + confirm, never auto-submit), Coder (workspace, bug desc, diffs, one-click revert)
 
 ## STAGE 2: Code-writing reliability (highest priority fix)
-- [ ] 2.1 Auto-promote `type_text` (newline, >80 chars, non-ASCII, leading whitespace) to clipboard `paste_text` (save/restore clipboard)
-- [ ] 2.2 Idempotent writes (Ctrl+A + Ctrl+V replace, never append) + intended buffer tracked in journal
-- [ ] 2.3 Read-back verification (Ctrl+A, Ctrl+C, normalize, hash+diff, retry replace once, then file fallback)
-- [ ] 2.4 File fallback into approved scratch folder (`Documents\Saathi\scratch\`) + open with app + re-verify
-- [ ] 2.5 Text-domain code generation + syntax validation (`py_compile` / `node --check` / `tsc --noEmit`) + timeout smoke execution before pasting
-- [ ] 2.6 Run-and-fix loop inside target app (IDLE Ctrl+N -> paste -> F5 -> Save As dialog -> Shell output read -> max 5 iters)
-- [ ] 2.7 App playbooks (`config/playbooks/*.md` <=60 lines: idle, notepad, vscode, notepadpp, word + template/docs)
-- [ ] 2.8 Escape before paste in code editors + active window title guard immediately before every paste
-- [ ] 2.9 Regression tests (auto-indenting mock editor + autocomplete popup, staircase bug reproduction vs paste exact match, retry idempotence, mangled-paste fallback, wrong-window guard), fixtures (tic-tac-toe, calculator CLI, to-do PY/JS), `smoke:real` IDLE scenario
+- [x] 2.1 Auto-promote `type_text` (newline, >80 chars, non-ASCII, leading whitespace) to clipboard `paste_text` (save/restore clipboard)
+- [x] 2.2 Idempotent writes (Ctrl+A + Ctrl+V replace, never append) + intended buffer tracked in journal
+- [x] 2.3 Read-back verification (Ctrl+A, Ctrl+C, normalize, hash+diff, retry replace once, then file fallback)
+- [x] 2.4 File fallback into approved scratch folder (`Documents\Saathi\scratch\`) + open with app + re-verify
+- [x] 2.5 Text-domain code generation + syntax validation (`py_compile` / `node --check` / `tsc --noEmit`) + timeout smoke execution before pasting
+- [x] 2.6 Run-and-fix loop inside target app (IDLE Ctrl+N -> paste -> F5 -> Save As dialog -> Shell output read -> max 5 iters)
+- [x] 2.7 App playbooks (`config/playbooks/*.md` <=60 lines: idle, notepad, vscode, notepadpp, word + template/docs)
+- [x] 2.8 Escape before paste in code editors + active window title guard immediately before every paste
+- [x] 2.9 Regression tests (auto-indenting mock editor + autocomplete popup, staircase bug reproduction vs paste exact match, retry idempotence, mangled-paste fallback, wrong-window guard), fixtures (tic-tac-toe, calculator CLI, to-do PY/JS), `smoke:real` IDLE scenario
 
 ## STAGE 3: Understanding the request (intelligence)
-- [ ] 3.1 Understand stage producing validated Task Spec (`goal`, `deliverable`, `target_app`, `language`, `entities`, `constraints`, `assumptions`, `ambiguity`, `definition_of_done`, `profile`, `needs_confirmation`)
-- [ ] 3.2 Short session context for follow-ups ("isko save kar do", "ab usme score add karo", "wapas pehle wala")
-- [ ] 3.3 Ambiguity policy: high ambiguity asks ONE short question (2-3 options); otherwise proceed and display assumptions
-- [ ] 3.4 Decomposition into A6 plan checkpoints + DoD verification before "Done"
-- [ ] 3.5 Routing rule: code write/fix/run in named app -> Coder profile (UI mode), not generic Operator typing
-- [ ] 3.6 Eval harness (`test/fixtures/understand.json` 60+ utterances, mock in verify, `npm run eval:understand` live opt-in, `docs/EVAL_NOTES.md`, >=90% routing/target_app target)
+- [x] 3.1 Understand stage producing validated Task Spec (`goal`, `deliverable`, `target_app`, `language`, `entities`, `constraints`, `assumptions`, `ambiguity`, `definition_of_done`, `profile`, `needs_confirmation`)
+- [x] 3.2 Short session context for follow-ups ("isko save kar do", "ab usme score add karo", "wapas pehle wala")
+- [x] 3.3 Ambiguity policy: high ambiguity asks ONE short question (2-3 options); otherwise proceed and display assumptions
+- [x] 3.4 Decomposition into A6 plan checkpoints + DoD verification before "Done"
+- [x] 3.5 Routing rule: code write/fix/run in named app -> Coder profile (UI mode), not generic Operator typing
+- [x] 3.6 Eval harness (`test/fixtures/understand.json` 60+ utterances, mock in verify, `npm run eval:understand` live opt-in, `docs/EVAL_NOTES.md`, >=90% routing/target_app target)
 
 ## STAGE 4: Voice mode (auto, hands-free) and Stop controls
-- [ ] 4.1 Voice modes selectable on Voice page & widget: Push-to-talk, Wake word, Auto (continuous conversation)
-- [ ] 4.2 Auto mode pipeline: VAD -> ignore <0.4s -> STT router w/ auto lang detect -> hallucination filter -> Understand -> act -> speak reply -> 20s idle standby
-- [ ] 4.3 Echo protection (mic gate while speaking + discard self-TTS echo; local "ruko/stop/chup/band karo" barge-in)
-- [ ] 4.4 Controls: prominent Stop button, mute-mic toggle, live mic level meter, state indicator, PTT hotkey, Esc kill switch, high-priority voice stop words
-- [ ] 4.5 Short speech replies (<=2 sentences, user lang/script, narration for long tasks), hi-IN/en-IN voice picker & speed control
-- [ ] 4.6 Quota/failover for STT (Groq -> Gemini audio -> Windows speech recognition fallback w/ visible reason)
-- [ ] 4.7 Tests (fixture WAVs mock STT, hallucination filter, echo gate, voice state machine, Stop/voice-stop <500ms)
+- [x] 4.1 Voice modes selectable on Voice page & widget: Push-to-talk, Wake word, Auto (continuous conversation)
+- [x] 4.2 Auto mode pipeline: VAD -> ignore <0.4s -> STT router w/ auto lang detect -> hallucination filter -> Understand -> act -> speak reply -> 20s idle standby
+- [x] 4.3 Echo protection (mic gate while speaking + discard self-TTS echo; local "ruko/stop/chup/band karo" barge-in)
+- [x] 4.4 Controls: prominent Stop button, mute-mic toggle, live mic level meter, state indicator, PTT hotkey, Esc kill switch, high-priority voice stop words
+- [x] 4.5 Short speech replies (<=2 sentences, user lang/script, narration for long tasks), hi-IN/en-IN voice picker & speed control
+- [x] 4.6 Quota/failover for STT (Groq -> Gemini audio -> Windows speech recognition fallback w/ visible reason)
+- [x] 4.7 Tests (fixture WAVs mock STT, hallucination filter, echo gate, voice state machine, Stop/voice-stop <500ms)
 
 ## STAGE 5: UI/UX overhaul
 - [ ] 5.1 Install & record stack in DECISIONS.md (Tailwind CSS, Radix UI primitives, Motion, lucide-react, @formkit/auto-animate, sonner, cmdk, fonts; JS budget <350 KB gzipped)

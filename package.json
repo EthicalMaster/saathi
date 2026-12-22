@@ -23,6 +23,7 @@
     "doctor": "node --import tsx scripts/doctor.ts",
     "smoke:notepad": "node --import tsx scripts/smoke-notepad.ts",
     "smoke:real": "node --import tsx scripts/smoke-real.ts",
+    "eval:understand": "node --import tsx scripts/eval-understand.ts",
     "audit:secrets": "node scripts/audit-secrets.mjs",
     "package:win": "npm run build && electron-builder --win",
     "package:win:unsigned": "npm run build && electron-builder --win --config.win.signAndEditExecutable=false",

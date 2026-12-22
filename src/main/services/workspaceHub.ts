@@ -29,10 +29,10 @@ import {
 import { buildResearchArtifacts } from '../researcher/deckBuilder';
 import { AgentRuntime } from '../runtime/agentRuntime';
 import type { ProviderRouter } from '../providers/router';
+import { SessionContextStore, understandByRules } from '../agent/understand';
 import {
   createDefaultToolRegistry,
   loadAgentProfiles,
-  orchestrateProfile,
   type AgentProfile,
   type ToolRegistry,
 } from '../tools/registry';
@@ -81,6 +81,7 @@ export class WorkspaceHub {
   readonly routines: RoutineStore;
   readonly memory: LocalMemoryService;
   readonly sikhao: SikhaoRecorder;
+  readonly sessionContext: SessionContextStore;
   readonly browserProfileDir: string;
 
   constructor(private readonly opts: WorkspaceHubOptions) {
@@ -95,6 +96,7 @@ export class WorkspaceHub {
       enabled: opts.getConfig().memoryEnabled,
     });
     this.sikhao = new SikhaoRecorder();
+    this.sessionContext = new SessionContextStore();
     this.browserProfileDir = path.join(opts.dataDir, 'browser-profile');
   }
 
@@ -456,12 +458,32 @@ export class WorkspaceHub {
       };
     }
 
-    const profileId = explicitProfile ?? orchestrateProfile(command);
+    // Stage 3 Understand step before planning/executing
+    const taskSpec = understandByRules(command, this.sessionContext);
+    if (taskSpec.ambiguity === 'high' && taskSpec.clarifying_question && !explicitProfile) {
+      const q = taskSpec.clarifying_question;
+      return {
+        id: `ask_${Date.now()}`,
+        command,
+        status: 'completed',
+        summary: `${q.question} (${q.options.join(' / ')})`,
+        steps: 0,
+        driverMode: this.opts.getConfig().useMockDesktop ? 'Mock' : 'Real',
+        executionPath: 'fast',
+        profileId: taskSpec.profile,
+        assumptions: taskSpec.assumptions,
+        verdict: 'Needs Clarification',
+        startedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+      };
+    }
+
+    const profileId = explicitProfile ?? taskSpec.profile;
     const journalId = `jrn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const journal = this.journals.create({
       id: journalId,
-      goal: command,
-      definitionOfDone: `Complete request via ${profileId} profile`,
+      goal: taskSpec.goal,
+      definitionOfDone: taskSpec.definition_of_done.join('; '),
       profileId,
     });
 
@@ -469,6 +491,7 @@ export class WorkspaceHub {
     const enriched: TaskSummary = {
       ...summary,
       profileId: summary.profileId ?? profileId,
+      assumptions: summary.assumptions ?? taskSpec.assumptions,
       tokensByLevel: summary.tokensByLevel ?? this.perception.getTokensByLevel(),
       report: summary.report ?? {
         done: summary.status === 'completed' ? [summary.summary] : [],
@@ -477,6 +500,12 @@ export class WorkspaceHub {
         whatITried: [`profile:${profileId}`, `path:${summary.executionPath ?? 'vision'}`],
       },
     };
+    this.sessionContext.record({
+      command,
+      targetApp: taskSpec.target_app,
+      profile: profileId,
+      lastResult: enriched.summary,
+    });
 
     this.journals.finalize(
       journal,

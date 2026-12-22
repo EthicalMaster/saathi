@@ -25,6 +25,10 @@ export class MockDesktopDriver implements DesktopDriver {
   private visibleText = '';
   private freezeNextChange = false;
   private simulateUnsavedDialog = false;
+  private simulateAutoIndent = false;
+  private simulateMangledPaste = false;
+  private simulateAutocompletePopup = false;
+  private selectedAll = false;
   private volumeLevel = 50;
   private muted = false;
   private brightnessLevel = 70;
@@ -33,6 +37,24 @@ export class MockDesktopDriver implements DesktopDriver {
 
   setSimulateUnsavedDialog(enabled: boolean): void {
     this.simulateUnsavedDialog = enabled;
+  }
+
+  setSimulateAutoIndent(enabled: boolean): void {
+    this.simulateAutoIndent = enabled;
+  }
+
+  setSimulateMangledPaste(enabled: boolean): void {
+    this.simulateMangledPaste = enabled;
+  }
+
+  setSimulateAutocompletePopup(enabled: boolean): void {
+    this.simulateAutocompletePopup = enabled;
+  }
+
+  setTypedBuffer(text: string): void {
+    this.typedBuffer = text;
+    this.selectedAll = false;
+    this.bumpRevision();
   }
 
   setFocusedField(field: FocusedFieldInfo): void {
@@ -146,13 +168,53 @@ export class MockDesktopDriver implements DesktopDriver {
       args: { length: text.length, pressEnter },
       timestamp: new Date().toISOString(),
     });
-    this.typedBuffer += text + (pressEnter ? '\n' : '');
+    let incoming = text + (pressEnter ? '\n' : '');
+    if (this.simulateAutoIndent && incoming.includes('\n')) {
+      // Simulate auto-indenting editors like IDLE: newline inherits previous line's indentation,
+      // compounding with the incoming line's own leading whitespace (staircase bug!).
+      let currentIndent = '';
+      let out = '';
+      const lines = incoming.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i] ?? '';
+        const combined = i === 0 ? line : currentIndent + line;
+        out += (i === 0 ? '' : '\n') + combined;
+        const m = combined.match(/^(\s*)/);
+        currentIndent = m?.[1] ?? '';
+        if (combined.trimEnd().endsWith(':')) {
+          currentIndent += '    ';
+        }
+      }
+      incoming = out;
+    }
+    this.typedBuffer = this.selectedAll ? incoming : this.typedBuffer + incoming;
+    this.selectedAll = false;
     this.bumpRevision();
     return { ok: true, message: `Typed ${text.length} chars` };
   }
 
   async key(combo: string): Promise<{ ok: boolean; message: string }> {
     this.actions.push({ action: 'key', args: { combo }, timestamp: new Date().toISOString() });
+    const norm = combo.toLowerCase().replace(/\s+/g, '');
+    if (norm === 'escape' || norm === 'esc') {
+      this.simulateAutocompletePopup = false;
+    } else if (norm === 'ctrl+a' || norm === 'cmdorctrl+a') {
+      this.selectedAll = true;
+    } else if (norm === 'ctrl+c' || norm === 'cmdorctrl+c') {
+      if (this.selectedAll || this.typedBuffer.length > 0) {
+        this.clipboard = this.typedBuffer;
+      }
+    } else if (norm === 'ctrl+v' || norm === 'cmdorctrl+v') {
+      let pasted = this.clipboard;
+      if (this.simulateAutocompletePopup) {
+        pasted = `[POPUP_INTERCEPTED]${pasted}`;
+      }
+      if (this.simulateMangledPaste) {
+        pasted = pasted.slice(0, Math.max(1, Math.floor(pasted.length / 2)));
+      }
+      this.typedBuffer = this.selectedAll ? pasted : this.typedBuffer + pasted;
+      this.selectedAll = false;
+    }
     this.bumpRevision();
     return { ok: true, message: `Pressed ${combo}` };
   }

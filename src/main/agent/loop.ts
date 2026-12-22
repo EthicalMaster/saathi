@@ -7,6 +7,8 @@ import type {
   RiskAssessment,
   TaskSummary,
 } from '../../shared/types';
+import { shouldUsePaste, writeBufferIdempotent } from '../coder/bufferWriter';
+import { loadPlaybookForWindow } from '../coder/playbooks';
 import { buildSearchUrl, buildYouTubeSearchUrl, executeBrowserShortcut } from '../desktop/browser';
 import type { DesktopDriver } from '../desktop/driver';
 import { defaultTimerManager } from '../desktop/system';
@@ -313,6 +315,13 @@ export class AgentLoop {
         cfg.setOfMarksOverlay,
       );
 
+      const activeTitleForPrompt =
+        initialScreen.activeWindowTitle ?? initialWindows.find((w) => w.isActive)?.title;
+      const playbook = loadPlaybookForWindow(activeTitleForPrompt);
+      const playbookCtx = playbook
+        ? `\n\n[Active App Playbook: ${playbook.id}]\n${playbook.content}`
+        : '';
+
       messages = [
         {
           role: 'system',
@@ -320,9 +329,10 @@ export class AgentLoop {
             buildSystemPrompt({
               userCommand: command,
               languagePreference: cfg.language,
-              activeWindowTitle:
-                initialScreen.activeWindowTitle ?? initialWindows.find((w) => w.isActive)?.title,
-            }) + injectionNotice,
+              activeWindowTitle: activeTitleForPrompt,
+            }) +
+            playbookCtx +
+            injectionNotice,
         },
         {
           role: 'user',
@@ -673,8 +683,22 @@ export class AgentLoop {
         return d.move(tool.args.x, tool.args.y);
       case 'drag':
         return d.drag(tool.args.fromX, tool.args.fromY, tool.args.toX, tool.args.toY);
-      case 'type':
+      case 'type': {
+        if (shouldUsePaste(tool.args.text)) {
+          const activeWins = await d.listWindows().catch(() => []);
+          const activeTitle = activeWins.find((w) => w.isActive)?.title;
+          const res = await writeBufferIdempotent({
+            driver: d,
+            text: tool.args.text,
+            expectedWindowTitle: activeTitle,
+          });
+          if (res.ok && tool.args.pressEnter) {
+            await d.key('Enter');
+          }
+          return { ok: res.ok, message: res.message };
+        }
         return d.type(tool.args.text, tool.args.pressEnter);
+      }
       case 'key':
         return d.key(tool.args.combo);
       case 'scroll':
