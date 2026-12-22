@@ -32,8 +32,8 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial.
 - [x] D1 Approved workspace folders (Settings > Workspaces), git checkpoint before edit, diff view + one-click revert, allowlisted command runner, max 8 iterations, "fix error on my screen", editor paste mode + seeded-bug fixture tests
 
 ## PHASE E: Sikhao & dictation
-- [ ] E1 Sikhao teach-by-doing ("Saathi, seekho" -> record intent/control names, skip passwords -> "ho gaya" -> parameterised A6 plan in Routines + replay/self-heal)
-- [ ] E2 Hinglish dictation mode (hotkey -> Groq Whisper -> optional rewrite -> clipboard paste)
+- [x] E1 Sikhao teach-by-doing ("Saathi, seekho" -> record intent/control names, skip passwords -> "ho gaya" -> parameterised A6 plan in Routines + replay/self-heal)
+- [x] E2 Hinglish dictation mode (hotkey -> Groq Whisper -> optional rewrite -> clipboard paste)
 
 ## PHASE F: Memory (lowest priority)
 - [ ] F1 Local-first text-only event-driven memory (expiry 90d, size cap, exclusions banking/incognito/gov logins, off by default, delete-everything, query tool, optional encrypted GDrive backup stub)
