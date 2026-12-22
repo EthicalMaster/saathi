@@ -39,5 +39,5 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial.
 - [x] F1 Local-first text-only event-driven memory (expiry 90d, size cap, exclusions banking/incognito/gov logins, off by default, delete-everything, query tool, optional encrypted GDrive backup stub)
 
 ## PHASE G: Release, docs, Final Audit
-- [ ] G1 Packaging & release docs (`README.md`, `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md`, `docs/MANUAL_QA.md`, `docs/SECURITY_NOTES.md`), `npm audit` triage, secrets audit
-- [ ] G2 Final Audit (fresh `npm ci`, `npm run verify`, `test:live`, simulated 429 storm, crash resume, allowlist enforcement, Navigator hard rules, log/diagnostics redaction) + recreate `.agent/DONE`
+- [x] G1 Packaging & release docs (`README.md`, `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md`, `docs/MANUAL_QA.md`, `docs/SECURITY_NOTES.md`), `npm audit` triage, secrets audit
+- [x] G2 Final Audit (fresh `npm ci`, `npm run verify` 29/29 & 184/184, `test:live` skipped cleanly, simulated 429 storm, crash resume, allowlist enforcement, Navigator hard rules, log/diagnostics redaction) + recreate `.agent/DONE` (human-only `smoke:real`/GUI/mic checks tracked `[~]` in `docs/MANUAL_QA.md` and `.agent/NEEDS_USER.md`)

@@ -2,9 +2,23 @@
 
 [![CI](https://github.com/EthicalMaster/saathi/actions/workflows/ci.yml/badge.svg)](https://github.com/EthicalMaster/saathi/actions/workflows/ci.yml)
 
-**Saathi** is a hands-free voice desktop assistant for **Windows (primary)** and **macOS (secondary)** built with Electron, TypeScript (strict), and React. Say **"Hey Saathi"** (or press `Ctrl+Space` for the floating command bar), speak in **Hindi, English, or Hinglish**, and Saathi observes your screen and executes tasks using a **ReAct loop** with multi-provider fallback chains and hard safety rails.
+**Saathi** is a hands-free voice desktop and browser assistant for **Windows (primary)** and **macOS (secondary)** built with Electron, TypeScript (strict), and React. Say **"Hey Saathi"** (or press `Ctrl+Space` for the floating command bar), speak in **Hindi, English, or Hinglish**, and Saathi uses a **fast-path Intent Router** for common actions plus a token-frugal, quota-aware **ReAct loop** with multi-provider fallback chains and hard safety rails.
 
 > Working name is defined in a single place: [`src/shared/brand.ts`](src/shared/brand.ts).
+
+## Phase 2 Architecture & Capabilities
+
+- **One shared `AgentRuntime` + JSON profiles** (`config/agents/*.json`): `operator`, `navigator`, `researcher`, and `coder` (see [`docs/AGENT_PROFILES.md`](docs/AGENT_PROFILES.md)).
+- **Perception budget (Levels 0–3)**: text/UIA/DOM state first, cheap screen hash diff (`"no change"` = 0 tokens), local Windows OCR when available, cropped downscaled vision only when needed.
+- **Quota scheduler & reliable task journals**: RPM/TPM/RPD buckets, header learning, 429 cooldown & recovery, atomic task journals for crash/quota resume.
+- **Compile-then-run executor**: schema-validated JSON plans (`A6`) executed with zero model calls; patches only on step failure; watchers replace polling.
+- **Fast-path Intent Router**: EN/Hindi/Hinglish rules (with cheap text-only LLM fallback) for window/app management (`WM_CLOSE` graceful close, never auto-clicking "Don't Save"), Edge/Chrome tabs & YouTube search, volume/media/brightness/`ms-settings:`/folders/timers, sandboxed file ops (approved folders, Recycle Bin delete), safe calculator, and Routines.
+- **Shared Playwright browser layer (`playwright-core`)**: persistent Saathi profile (Edge default, Chrome/Chromium fallback), DOM-first `read_page`, link discovery, and translation caching.
+- **Researcher**: multi-tab DOM search, deduplication, licensed image lookup (Wikimedia Commons / Unsplash / Pexels / Pixabay), outputs `assets/`, `notes.md`, `sources.md`, and real `.pptx` decks via `pptxgenjs`.
+- **Navigator**: `.gov.in`/`.nic.in` domain trust check, loud look-alike warnings, Hindi/English/mixed form preview tables, PII redaction (Aadhaar/PAN/passport/card/OTP), hard refusal on CAPTCHAs, OTPs, and payments (see [`docs/NAVIGATOR_SAFETY.md`](docs/NAVIGATOR_SAFETY.md)).
+- **Coder**: approved workspace folders, git checkpoints + diff + revert, allowlisted command runner, bounded fix loop (max 8 iterations).
+- **Sikhao & Hinglish dictation**: teach-by-doing intent recorder (skips passwords/OTP/sensitive fields) compiling to A6 plans; dictation mode with optional rewrite + clipboard paste.
+- **Local-first Memory (off by default)**: text-only, event-driven, 90-day expiry, size cap, domain/app exclusions (banking, incognito, password managers, gov logins), PII/secret redaction, one-click delete, AES-256-GCM encrypted backup helper.
 
 ## Quick Start (Clone → First Command)
 
@@ -46,12 +60,15 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 
 ## Safety Rails
 
-- Modes: **Hands-free** (default), **Ask-for-risky**, **Ask-always**.
-- Even in hands-free mode, risky action classes (deleting files, sending messages/emails, payments/purchases, `Alt+F4`, shell commands) require **confirmation** unless explicitly whitelisted in **Safety**.
+- Modes: **Ask-for-risky** (default), **Hands-free**, **Ask-always**.
+- Desktop driver defaults to **Mock** until you explicitly confirm **Real** once (switch visible on Home, Settings, and Floating Bar).
+- Real provider keys never silently fall back to Mock: `allowMockProvider` defaults to `false`.
+- Even in hands-free mode, risky action classes (deleting files, sending messages/emails, payments/purchases, `Alt+F4` / unsaved close, `force_close`, shell commands, system settings) require **confirmation** unless explicitly whitelisted in **Safety**.
 - **Password fields are always hard-blocked** via UI Automation inspection.
+- **Navigator hard rules**: never solves CAPTCHAs, never reads/types OTPs, never performs payments, never stores Aadhaar/PAN/passport/bank numbers or passwords.
 - **Global kill switch (`Esc`)** aborts the active task in under 500 ms.
-- **Prompt-injection defense:** On-screen text is explicitly treated as untrusted data, never instructions.
-- No arbitrary shell tool is enabled by default.
+- **Strict Content-Security-Policy (CSP)** enforced via Electron session headers and `<meta>` tag (no `unsafe-eval`, no remote scripts).
+- **Prompt-injection defense:** On-screen and web text is explicitly treated as untrusted data, never instructions.
 - Zero telemetry — nothing leaves your machine except calls to providers you configure.
 
 ## Scripts
@@ -65,15 +82,20 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 | `npm run doctor` | Check Node version, config, keys, platform permissions, Vosk & Ollama |
 | `npm run audit:secrets` | Scan repository for hardcoded API key patterns |
 | `npm run smoke:notepad` | Manual-only Windows smoke script (opens Notepad and types test text) |
-| `npm run package:win` | Build Windows NSIS installer + portable executable |
-| `npm run package:win:unsigned` | Build Windows installer locally without code signing |
+| `npm run smoke:real` | Real Windows driver smoke test (Notepad open/type/verify/graceful close + Calculator 25*4) |
+| `npm run package:win` | Build Windows NSIS installer + portable executable + zip |
+| `npm run package:win:unsigned` | Build Windows installer locally without code signing (non-admin friendly) |
 | `npm run package:mac` | Build macOS DMG + zip |
 
 ## Documentation
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Pipeline, IPC, provider router, safety, desktop driver
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Pipeline, IPC, Phase 2 services, provider router, safety, desktop driver
+- [`docs/AGENT_PROFILES.md`](docs/AGENT_PROFILES.md) — Shared `AgentRuntime` and JSON profiles
+- [`docs/ADDING_A_CAPABILITY.md`](docs/ADDING_A_CAPABILITY.md) — Adding a new tool plugin
+- [`docs/NAVIGATOR_SAFETY.md`](docs/NAVIGATOR_SAFETY.md) — Indian government & multilingual portal hard rules
 - [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — How to add a new provider adapter in under 50 lines
-- [`docs/MANUAL_QA.md`](docs/MANUAL_QA.md) — Manual QA checklist for desktop, voice, and UI
+- [`docs/SECURITY_NOTES.md`](docs/SECURITY_NOTES.md) — CSP, redaction, safety rails, and `npm audit` triage
+- [`docs/MANUAL_QA.md`](docs/MANUAL_QA.md) — Manual QA checklist for desktop, voice, browser, and Phase 2 flows
 
 ## License
 

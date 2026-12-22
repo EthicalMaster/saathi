@@ -19,3 +19,21 @@ Run `npm start` first and confirm main-process logs print `[SELF-TEST][dashboard
 10. **Safety Mode (Ask-for-risky)**: Confirm **Safety** defaults to `Ask-for-risky`. Trigger a risky action (e.g. closing unsaved window with `Alt+F4`) and confirm the Approve/Deny banner appears.
 11. **Voice PTT (`Ctrl+Alt+Space`) & Mic Test**: Open **Voice**, click **Test microphone (3s)** and speak a Hinglish phrase. Expect transcript, language, and latency. Press `Ctrl+Alt+Space` to test end-to-end push-to-talk.
 12. **Diagnostics Export**: Open **Logs**, click **Copy diagnostics**, paste into a notepad/editor, and confirm app version, OS/DPI/monitors, driver mode, provider attempts, and last 20 steps appear with **zero** API keys or screenshots.
+13. **Notepad Open & Graceful Close**: Press `Ctrl+Space`, run `"open notepad"`, then `"notepad band karo"` (fast path).
+    - *Expected*: Notepad opens and closes cleanly via `WM_CLOSE` with zero screenshots; if unsaved text is present, Saathi stops and asks you instead of clicking "Don't Save".
+14. **Volume Control (Hinglish)**: Press `Ctrl+Space`, run `"volume badhao"`.
+    - *Expected*: System volume increases one step via fast path; task card shows `executionPath: fast`.
+15. **YouTube Lofi (Hinglish)**: Press `Ctrl+Space`, run `"youtube pe lofi chalao"`.
+    - *Expected*: Opens YouTube lofi search results in Edge/Chrome without vision clicking.
+16. **Hindi Government Form Fixture (Navigator Safety)**: Inspect `test/fixtures/gov-form-mixed.html` with Navigator safety helpers (`checkOfficialDomainTrust`, `buildFormPreviewTable`).
+    - *Expected*: Official `.gov.in` passes; look-alike domains trigger loud `danger` warning; CAPTCHA, OTP, password, Aadhaar/PAN fields are flagged `[USER ENTERS MANUALLY]`; zero personal numbers retained in logs/memory.
+17. **Research Run (5-Slide Deck)**: Run Researcher workflow on a chosen topic for 5 slides (`buildResearchArtifacts`).
+    - *Expected*: Creates `assets/`, `notes.md`, `sources.md`, and opens cleanly in PowerPoint/LibreOffice as a real `.pptx` with speaker notes and cited sources (uncited stats flagged low confidence).
+18. **Coder Fix on Sample Project**: Point `CoderService` at a disposable sample repo inside an approved folder with a failing test.
+    - *Expected*: Creates git checkpoint, runs allowlisted tests, patches bug (≤8 iterations), displays diff, and one-click revert restores the original state.
+19. **Sikhao Record & Replay**: Speak/enter `"Saathi, seekho"`, open Notepad and type text (plus attempt a password field), then say `"ho gaya"`.
+    - *Expected*: Compiles an A6 plan using intent/control names (no pixel positions), skips password/OTP fields, and replays cleanly.
+20. **Hinglish Dictation Mode**: Trigger dictation (`runDictation`) with `"professional English mein"` rewrite.
+    - *Expected*: Transcribes audio via Groq Whisper first, rewrites cleanly, and pastes via clipboard into the focused editor.
+21. **Local Memory Toggle, Exclusions & Delete**: Enable Memory explicitly (default is `false`), visit a normal doc and a banking/gov login URL, search for a phrase from the doc, then click delete-all.
+    - *Expected*: Normal snippet is searchable with source; banking/incognito/gov login pages are excluded; PII/secrets are redacted; delete-all empties storage completely.

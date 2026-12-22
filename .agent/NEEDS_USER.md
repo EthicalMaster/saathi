@@ -25,3 +25,20 @@ These items are **optional** to build/test (the app runs with zero keys using th
 6. **Optional: Offline Wake-Word Model (Vosk)**
    - Without a wake model, Saathi gracefully falls back to **Push-to-Talk (`Ctrl+Alt+Space`)** and the **Floating Bar (`Ctrl+Space`)**.
    - To enable hands-free "Hey Saathi" offline detection, install a small Vosk model (e.g. `vosk-model-small-en-in-0.4` or `vosk-model-small-hi-0.22`) from https://alphacephei.com/vosk/models into `%APPDATA%\saathi\models\vosk` and install the optional `vosk-browser` or `vosk` adapter package.
+
+7. **Optional: Google Drive App-Data Memory Backup OAuth Client**
+   - Local Memory is off by default (`enabled: false`). To connect the encrypted backup stub in `src/main/services/memory.ts`, create a Google Cloud OAuth Client ID with scope `https://www.googleapis.com/auth/drive.appdata`.
+
+8. **Human-in-the-Loop Manual QA Verification (Marked `[~]` until confirmed)**
+   - Run through [`docs/MANUAL_QA.md`](../docs/MANUAL_QA.md), especially:
+     - `[~]` `npm run smoke:real` (Notepad open/type/verify/graceful close + Calculator `25*4=100`).
+     - `[~]` Notepad open & close (`"open notepad"`, `"notepad band karo"`).
+     - `[~]` Volume control (`"volume badhao"`).
+     - `[~]` YouTube lofi (`"youtube pe lofi chalao"`).
+     - `[~]` Voice PTT (`Ctrl+Alt+Space`) & 3s mic test on the Voice page.
+     - `[~]` Hindi/English mixed government form fixture review (`test/fixtures/gov-form-mixed.html`).
+     - `[~]` 5-slide research deck generation & opening `.pptx` in PowerPoint/LibreOffice.
+     - `[~]` Coder fix loop on a disposable sample repo inside an approved folder.
+     - `[~]` Sikhao record & replay (confirming passwords/OTP are skipped).
+     - `[~]` Hinglish dictation rewrite & clipboard paste.
+     - `[~]` `npm run package:win:unsigned` verification on target machine (see `.agent/BLOCKERS.md` B002).

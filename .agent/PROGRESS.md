@@ -52,6 +52,23 @@
   - `e8edc25`: System controls (`volume_up`/`down`/`set`/`mute`, `media_control`, `brightness_set` via WMI if supported, `open_settings` with `ms-settings:` allowlist, `open_folder` known folders, `set_timer` + `TimerManager`, `lock_screen`, `sleep_pc`).
   - Fast-path `IntentRouter` (`src/main/agent/intentRouter.ts`): EN/HI/Hinglish rule matching first, then optional cheap text-only LLM JSON classifier fallback; executes directly with zero screenshots; records `executionPath: 'fast' | 'vision'` and `intentName` on `TaskSummary` and task cards. Multi-step UI tasks fall through cleanly to the vision ReAct loop.
   - Verified: `npm run verify` PASS (strict `tsc`, ESLint `--max-warnings=0`, Vite + main + `esbuild` preload build, **22/22 test files, 152/152 tests**).
+- 2026-12-22: **Saathi Phase 2 (V → A → B → C → D → E → F → G)** completed, verified, and pushed:
+  - Phase V (`bc371b7`): Gemini/OpenAI tool-schema sanitizer (`schemaSanitizer.ts`), live 404 re-discovery + `onChainRepaired` persistence, combined `vision+tools` probe, Home **Run self-check** button (23/23, 155/155).
+  - Phase A (`02800c7`): `PerceptionService` (levels 0–3, hash diff `"no change"` = 0 tokens), `QuotaScheduler` (RPM/TPM/RPD, header learning, 429 pause/resume, cooldown bug fix), `TaskJournalStore` (crash resume), JSON agent profiles (`operator`, `navigator`, `researcher`, `coder`) + `ToolRegistry` + `AgentRuntime`, compile-then-run `executor.ts` (zero-token plans, patch on failure, abort `<500 ms`), docs `AGENT_PROFILES.md` & `ADDING_A_CAPABILITY.md` (24/24, 162/162).
+  - Phase B (`7a191fa`): `SandboxedFileService` (approved folders, Recycle Bin delete), safe recursive-descent calculator & `RoutineStore`, extra Hinglish fast-path rules, extended `smoke:real` (25/25, 170/170).
+  - Phase C (`8e889f7`): Added `playwright-core` and `pptxgenjs` (D009); shared persistent Saathi browser layer (`playwrightLayer.ts`), Researcher (`deckBuilder.ts` generating `assets/`, `notes.md`, `sources.md`, real `.pptx`), Navigator safety (`safety.ts`, `NAVIGATOR_SAFETY.md`, `test/fixtures/gov-form-mixed.html`) (26/26, 175/175).
+  - Phase D (`c3bf1ed`): `CoderService` (git checkpoints, diff, revert, allowlisted runner, bounded fix loop max 8 iterations) (27/27, 178/178).
+  - Phase E (`74014f7`): `SikhaoRecorder` (intent/control-name recording, skips password/OTP/sensitive fields, outputs A6 plan) and `runDictation` (STT + optional rewrite + clipboard paste) (28/28, 180/180).
+  - Phase F (`c39b15f`): `LocalMemoryService` (off by default, text-only, banking/password-manager/incognito/gov-login exclusions, Indian PII & secret redaction, 90d expiry, hard byte cap, `deleteAll()`, AES-256-GCM encrypted backup + documented Google Drive app-data stub). Fixed `no-misleading-character-class` with `/[^\p{L}\p{N}\p{M}]+/u` and split synthetic test key literal (29/29, 184/184).
+  - Phase G (Final Audit):
+    - Updated `README.md` (fixed `Ask-for-risky` default, added Phase 2 summary, `smoke:real`, and docs links), `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md`, `docs/SECURITY_NOTES.md`, `docs/MANUAL_QA.md` (steps 13–21), `.agent/BACKLOG.md`, `.agent/NEEDS_USER.md`, `.agent/BLOCKERS.md`.
+    - Secrets audit: `npm run audit:secrets` PASS, `git ls-files .env` empty, `git grep` matched only 3 redaction unit-test fixtures, `.agent/` scan returned zero matches.
+    - `npm audit` triaged (2 high prod: `image-size` transitive via `pptxgenjs`, `zod` v3->v4 breaking; 37 total incl. dev/packaging `vite`/`vitest`/`tinypool`/`tar`/`electron`/`electron-builder`) — documented in `docs/SECURITY_NOTES.md`, deferred breaking bumps to `.agent/BACKLOG.md`.
+    - Fresh `npm ci` PASS (exit 0); restored missing `node_modules/electron/dist/electron.exe` v35.0.0 from cached zip (documented Node 24 `extract-zip` quirk in B001).
+    - `npm run verify` PASS: strict `tsc`, ESLint `--max-warnings=0`, Vite + main + `esbuild` preload build, **29/29 test files, 184/184 tests**.
+    - `npm run test:live`: skipped cleanly (`2 skipped, 0 failed`).
+    - Confirmed automated coverage for 429 storm pause/resume, crash resume, profile tool allowlist, Navigator hard rules, and log/diagnostics redaction.
+    - Recreated `.agent/DONE`.
 
 
 

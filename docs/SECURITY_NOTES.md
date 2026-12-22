@@ -7,8 +7,15 @@
 - **Secrets Handling**: API keys come from `.env` (dev, gitignored) or Electron `safeStorage` (runtime encrypted store). Logs and diagnostics bundles recursively redact `gsk_`, `AIza`, `sk-`, `Bearer`, `apiKey`, `password`, and `rawAudio`.
 - **Safety Rails**: Default mode is `ask-for-risky`. Destructive/sensitive action classes (`delete_files`, `send_message`, `payment`, `close_unsaved`, `shell_command`, `system_setting`) require explicit confirmation. Focused password inputs detected via Windows UI Automation are always hard-blocked. Global `Esc` kill switch aborts within 500 ms.
 - **Prompt-Injection Defense**: On-screen text is explicitly treated as untrusted data; suspicious instruction patterns inject a runtime security warning.
-- **Secrets Audit**: `npm run audit:secrets` + `git grep` verified clean (zero real keys in tree or history).
+- **Navigator Hard Rules**: `.gov.in`/`.nic.in` domain trust verification, loud danger warnings on look-alike domains, automatic redaction of Aadhaar, PAN, passport, card/bank numbers, and OTPs (`src/main/navigator/safety.ts`), hard refusal on CAPTCHAs/OTPs/payments, and mandatory preview table before form fill.
+- **Local-first Memory Safeguards**: Disabled by default (`enabled: false`), text-only (no screenshots), excludes banking, password managers, incognito/private windows, and government login URLs, redacts PII and secret patterns before storage, 90-day expiry, hard byte cap, one-click `deleteAll()`, and AES-256-GCM encrypted backup helper.
+- **Secrets Audit**: `npm run audit:secrets`, `git ls-files .env` (empty), `git grep` for key patterns (only synthetic test strings in 3 redaction unit tests), and `.agent/` scan (zero matches) all verified clean.
 
-## `npm audit` Triage
-- Run `npm audit` to inspect transitive dev/packaging dependency advisories (`electron-builder` / `tar` / `glob`).
-- Production runtime dependencies (`react`, `react-dom`, `zod`, `pino`) carry no secrets or eval surfaces. Avoid blind `npm audit fix --force` because it introduces breaking major bumps in `electron-builder`/`eslint`/`vitest`.
+## `npm audit` Triage (2026-12-22)
+- Production (`npm audit --omit=dev`): **2 high** advisories:
+  - `image-size` (`0.6.3 - 2.0.2`, transitive via `pptxgenjs`, GHSA-5p2g-fcmc-qvqq / GHSA-w3rx-r6r6-pgpr): infinite loop risk on malicious JXL/HEIF/ICNS images. Mitigation: Researcher only fetches resized standard raster assets from licensed APIs/Wikimedia; queued for dependency bump in next maintenance pass.
+  - `zod` (`<4.6.6`, direct runtime dependency `3.24.2`, GHSA-mrhx-c7xc-m3w5): memory exhaustion on oversized constrained collections. Fix requires major upgrade (`zod@4.6.7`, breaking API). Mitigation: Saathi validates only bounded local configs, IPC payloads, and JSON plans (never untrusted multi-MB remote arrays).
+- Full tree including dev/packaging (`npm audit`): **37 advisories** (2 low, 10 moderate, 21 high, 4 critical):
+  - Critical dev-only items: `vite` (`<=6.4.5`, dev server only — not shipped in Electron build), `vitest` / `tinypool` (`<=2.1.1`, test runner only), `tar` (transitive via `electron-builder` / `@electron/rebuild` / `node-gyp` build tooling).
+  - High dev/runtime packaging items: `electron` (`35.0.0`, patchable to `35.7.5`, full upstream fix requires major Electron 43+ bump), `@eslint/plugin-kit`, `app-builder-lib` / `builder-util-runtime` (via `electron-builder@25.1.8`, major bump to `26.18.0`).
+- **Why not `npm audit fix --force` now**: `npm audit fix --omit=dev --dry-run` attempted to prune devDependencies, and `--force` introduces breaking major upgrades (`zod@4`, `electron-builder@26`, `electron@43+`). Minor/major upgrades are tracked in `.agent/BACKLOG.md` for a dedicated dependency-upgrade pass with full regression testing.

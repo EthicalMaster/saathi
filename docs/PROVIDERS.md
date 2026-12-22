@@ -44,6 +44,12 @@ export class CustomAdapter implements ProviderAdapter {
 }
 ```
 
+## Schema Sanitization & Live Model Discovery
+
+- **Tool schemas (`src/main/providers/schemaSanitizer.ts`)**: Before sending tools to Gemini, `sanitizeSchemaForGemini()` strips forbidden keywords (`additionalProperties`, `$schema`, `$ref`/`$defs`, `default`, `examples`, `patternProperties`, unsupported formats) and handles `anyOf`/`oneOf`/`nullable`. OpenAI-compatible adapters sanitize via `sanitizeSchemaForOpenAI()`.
+- **Pagination (`src/main/providers/pagination.ts`)**: All adapters paginate `listModels()` until exhausted (Gemini `pageSize=1000` + `nextPageToken`, OpenRouter `limit=1000` + `offset`). Unknown capabilities appear as `untagged` rather than being hidden.
+- **Seeds are never live defaults**: Default chains are built from discovered, probe-verified models (`src/main/providers/probe.ts`, global cap 20, stops a provider on 429). On `404`/deprecated errors, `ProviderRouter` marks the model dead for the session, calls `ModelRegistry.findLiveModels()`, repairs the chain, and persists it via `onChainRepaired`.
+
 ## Registering & Testing
 
 1. Register the adapter instance in `src/main/index.ts`.

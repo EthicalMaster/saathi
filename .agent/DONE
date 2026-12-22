@@ -1,0 +1,60 @@
+# Saathi Phase 2 — DONE
+
+Date: 2026-12-22
+Branch: `main` (`origin` = `https://github.com/EthicalMaster/saathi.git`)
+
+## Final Audit Results
+- `npm ci`: **PASS** (exit 0). Note: on Node 24, `extract-zip` inside `electron/install.js` left `node_modules/electron/dist/` partial; `electron.exe` v35.0.0 was restored from the local Electron cache (see `.agent/BLOCKERS.md` B001).
+- `npm run verify`: **PASS** — strict `tsc`, ESLint (`--max-warnings=0`), Vite renderer + `tsc` main + `esbuild` sandbox-safe preload bundle, **29/29 test files, 184/184 tests**.
+- `npm run test:live`: **SKIPPED cleanly** (2 skipped, 0 failed; no keys exported to test runner env).
+- `npm run audit:secrets`: **PASS** (zero hardcoded key patterns).
+- `git ls-files .env`: empty (`.env` untracked).
+- `git grep` key patterns: only synthetic dummy strings inside 3 redaction unit tests (`logger.test.ts`, `secrets.test.ts`, `securityAndDiagnostics.test.ts`).
+- `.agent/` secret scan: zero matches.
+- `npm audit` triage: documented in `docs/SECURITY_NOTES.md` (2 high prod: `image-size` via `pptxgenjs`, `zod` v3->v4 major; 37 total including dev/packaging tools; no blind `--force` upgrade performed).
+- Verified by unit/integration tests:
+  - Simulated 429 storm pause/resume (`test/unit/phaseA.test.ts`)
+  - Task journal crash/restart resume (`test/unit/phaseA.test.ts`)
+  - Profile tool allowlist enforcement (`test/unit/phaseA.test.ts`)
+  - Zero-token A6 plan execution + patch on failure + `<500 ms` abort (`test/unit/phaseA.test.ts`)
+  - Navigator hard rules: `.gov.in`/`.nic.in` trust check, look-alike danger warning, PII redaction, CAPTCHA/OTP/password/Aadhaar/PAN preview refusal (`test/unit/phaseC.test.ts`)
+  - Log & diagnostics redaction (`test/unit/logger.test.ts`, `test/unit/securityAndDiagnostics.test.ts`)
+  - No silent Mock fallback (`test/unit/noSilentMock.test.ts`)
+  - Strict CSP & preload build check (`test/unit/preloadBuild.test.ts`, `test/unit/securityAndDiagnostics.test.ts`)
+
+## What Works
+- **Phase V**: Preload bridge self-test, strict CSP, no silent Mock, Gemini/OpenAI tool-schema sanitizer, live 404 re-discovery + `onChainRepaired` persistence, combined `vision+tools` probe, Home **Run self-check** button.
+- **Phase A**: Perception budget (levels 0–3, `"no change"` = 0 tokens), Quota scheduler (RPM/TPM/RPD, header learning, 429 cooldown/recovery), atomic TaskJournal (crash resume), JSON agent profiles (`config/agents/*.json`: `operator`, `navigator`, `researcher`, `coder`) + `ToolRegistry` + `AgentRuntime`, compile-then-run A6 executor & watchers.
+- **Phase B**: Window/app management (`WM_CLOSE` graceful close), Edge/Chrome browser basics, system controls (volume/media/brightness/`ms-settings:`/folders/timers/lock/sleep), `SandboxedFileService` (approved folders, Recycle Bin delete), safe recursive-descent calculator & `RoutineStore`, EN/HI/Hinglish fast-path `IntentRouter`.
+- **Phase C**: Shared `playwright-core` persistent Saathi browser layer (`SaathiBrowserLayer`), Researcher (`deckBuilder.ts` generating `assets/`, `notes.md`, `sources.md`, real `.pptx` via `pptxgenjs`), Navigator safety engine (`safety.ts`, `docs/NAVIGATOR_SAFETY.md`, `test/fixtures/gov-form-mixed.html`).
+- **Phase D**: `CoderService` (git checkpoints, diff, revert, allowlisted command runner, bounded fix loop max 8 iterations).
+- **Phase E**: `SikhaoRecorder` (intent/control-name recording skipping passwords/OTP/sensitive fields → A6 plan) and `runDictation` (STT + optional rewrite + clipboard paste).
+- **Phase F**: `LocalMemoryService` (off by default, text-only, banking/password-manager/incognito/gov-login exclusions, PII & secret redaction, 90-day expiry, byte cap, `deleteAll()`, AES-256-GCM encrypted backup + documented Google Drive app-data stub).
+- **Phase G**: Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md`, `docs/SECURITY_NOTES.md`, `docs/MANUAL_QA.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, and `npm run package:win:unsigned`.
+
+## Partial / Deferred `[~]`
+- **Dashboard UI tabs & IPC wiring** for Phase 2 modules (`Capabilities`, `Quota`, `Routines`, `Settings > Workspaces`, `Memory` toggle/search/delete-all) — core main-process services are built and unit-tested; UI tabs/IPC wiring tracked in `.agent/BACKLOG.md` to keep changes minimal and green.
+- **Google Drive encrypted backup upload** — AES-256-GCM encryption/decryption works; remote upload is a documented stub requiring a user-supplied OAuth Client ID (`drive.appdata` scope).
+- **Python sidecar** — intentionally not bundled (D010); Windows built-in OCR/PowerShell used first.
+- **Dependency upgrades** — `zod` v4, `vite` 6.4.6+, `vitest` 3.2.7+, `electron` 35.7.5+ / major, `electron-builder` 26+, `image-size` (via `pptxgenjs`) tracked in `.agent/BACKLOG.md`.
+- **Git tag `v0.1.0`** — not pushed yet pending your manual real-desktop/voice sign-off below.
+
+## Exact Manual Tests For You To Run
+See full numbered checklist in `docs/MANUAL_QA.md`:
+1. **`npm run smoke:real`**: Notepad open -> type -> verify -> graceful close; Calculator `25*4` -> verify `100` -> close.
+2. **Notepad open & close (fast path)**: `"open notepad"`, then `"notepad band karo"` (verify unsaved-changes dialog stops instead of clicking "Don't Save").
+3. **Volume control (Hinglish)**: `"volume badhao"`.
+4. **YouTube lofi (Hinglish)**: `"youtube pe lofi chalao"`.
+5. **Voice PTT (`Ctrl+Alt+Space`) & 3s mic test** on the Voice page.
+6. **Hindi government form fixture**: review `test/fixtures/gov-form-mixed.html` through Navigator safety helpers (`checkOfficialDomainTrust`, `buildFormPreviewTable`).
+7. **Research run (5-slide deck)**: generate a 5-slide deck with `buildResearchArtifacts` and open the resulting `.pptx` in PowerPoint/LibreOffice.
+8. **Coder fix on a sample project**: run `CoderService` against a disposable sample repo in an approved folder and verify checkpoint -> diff -> revert.
+9. **Sikhao record & replay**: `"Saathi, seekho"` -> Notepad + type (and attempt a password field) -> `"ho gaya"` -> verify passwords/OTP skipped and A6 plan replays.
+10. **Hinglish dictation**: test `runDictation` with `"professional English mein"` rewrite + clipboard paste.
+11. **Memory toggle, exclusions & delete**: enable Memory explicitly, verify banking/gov-login exclusion, search doc snippet with source, and run `deleteAll()`.
+12. **Unsigned Windows installer**: run `npm run package:win:unsigned` locally (non-admin friendly; see B002).
+
+## Known Limitations
+- Non-admin Windows `npm run package:win` fails extracting `winCodeSign` macOS symlinks; use `npm run package:win:unsigned` locally (CI uses `package:win:unsigned` too).
+- On Node 24, `electron/install.js` (`extract-zip`) may leave `node_modules/electron/dist` incomplete after `npm ci`; extract the cached Electron zip with PowerShell `Expand-Archive` or use Node 22 LTS.
+- Real voice/microphone, live desktop mouse/keyboard, and visual UI checks cannot be executed by the headless agent and stay `[~]` in `.agent/NEEDS_USER.md`.
