@@ -17,9 +17,31 @@ import type {
   TaskSummary,
   WakeStatus,
 } from '@shared/types';
+import {
+  AgentsPanel,
+  CapabilitiesPanel,
+  CoderPanel,
+  MemoryPanel,
+  NavigatorPanel,
+  QuotaPanel,
+  ResearchPanel,
+  RoutinesPanel,
+  TasksPanel,
+  WorkspacesPanel,
+} from './Phase3Panels';
 
 export type DashboardTab =
   | 'home'
+  | 'tasks'
+  | 'agents'
+  | 'capabilities'
+  | 'quota'
+  | 'routines'
+  | 'workspaces'
+  | 'memory'
+  | 'research'
+  | 'navigator'
+  | 'coder'
   | 'connections'
   | 'chains'
   | 'voice'
@@ -29,6 +51,16 @@ export type DashboardTab =
 
 const TABS: Array<{ id: DashboardTab; label: string }> = [
   { id: 'home', label: 'Home' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'agents', label: 'Agents' },
+  { id: 'capabilities', label: 'Capabilities' },
+  { id: 'quota', label: 'Quota' },
+  { id: 'routines', label: 'Routines' },
+  { id: 'workspaces', label: 'Workspaces' },
+  { id: 'memory', label: 'Memory' },
+  { id: 'research', label: 'Research' },
+  { id: 'navigator', label: 'Navigator' },
+  { id: 'coder', label: 'Coder' },
   { id: 'connections', label: 'Connections' },
   { id: 'chains', label: 'Fallback Chains' },
   { id: 'voice', label: 'Voice' },
@@ -476,12 +508,31 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                         <strong>{task.command}</strong>
                         <p className="muted">{task.summary}</p>
                         <p className="muted">
-                          Provider: <code>{task.providerId ?? 'none'}</code> /{' '}
+                          Profile: <strong>{task.profileId ?? 'operator'}</strong> · Path:{' '}
+                          <strong>
+                            {task.executionPath === 'fast'
+                              ? 'Fast'
+                              : task.executionPath === 'plan'
+                                ? 'Plan'
+                                : 'Vision'}
+                          </strong>{' '}
+                          · Provider: <code>{task.providerId ?? 'none'}</code> /{' '}
                           <code>{task.modelId ?? 'none'}</code> · Driver:{' '}
-                          <strong>{task.driverMode}</strong> · Path:{' '}
-                          <strong>{task.executionPath === 'fast' ? 'Fast' : 'Vision'}</strong> ·
-                          Steps: {task.steps}
+                          <strong>{task.driverMode}</strong> · Steps: {task.steps}
                         </p>
+                        {task.tokensByLevel && (
+                          <p className="muted small">
+                            Perception tokens: L0={task.tokensByLevel.level0} L1={task.tokensByLevel.level1} L2={task.tokensByLevel.level2} L3={task.tokensByLevel.level3}
+                          </p>
+                        )}
+                        {task.assumptions && task.assumptions.length > 0 && (
+                          <p className="muted small">Assumptions: {task.assumptions.join(' · ')}</p>
+                        )}
+                        {task.report && (
+                          <p className="muted small">
+                            Report: {task.report.why} (done: {task.report.done.length}, not done: {task.report.notDone.length})
+                          </p>
+                        )}
                       </div>
                       <span className={`badge badge-${task.status}`}>
                         {task.verdict}
@@ -1005,6 +1056,16 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
             </p>
           </section>
         )}
+        {tab === 'tasks' && <TasksPanel api={api} />}
+        {tab === 'agents' && <AgentsPanel api={api} />}
+        {tab === 'capabilities' && <CapabilitiesPanel api={api} />}
+        {tab === 'quota' && <QuotaPanel api={api} />}
+        {tab === 'routines' && <RoutinesPanel api={api} />}
+        {tab === 'workspaces' && <WorkspacesPanel api={api} />}
+        {tab === 'memory' && <MemoryPanel api={api} />}
+        {tab === 'research' && <ResearchPanel api={api} />}
+        {tab === 'navigator' && <NavigatorPanel api={api} />}
+        {tab === 'coder' && <CoderPanel api={api} />}
       </main>
     </div>
   );

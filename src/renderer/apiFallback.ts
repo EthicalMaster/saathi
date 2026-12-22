@@ -1,6 +1,14 @@
 import type { SaathiApi, SecretStatusMap } from '@shared/ipc';
 import type { AppConfig } from '@shared/schemas';
-import type { AgentStatusEvent, ModelInfo, ProviderRefreshProgressEvent, TaskSummary } from '@shared/types';
+import type {
+  AgentStatusEvent,
+  CapabilityDescriptor,
+  MemoryStateView,
+  ModelInfo,
+  ProviderRefreshProgressEvent,
+  RoutineView,
+  TaskSummary,
+} from '@shared/types';
 import defaultConfig from '../../config/providers.default.json';
 
 export function createBrowserFallbackApi(): SaathiApi {
@@ -8,6 +16,35 @@ export function createBrowserFallbackApi(): SaathiApi {
   const listeners = new Set<(evt: AgentStatusEvent) => void>();
   const refreshListeners = new Set<(evt: ProviderRefreshProgressEvent) => void>();
   const tasks: TaskSummary[] = [];
+  let workspaces: string[] = [];
+  let routines: RoutineView[] = [];
+  let capabilities: CapabilityDescriptor[] = [
+    {
+      name: 'open_app',
+      description: 'Open a desktop application',
+      riskLevel: 'low',
+      examples: ['open notepad', 'calculator kholo'],
+      platforms: ['all'],
+      enabled: true,
+    },
+    {
+      name: 'close_window',
+      description: 'Close a window gracefully (WM_CLOSE)',
+      riskLevel: 'medium',
+      examples: ['notepad band karo'],
+      platforms: ['all'],
+      enabled: true,
+    },
+  ];
+  let memoryState: MemoryStateView = {
+    enabled: false,
+    entryCount: 0,
+    retentionDays: 90,
+    maxBytes: 5 * 1024 * 1024,
+    excludedDomains: ['bank', 'incometax.gov.in'],
+    excludedApps: ['1password', 'bitwarden'],
+  };
+  let sikhaoRecording = false;
   let models: ModelInfo[] = [
     {
       id: 'mock-vision-tools-v1',
@@ -118,6 +155,11 @@ export function createBrowserFallbackApi(): SaathiApi {
         providerId: 'mock',
         modelId: 'mock-vision-tools-v1',
         driverMode: 'Mock',
+        executionPath: 'fast',
+        profileId: 'operator',
+        assumptions: ['Browser preview mode (not connected to desktop)'],
+        tokensByLevel: { level0: 0, level1: 0, level2: 0, level3: 0 },
+        report: { done: [command], notDone: [], why: 'Preview simulation', whatITried: ['mock'] },
         verdict: 'Done (Mock)',
         startedAt: new Date().toISOString(),
         endedAt: new Date().toISOString(),
@@ -130,9 +172,143 @@ export function createBrowserFallbackApi(): SaathiApi {
       listeners.forEach((fn) => fn({ phase: 'aborted', message: 'Stopped.' }));
     },
     respondConfirmation: async () => undefined,
+    listAgents: async () => [
+      {
+        id: 'operator',
+        name: 'Operator',
+        systemPrompt: 'Desktop automation agent',
+        allowedTools: ['open_app', 'close_window', 'type', 'key'],
+        budgets: { steps: 25, timeMs: 120000, tokens: 100000 },
+        preferredModelTier: 'planner',
+        perceptionLevels: [0, 1, 2, 3],
+      },
+    ],
+    listCapabilities: async () => [...capabilities],
+    toggleCapability: async (name, enabled) => {
+      capabilities = capabilities.map((c) => (c.name === name ? { ...c, enabled } : c));
+      return [...capabilities];
+    },
+    getQuotaSnapshot: async () => ({
+      updatedAt: new Date().toISOString(),
+      buckets: [],
+      pausedTasks: 0,
+      totalTokensToday: 0,
+    }),
+    listRoutines: async () => [...routines],
+    saveRoutine: async (name, triggerPhrase, goal, commands) => {
+      routines = [
+        ...routines,
+        {
+          id: `rtn_${Date.now()}`,
+          name,
+          triggerPhrase,
+          goal,
+          stepCount: commands.length,
+          createdAt: new Date().toISOString(),
+        },
+      ];
+      return [...routines];
+    },
+    deleteRoutine: async (id) => {
+      routines = routines.filter((r) => r.id !== id);
+      return [...routines];
+    },
+    runRoutine: async (id) => {
+      const r = routines.find((x) => x.id === id);
+      return {
+        id: `rtn_run_${Date.now()}`,
+        command: r?.name ?? id,
+        status: 'completed',
+        summary: `Preview routine executed: ${r?.name ?? id}`,
+        steps: r?.stepCount ?? 0,
+        driverMode: 'Mock',
+        executionPath: 'plan',
+        profileId: 'operator',
+        verdict: 'Done (Mock)',
+        startedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+      };
+    },
+    getWorkspaces: async () => [...workspaces],
+    setWorkspaces: async (folders) => {
+      workspaces = [...folders];
+      return [...workspaces];
+    },
+    getMemoryState: async () => ({ ...memoryState }),
+    setMemoryEnabled: async (enabled) => {
+      memoryState = { ...memoryState, enabled };
+      return { ...memoryState };
+    },
+    searchMemory: async () => [],
+    deleteAllMemory: async () => {
+      memoryState = { ...memoryState, entryCount: 0 };
+      return { ...memoryState };
+    },
     getAttemptLogs: async () => [],
     getAuditLogs: async () => [],
     getRecentTasks: async () => [...tasks],
+    getTaskJournals: async () => [],
+    resumeTaskJournal: async (id) => ({
+      id,
+      command: `Resume ${id}`,
+      status: 'completed',
+      summary: 'Browser preview resume',
+      steps: 1,
+      driverMode: 'Mock',
+      verdict: 'Done (Mock)',
+      startedAt: new Date().toISOString(),
+      endedAt: new Date().toISOString(),
+    }),
+    getSikhaoStatus: async () => ({ recording: sikhaoRecording, actionCount: 0 }),
+    startSikhao: async () => {
+      sikhaoRecording = true;
+      return { recording: true, actionCount: 0 };
+    },
+    stopSikhao: async (goal, triggerPhrase) => {
+      sikhaoRecording = false;
+      if (!goal) return null;
+      const item: RoutineView = {
+        id: `sikhao_${Date.now()}`,
+        name: goal,
+        triggerPhrase: triggerPhrase ?? goal.toLowerCase(),
+        goal,
+        stepCount: 0,
+        createdAt: new Date().toISOString(),
+      };
+      routines = [...routines, item];
+      return item;
+    },
+    runResearch: async (req) => ({
+      ok: true,
+      outputDir: req.outputDir ?? 'preview-research',
+      pptxPath: 'preview-research/presentation.pptx',
+      notesPath: 'preview-research/notes.md',
+      sourcesPath: 'preview-research/sources.md',
+      slidesWritten: req.slideCount ?? 5,
+      warnings: ['Browser preview — run inside Electron to write files'],
+      message: 'Preview mode simulated research deck',
+    }),
+    analyzeGovPage: async (url) => ({
+      url,
+      language: 'en',
+      trust: {
+        official: url.includes('.gov.in') || url.includes('.nic.in'),
+        level: url.includes('.gov.in') || url.includes('.nic.in') ? 'official' : 'warning',
+        hostname: url,
+        message: 'Browser preview trust check',
+      },
+      fields: [],
+      neverAutoSubmit: true,
+    }),
+    runCoderTask: async (req) => ({
+      ok: false,
+      workspaceDir: req.workspaceDir,
+      iterations: 0,
+      diff: '',
+      message: 'Electron main process required for Coder workspace edits',
+    }),
+    revertCoderCheckpoint: async () => ({ ok: false, message: 'Electron main process required' }),
+    getBrowserStatus: async () => ({ ready: false, channel: 'msedge', profileDir: 'browser-preview' }),
     getVoiceStatus: async () => ({
       activeEngine: 'typed',
       availableEngines: ['typed'],
@@ -140,9 +316,14 @@ export function createBrowserFallbackApi(): SaathiApi {
       reason: 'Browser preview mode',
     }),
     transcribeAudio: async () => ({ text: '', providerId: 'mock', latencyMs: 1 }),
+    runDictation: async () => ({ rawTranscript: '', finalText: '', providerId: 'mock' }),
+    stopVoice: async () => undefined,
     toggleFloatingBar: async () => undefined,
     hideFloatingBar: async () => undefined,
     openDashboard: async () => undefined,
+    moveWidgetBy: async () => undefined,
+    snapWidget: async () => ({ x: 0, y: 0 }),
+    setWidgetExpanded: async () => undefined,
     onAgentStatus: (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);

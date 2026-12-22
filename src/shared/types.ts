@@ -114,20 +114,185 @@ export interface AttemptLogEntry {
   errorMessage?: string;
 }
 
+export type AgentProfileId = 'operator' | 'navigator' | 'researcher' | 'coder';
+
+export interface PerceptionTokensByLevel {
+  level0: number;
+  level1: number;
+  level2: number;
+  level3: number;
+}
+
+export interface TaskReportSummary {
+  done: string[];
+  notDone: string[];
+  why: string;
+  whatITried: string[];
+}
+
 export interface TaskSummary {
   id: string;
   command: string;
-  status: 'running' | 'completed' | 'failed' | 'aborted';
+  status: 'running' | 'completed' | 'failed' | 'aborted' | 'paused_quota';
   summary: string;
   steps: number;
   providerId?: string;
   modelId?: string;
   driverMode: 'Real' | 'Mock';
-  executionPath?: 'fast' | 'vision';
+  executionPath?: 'fast' | 'plan' | 'vision';
+  profileId?: AgentProfileId;
   intentName?: string;
+  assumptions?: string[];
+  tokensByLevel?: PerceptionTokensByLevel;
+  report?: TaskReportSummary;
   verdict: string;
   startedAt: string;
   endedAt?: string;
+}
+
+export interface CapabilityDescriptor {
+  name: string;
+  description: string;
+  riskLevel: RiskLevel;
+  examples: string[];
+  platforms: Array<'win32' | 'darwin' | 'linux' | 'all'>;
+  enabled: boolean;
+}
+
+export interface AgentProfileDescriptor {
+  id: AgentProfileId;
+  name: string;
+  systemPrompt: string;
+  allowedTools: string[];
+  budgets: { steps: number; timeMs: number; tokens: number };
+  preferredModelTier: 'cheap' | 'planner' | 'vision';
+  perceptionLevels: number[];
+}
+
+export interface QuotaBucketView {
+  key: string;
+  providerId: string;
+  modelId: string;
+  limits: { rpm: number; tpm: number; rpd: number };
+  remainingRequests: number;
+  remainingTokens: number;
+  requestsToday: number;
+  tokensToday: number;
+  recent429s: number;
+  cooldownMsRemaining: number;
+}
+
+export interface QuotaSnapshotView {
+  updatedAt: string;
+  buckets: QuotaBucketView[];
+  pausedTasks: number;
+  totalTokensToday: number;
+}
+
+export interface RoutineView {
+  id: string;
+  name: string;
+  triggerPhrase: string;
+  stepCount: number;
+  goal: string;
+  createdAt: string;
+}
+
+export interface MemoryStateView {
+  enabled: boolean;
+  entryCount: number;
+  retentionDays: number;
+  maxBytes: number;
+  excludedDomains: string[];
+  excludedApps: string[];
+}
+
+export interface MemorySearchHitView {
+  id: string;
+  title: string;
+  source: string;
+  snippet: string;
+  score: number;
+  createdAt: string;
+}
+
+export interface TaskJournalView {
+  id: string;
+  goal: string;
+  definitionOfDone: string;
+  profileId: AgentProfileId;
+  status: 'running' | 'paused_quota' | 'completed' | 'failed' | 'aborted';
+  currentStep: number;
+  completedCheckpoints: string[];
+  pauseReason?: string;
+  resumeAfterIso?: string;
+  report?: TaskReportSummary;
+  intendedBuffer?: string;
+  updatedAt: string;
+}
+
+export interface ResearchRequest {
+  topic: string;
+  audience?: string;
+  language?: string;
+  slideCount?: number;
+  outputDir?: string;
+}
+
+export interface ResearchResultView {
+  ok: boolean;
+  outputDir: string;
+  pptxPath: string;
+  notesPath: string;
+  sourcesPath: string;
+  slidesWritten: number;
+  warnings: string[];
+  message: string;
+}
+
+export interface NavigatorAnalysisView {
+  url: string;
+  language: 'hi' | 'en' | 'mixed';
+  trust: {
+    official: boolean;
+    level: 'official' | 'warning' | 'danger';
+    hostname: string;
+    message: string;
+  };
+  fields: Array<{
+    label: string;
+    proposedValue: string;
+    sensitive: boolean;
+    action: 'fill_after_confirm' | 'user_must_enter';
+    note?: string;
+  }>;
+  neverAutoSubmit: true;
+}
+
+export interface CoderRequest {
+  workspaceDir: string;
+  bugDescription: string;
+  testCommand?: string;
+}
+
+export interface CoderResultView {
+  ok: boolean;
+  workspaceDir: string;
+  checkpointRef?: string;
+  iterations: number;
+  diff: string;
+  message: string;
+}
+
+export interface SikhaoStatusView {
+  recording: boolean;
+  actionCount: number;
+}
+
+export interface BrowserStatusView {
+  ready: boolean;
+  channel: string;
+  profileDir: string;
 }
 
 export interface AgentStepLogEntry {
@@ -182,7 +347,8 @@ export interface AgentStatusEvent {
   providerId?: string;
   modelId?: string;
   driverMode?: 'Real' | 'Mock';
-  executionPath?: 'fast' | 'vision';
+  executionPath?: 'fast' | 'plan' | 'vision';
+  profileId?: AgentProfileId;
   confirmationId?: string;
   risk?: RiskAssessment;
 }

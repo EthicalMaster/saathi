@@ -70,12 +70,15 @@ export const SafetyConfigSchema = z.object({
 });
 
 export const VoiceConfigSchema = z.object({
+  mode: z.enum(['ptt', 'wake', 'auto']).default('ptt'),
   wakeEnabled: z.boolean().default(true),
   wakePhrases: z.array(z.string()).default([...BRAND.wakePhrases]),
   preferredLanguage: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),
   micDeviceId: z.string().optional(),
+  muted: z.boolean().default(false),
   ttsEnabled: z.boolean().default(true),
   ttsVoiceName: z.string().optional(),
+  ttsRate: z.number().min(0.5).max(2.0).default(1.0),
   vadThreshold: z.number().min(0.001).max(0.5).default(0.015),
   vadSilenceMs: z.number().int().min(200).max(4000).default(900),
 });
@@ -99,13 +102,20 @@ export const HotkeysConfigSchema = z.object({
 
 export const AppConfigSchema = z.object({
   schemaVersion: z.number().int().positive().default(1),
-  theme: z.enum(['dark', 'light']).default('dark'),
+  theme: z.enum(['dark', 'light', 'auto']).default('dark'),
+  reduceMotion: z.boolean().default(false),
+  onboardingCompleted: z.boolean().default(false),
   language: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),
   useMockDesktop: z.boolean().default(true),
   realDesktopConfirmed: z.boolean().default(false),
   allowMockProvider: z.boolean().default(false),
   setOfMarksOverlay: z.boolean().default(false),
   chainsAutoConfigured: z.boolean().default(false),
+  approvedFolders: z.array(z.string()).default([]),
+  memoryEnabled: z.boolean().default(false),
+  widgetPosition: z
+    .record(z.string(), z.object({ x: z.number(), y: z.number() }))
+    .default({}),
   providers: z.record(ProviderIdSchema, ProviderConfigSchema),
   chains: z.record(ChainKeySchema, z.array(ChainEntrySchema)),
   userModels: z.array(ModelInfoSchema).default([]),

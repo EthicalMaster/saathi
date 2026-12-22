@@ -1,12 +1,17 @@
 {
   "schemaVersion": 1,
   "theme": "dark",
+  "reduceMotion": false,
+  "onboardingCompleted": false,
   "language": "auto",
   "useMockDesktop": true,
   "realDesktopConfirmed": false,
   "allowMockProvider": false,
   "setOfMarksOverlay": false,
   "chainsAutoConfigured": false,
+  "approvedFolders": [],
+  "memoryEnabled": false,
+  "widgetPosition": {},
   "providers": {
     "groq": {
       "enabled": true,
@@ -83,10 +88,13 @@
     "debugCaptureScreenshots": false
   },
   "voice": {
+    "mode": "ptt",
     "wakeEnabled": true,
     "wakePhrases": ["hey saathi", "hello saathi", "okay saathi", "ok saathi"],
     "preferredLanguage": "auto",
+    "muted": false,
     "ttsEnabled": true,
+    "ttsRate": 1.0,
     "vadThreshold": 0.015,
     "vadSilenceMs": 900
   },

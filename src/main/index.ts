@@ -53,6 +53,8 @@ import { refreshProviderModels } from './providers/refresh';
 import { ProviderRouter } from './providers/router';
 import type { ProviderAdapter } from './providers/types';
 import { buildContentSecurityPolicy } from './security/csp';
+import { WorkspaceHub } from './services/workspaceHub';
+import { runDictation } from './voice/dictation';
 import { SttService } from './voice/stt';
 import { TtsService } from './voice/tts';
 import { WakeEngineChain } from './voice/wake/chain';
@@ -377,6 +379,24 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  const hub = new WorkspaceHub({
+    dataDir: userDataDir,
+    getConfig: () => configStore.get(),
+    updateConfig: (patch) => configStore.update(patch),
+    router,
+    runAgentCommand: async (cmd) => sessions.runCommand(cmd),
+    executeTool: async (toolName, args) => {
+      const drv = getDriver();
+      if (toolName === 'open_app') return drv.openApp(String(args['name'] ?? ''));
+      if (toolName === 'focus_window') return drv.focusWindow(String(args['title'] ?? ''));
+      if (toolName === 'close_window') return drv.closeWindow(args['title'] ? String(args['title']) : undefined);
+      if (toolName === 'type') return drv.type(String(args['text'] ?? ''));
+      if (toolName === 'key') return drv.key(String(args['combo'] ?? ''));
+      return { ok: true, message: `Executed ${toolName}` };
+    },
+  });
+  await hub.memory.load();
+
   const voskDir = path.join(userDataDir, 'models', 'vosk');
   const pttEngine = new PttWakeEngine(true);
   const wakeChain = new WakeEngineChain(
@@ -561,7 +581,7 @@ async function bootstrap(): Promise<void> {
 
   ipcMain.handle(IPC_CHANNELS.AGENT_RUN, async (_e, rawCommand: unknown) => {
     const command = z.string().min(1).max(2000).parse(rawCommand);
-    return sessions.runCommand(command);
+    return hub.orchestrateCommand(command);
   });
   ipcMain.handle(IPC_CHANNELS.AGENT_STOP, () => {
     tts.stop();
@@ -570,6 +590,83 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(IPC_CHANNELS.AGENT_CONFIRM, (_e, rawId: unknown, rawApproved: unknown) => {
     sessions.respondConfirmation(z.string().parse(rawId), z.boolean().parse(rawApproved));
   });
+
+  ipcMain.handle(IPC_CHANNELS.AGENTS_LIST, () => hub.listAgents());
+  ipcMain.handle(IPC_CHANNELS.CAPABILITIES_LIST, () => hub.listCapabilities());
+  ipcMain.handle(IPC_CHANNELS.CAPABILITIES_TOGGLE, (_e, rawName: unknown, rawEnabled: unknown) =>
+    hub.toggleCapability(z.string().parse(rawName), z.boolean().parse(rawEnabled)),
+  );
+  ipcMain.handle(IPC_CHANNELS.QUOTA_GET, () => hub.quota.getSnapshot());
+  ipcMain.handle(IPC_CHANNELS.ROUTINES_LIST, () => hub.listRoutines());
+  ipcMain.handle(
+    IPC_CHANNELS.ROUTINES_SAVE,
+    (_e, name: unknown, trigger: unknown, goal: unknown, commands: unknown) =>
+      hub.saveRoutine(
+        z.string().min(1).parse(name),
+        z.string().min(1).parse(trigger),
+        z.string().min(1).parse(goal),
+        z.array(z.string()).parse(commands),
+      ),
+  );
+  ipcMain.handle(IPC_CHANNELS.ROUTINES_DELETE, (_e, id: unknown) =>
+    hub.deleteRoutine(z.string().parse(id)),
+  );
+  ipcMain.handle(IPC_CHANNELS.ROUTINES_RUN, (_e, id: unknown) =>
+    hub.runRoutine(z.string().parse(id)),
+  );
+  ipcMain.handle(IPC_CHANNELS.WORKSPACES_GET, () => hub.getApprovedFolders());
+  ipcMain.handle(IPC_CHANNELS.WORKSPACES_SET, (_e, folders: unknown) =>
+    hub.setApprovedFolders(z.array(z.string()).parse(folders)),
+  );
+  ipcMain.handle(IPC_CHANNELS.MEMORY_STATE, () => hub.getMemoryState());
+  ipcMain.handle(IPC_CHANNELS.MEMORY_SET_ENABLED, (_e, enabled: unknown) =>
+    hub.setMemoryEnabled(z.boolean().parse(enabled)),
+  );
+  ipcMain.handle(IPC_CHANNELS.MEMORY_SEARCH, (_e, query: unknown) =>
+    hub.searchMemory(z.string().parse(query)),
+  );
+  ipcMain.handle(IPC_CHANNELS.MEMORY_DELETE_ALL, () => hub.deleteAllMemory());
+  ipcMain.handle(IPC_CHANNELS.TASKS_JOURNALS_GET, () => hub.listJournals());
+  ipcMain.handle(IPC_CHANNELS.TASKS_RESUME, (_e, id: unknown) =>
+    hub.resumeJournal(z.string().parse(id)),
+  );
+  ipcMain.handle(IPC_CHANNELS.SIKHAO_STATUS, () => hub.getSikhaoStatus());
+  ipcMain.handle(IPC_CHANNELS.SIKHAO_START, () => hub.startSikhao());
+  ipcMain.handle(IPC_CHANNELS.SIKHAO_STOP, (_e, goal: unknown, trigger: unknown) =>
+    hub.stopSikhao(
+      typeof goal === 'string' ? goal : undefined,
+      typeof trigger === 'string' ? trigger : undefined,
+    ),
+  );
+  ipcMain.handle(IPC_CHANNELS.RESEARCH_RUN, (_e, req: unknown) => {
+    const parsed = z
+      .object({
+        topic: z.string().min(1),
+        audience: z.string().optional(),
+        language: z.string().optional(),
+        slideCount: z.number().int().min(3).max(15).optional(),
+        outputDir: z.string().optional(),
+      })
+      .parse(req);
+    return hub.runResearch(parsed);
+  });
+  ipcMain.handle(IPC_CHANNELS.NAVIGATOR_ANALYZE, (_e, url: unknown, html: unknown) =>
+    hub.analyzeGovPage(z.string().min(1).parse(url), typeof html === 'string' ? html : undefined),
+  );
+  ipcMain.handle(IPC_CHANNELS.CODER_RUN, (_e, req: unknown) => {
+    const parsed = z
+      .object({
+        workspaceDir: z.string().min(1),
+        bugDescription: z.string().min(1),
+        testCommand: z.string().optional(),
+      })
+      .parse(req);
+    return hub.runCoderTask(parsed);
+  });
+  ipcMain.handle(IPC_CHANNELS.CODER_REVERT, (_e, ws: unknown, ref: unknown) =>
+    hub.revertCoderCheckpoint(z.string().min(1).parse(ws), z.string().min(1).parse(ref)),
+  );
+  ipcMain.handle(IPC_CHANNELS.BROWSER_STATUS, () => hub.getBrowserStatus());
 
   ipcMain.handle(IPC_CHANNELS.LOGS_GET, () => router.attemptLog.list());
   ipcMain.handle(IPC_CHANNELS.AUDIT_GET, () => sessions.getAuditLogs());
@@ -590,8 +687,79 @@ async function bootstrap(): Promise<void> {
       latencyMs: Date.now() - started,
     };
   });
+  ipcMain.handle(
+    IPC_CHANNELS.VOICE_DICTATE,
+    async (_e, audioBase64: unknown, mimeType: unknown, style: unknown) => {
+      const b64 = z.string().parse(audioBase64);
+      const mime = z.string().default('audio/wav').parse(mimeType);
+      const st = z
+        .enum(['raw', 'professional_english', 'hindi', 'short'])
+        .default('raw')
+        .parse(style);
+      const res = await runDictation({
+        audio: { data: Buffer.from(b64, 'base64'), mimeType: mime, filename: 'dictation.wav' },
+        router,
+        style: st,
+        pasteFn: async (text) => {
+          clipboard.writeText(text);
+          if (!configStore.get().useMockDesktop) {
+            await getDriver().key('Ctrl+v');
+          }
+        },
+      });
+      return {
+        rawTranscript: res.rawTranscript,
+        finalText: res.finalText,
+        providerId: res.providerId ?? 'none',
+      };
+    },
+  );
+  ipcMain.handle(IPC_CHANNELS.VOICE_STOP, () => {
+    tts.stop();
+    sessions.stop();
+  });
   ipcMain.handle(IPC_CHANNELS.FLOATING_TOGGLE, () => toggleFloating());
   ipcMain.handle(IPC_CHANNELS.FLOATING_HIDE, () => floatingWindow?.hide());
+  ipcMain.handle(IPC_CHANNELS.WIDGET_MOVE_BY, (_e, dx: unknown, dy: unknown) => {
+    if (!floatingWindow) return;
+    const [x, y] = floatingWindow.getPosition();
+    floatingWindow.setPosition(
+      Math.round((x ?? 0) + z.number().parse(dx)),
+      Math.round((y ?? 0) + z.number().parse(dy)),
+    );
+  });
+  ipcMain.handle(IPC_CHANNELS.WIDGET_SNAP, () => {
+    if (!floatingWindow) return { x: 0, y: 0 };
+    const [wx = 0, wy = 0] = floatingWindow.getPosition();
+    const [ww = 56, wh = 56] = floatingWindow.getSize();
+    const display = screen.getDisplayNearestPoint({ x: wx, y: wy });
+    const wa = display.workArea;
+    const clampedY = Math.max(wa.y + 12, Math.min(wa.y + wa.height - wh - 12, wy));
+    const midX = wa.x + wa.width / 2;
+    const snapX = wx + ww / 2 < midX ? wa.x + 12 : wa.x + wa.width - ww - 12;
+    floatingWindow.setPosition(Math.round(snapX), Math.round(clampedY));
+    configStore.update({
+      widgetPosition: {
+        ...configStore.get().widgetPosition,
+        [String(display.id)]: { x: Math.round(snapX), y: Math.round(clampedY) },
+      },
+    });
+    return { x: Math.round(snapX), y: Math.round(clampedY) };
+  });
+  ipcMain.handle(IPC_CHANNELS.WIDGET_SET_EXPANDED, (_e, expanded: unknown) => {
+    if (!floatingWindow) return;
+    const isExp = z.boolean().parse(expanded);
+    const [wx = 0, wy = 0] = floatingWindow.getPosition();
+    const display = screen.getDisplayNearestPoint({ x: wx, y: wy });
+    const wa = display.workArea;
+    const w = isExp ? 420 : 68;
+    const h = isExp ? 270 : 68;
+    const nx = Math.max(wa.x + 8, Math.min(wa.x + wa.width - w - 8, wx));
+    const ny = Math.max(wa.y + 8, Math.min(wa.y + wa.height - h - 8, wy));
+    floatingWindow.setBounds({ x: Math.round(nx), y: Math.round(ny), width: w, height: h });
+    floatingWindow.setFocusable(isExp);
+    if (isExp) floatingWindow.focus();
+  });
   ipcMain.handle(IPC_CHANNELS.DASHBOARD_OPEN, () => {
     if (!mainWindow) mainWindow = createDashboardWindow();
     mainWindow.show();
