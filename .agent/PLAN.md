@@ -24,9 +24,9 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial.
 - [x] B3 Hinglish tests ("notepad band karo", "volume badhao", "chrome ka tab band karo", "youtube pe lofi chalao", "sab kuch minimize karo") + extended `smoke:real`
 
 ## PHASE C: Browser layer, Researcher, Navigator
-- [ ] C1 Shared browser layer (Playwright persistent Saathi profile, Edge default + Chrome fallback, DOM-first `read_page`, `translate_page`, `page_language`, tabs, clicks, fill, download)
-- [ ] C2 Researcher profile (multi-tab DOM search, de-dup, licensed image search Wikimedia/Unsplash/Pexels/Pixabay, `assets/`, `notes.md`, `sources.md`, real `.pptx` via `pptxgenjs`)
-- [ ] C3 Navigator profile (page summary/translate, procedure checklist, `.gov.in`/`.nic.in` trust check, form preview table, NEVER solve CAPTCHA/OTP/payment/store Aadhaar/PAN/passport/bank numbers) + local HTML form fixture tests + `docs/NAVIGATOR_SAFETY.md`
+- [x] C1 Shared browser layer (Playwright persistent Saathi profile, Edge default + Chrome fallback, DOM-first `read_page`, `translate_page`, `page_language`, tabs, clicks, fill, download)
+- [x] C2 Researcher profile (multi-tab DOM search, de-dup, licensed image search Wikimedia/Unsplash/Pexels/Pixabay, `assets/`, `notes.md`, `sources.md`, real `.pptx` via `pptxgenjs`)
+- [x] C3 Navigator profile (page summary/translate, procedure checklist, `.gov.in`/`.nic.in` trust check, form preview table, NEVER solve CAPTCHA/OTP/payment/store Aadhaar/PAN/passport/bank numbers) + local HTML form fixture tests + `docs/NAVIGATOR_SAFETY.md`
 
 ## PHASE D: Coder profile
 - [ ] D1 Approved workspace folders (Settings > Workspaces), git checkpoint before edit, diff view + one-click revert, allowlisted command runner, max 8 iterations, "fix error on my screen", editor paste mode + seeded-bug fixture tests
