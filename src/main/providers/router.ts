@@ -50,6 +50,8 @@ export interface RouterOptions {
   random?: () => number;
   onAuthFailure?: (providerId: ProviderId, message: string) => void;
   onDeprecatedModel?: (providerId: ProviderId, modelId: string) => void;
+  /** Optional callback to persist a repaired chain after a 404/deprecated model is replaced. */
+  onChainRepaired?: (chainKey: ChainKey, entries: ChainEntry[]) => void;
   /** Returns true when at least one non-mock provider has credentials configured. */
   hasRealProviderKey?: () => boolean;
 }
@@ -87,7 +89,9 @@ export class ProviderRouter {
   private readonly disabledProviders = new Set<ProviderId>();
   private readonly onAuthFailure?: (providerId: ProviderId, message: string) => void;
   private readonly onDeprecatedModel?: (providerId: ProviderId, modelId: string) => void;
+  private readonly onChainRepaired?: (chainKey: ChainKey, entries: ChainEntry[]) => void;
   private readonly hasRealProviderKey?: () => boolean;
+  private readonly rediscoveredProviders = new Set<ProviderId>();
 
   constructor(options: RouterOptions) {
     this.adapters = options.adapters;
@@ -102,6 +106,7 @@ export class ProviderRouter {
     this.random = options.random ?? Math.random;
     this.onAuthFailure = options.onAuthFailure;
     this.onDeprecatedModel = options.onDeprecatedModel;
+    this.onChainRepaired = options.onChainRepaired;
     this.hasRealProviderKey = options.hasRealProviderKey;
   }
 
@@ -292,6 +297,31 @@ export class ProviderRouter {
               statusCode: err.statusCode,
               errorMessage: err.message,
             });
+            // Re-discover once per provider and persist a repaired replacement if found
+            if (!this.rediscoveredProviders.has(entry.providerId)) {
+              this.rediscoveredProviders.add(entry.providerId);
+              await this.registry.discoverForAdapter(adapter, true).catch(() => undefined);
+              const reqCaps =
+                chainKey === 'vision+tools'
+                  ? (['vision', 'tools'] as const)
+                  : chainKey === 'text+tools'
+                    ? (['tools'] as const)
+                    : chainKey === 'vision'
+                      ? (['vision'] as const)
+                      : (['text'] as const);
+              const replacement = this.registry
+                .findLiveModels([...reqCaps], entry.providerId)
+                .find((m) => m.id !== entry.modelId);
+              if (replacement && this.onChainRepaired) {
+                const currentList = this.getConfig().chains[chainKey] ?? [];
+                const repaired = currentList.map((item) =>
+                  item.providerId === entry.providerId && item.modelId === entry.modelId
+                    ? { providerId: entry.providerId, modelId: replacement.id }
+                    : item,
+                );
+                this.onChainRepaired(chainKey, repaired);
+              }
+            }
             errors.push(`${entry.providerId}:${entry.modelId} (model 404/deprecated)`);
             break;
           }
@@ -343,7 +373,7 @@ export class ProviderRouter {
     throw new ProviderError({
       kind: 'server',
       providerId: 'mock',
-      message: `All providers in chain "${chainKey}" failed: ${errors.join(' | ')}`,
+      message: `All providers in chain "${chainKey}" failed: ${errors.join(' | ')}. Suggested action: Open Connections -> Refresh Models -> Probe Top Models -> Auto-configure chains.`,
       retryable: false,
     });
   }

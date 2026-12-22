@@ -295,6 +295,13 @@ export class ModelRegistry {
     );
   }
 
+  /**
+   * Return only live-discovered or user-added models (never static seeds).
+   */
+  findLiveModels(required: Capability[], providerId?: ProviderId): ModelInfo[] {
+    return this.findByCapabilities(required, providerId).filter((m) => m.source !== 'seed');
+  }
+
   hasCapabilities(providerId: ProviderId, modelId: string, required: Capability[]): boolean {
     const found = this.listAll(providerId).find((m) => m.id === modelId);
     if (!found) return false;

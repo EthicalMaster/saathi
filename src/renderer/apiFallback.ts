@@ -33,6 +33,11 @@ export function createBrowserFallbackApi(): SaathiApi {
       preloadLoaded: false,
       timestamp: new Date().toISOString(),
     }),
+    runSelfCheck: async () => ({
+      ok: false,
+      driverMode: 'Mock',
+      steps: [{ name: 'Bridge check', ok: false, detail: 'Browser preview — not connected' }],
+    }),
     getConfig: async () => config,
     updateConfig: async (patch) => {
       config = { ...config, ...patch };

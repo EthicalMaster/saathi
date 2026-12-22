@@ -347,6 +347,12 @@ async function bootstrap(): Promise<void> {
     onDeprecatedModel: (providerId, modelId) => {
       logger.warn({ providerId, modelId }, 'Model marked deprecated after 404');
     },
+    onChainRepaired: (chainKey, entries) => {
+      configStore.update({
+        chains: { ...configStore.get().chains, [chainKey]: entries },
+      });
+      logger.info({ chainKey, count: entries.length }, 'Persisted repaired chain after 404');
+    },
   });
 
   const mockDriver = new MockDesktopDriver();
@@ -402,6 +408,36 @@ async function bootstrap(): Promise<void> {
     preloadLoaded: true,
     timestamp: new Date().toISOString(),
   }));
+  ipcMain.handle(IPC_CHANNELS.APP_SELF_CHECK, async () => {
+    const activeDriver = getDriver();
+    const driverMode: 'Real' | 'Mock' = activeDriver.name === 'mock' ? 'Mock' : 'Real';
+    const steps: Array<{ name: string; ok: boolean; detail: string }> = [];
+    const openRes = await activeDriver.openApp('notepad');
+    steps.push({ name: 'Notepad open', ok: openRes.ok, detail: openRes.message });
+    await activeDriver.wait(driverMode === 'Real' ? 1000 : 10);
+    if (driverMode === 'Real') {
+      await activeDriver.focusWindow('Notepad');
+      await activeDriver.wait(250);
+    }
+    const text = 'saathi self-check ok';
+    const typeRes = await activeDriver.type(text);
+    steps.push({ name: 'Notepad type', ok: typeRes.ok, detail: typeRes.message });
+    const closeRes = await activeDriver.closeApp('notepad');
+    steps.push({
+      name: 'Notepad close',
+      ok: closeRes.ok || Boolean(closeRes.needsUserConfirmation),
+      detail: closeRes.message,
+    });
+    const firstChain = configStore.get().chains['vision+tools']?.[0];
+    return {
+      ok: steps.every((s) => s.ok),
+      driverMode,
+      providerId: firstChain?.providerId,
+      modelId: firstChain?.modelId,
+      steps,
+    };
+  });
+
   ipcMain.handle(IPC_CHANNELS.CONFIG_GET, () => configStore.get());
   ipcMain.handle(IPC_CHANNELS.CONFIG_UPDATE, (_e, patch: unknown) => {
     const partial = AppConfigSchema.partial().parse(patch);
@@ -607,6 +643,36 @@ async function bootstrap(): Promise<void> {
 
   mainWindow = createDashboardWindow();
   floatingWindow = createFloatingWindow();
+
+  // First-run non-blocking auto Refresh -> Probe -> Auto-configure when at least one real key exists
+  if (hasRealProviderKey() && !configStore.get().chainsAutoConfigured) {
+    void (async () => {
+      try {
+        broadcastStatus({ phase: 'observing', message: 'Auto-configuring providers (first run)...' });
+        await refreshProviderModels({
+          adapters: [...adapters.values()].filter((a) => a.id !== 'mock'),
+          registry,
+          router,
+          onProgress: (evt) => broadcastRefreshProgress(evt),
+        });
+        const probeRes = await probeProviderCapabilities({
+          adapters,
+          registry,
+          router,
+          hasKey: (pid) => Boolean(secretStore.get(pid)),
+        });
+        lastProbeResults = probeRes.results;
+        const autoChains = buildAutoChains(probeRes.results, configStore.get().chains);
+        configStore.update({ chains: autoChains, chainsAutoConfigured: true });
+        broadcastStatus({
+          phase: 'idle',
+          message: `Auto-configured chains from ${probeRes.results.filter((r) => r.ok).length} verified model(s).`,
+        });
+      } catch (err) {
+        logger.warn({ err }, 'First-run auto-configure skipped');
+      }
+    })();
+  }
 }
 
 process.on('unhandledRejection', (reason) => {

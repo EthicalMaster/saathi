@@ -56,7 +56,12 @@ export async function probeProviderCapabilities(options: ProbeOptions): Promise<
   let probeCallsUsed = 0;
   const tinyWav = makeTinyWav();
 
-  const capabilities: Array<'vision' | 'tools' | 'stt'> = ['vision', 'tools', 'stt'];
+  const capabilities: Array<'vision+tools' | 'vision' | 'tools' | 'stt'> = [
+    'vision+tools',
+    'vision',
+    'tools',
+    'stt',
+  ];
 
   for (const pid of PROVIDER_PRIORITY) {
     if (probeCallsUsed >= maxTotal) break;
@@ -68,8 +73,16 @@ export async function probeProviderCapabilities(options: ProbeOptions): Promise<
       if (probeCallsUsed >= maxTotal || rateLimited.has(pid)) break;
       if (cap === 'stt' && !adapter.transcribe) continue;
 
-      const candidates = options.registry
-        .findByCapabilities([cap], pid)
+      const requiredCaps: Array<'vision' | 'tools' | 'stt'> =
+        cap === 'vision+tools' ? ['vision', 'tools'] : [cap];
+
+      // Prefer discovered/user models over static seeds!
+      const liveCandidates = options.registry.findLiveModels(requiredCaps, pid);
+      const candidates = (
+        liveCandidates.length > 0
+          ? liveCandidates
+          : options.registry.findByCapabilities(requiredCaps, pid)
+      )
         .filter((m) => !m.deprecated)
         .slice(0, maxPer);
 
@@ -81,7 +94,36 @@ export async function probeProviderCapabilities(options: ProbeOptions): Promise<
         const timer = setTimeout(() => controller.abort(), timeoutMs);
 
         try {
-          if (cap === 'vision') {
+          if (cap === 'vision+tools') {
+            const res = await adapter.chat({
+              model: model.id,
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    {
+                      type: 'text',
+                      text: 'Look at this image and call the ping tool once.',
+                    },
+                    { type: 'image', mimeType: 'image/png', base64: TINY_PNG_BASE64 },
+                  ],
+                },
+              ],
+              tools: [
+                {
+                  name: 'ping',
+                  description: 'No-op probe tool.',
+                  parameters: { type: 'object', properties: {} },
+                },
+              ],
+              toolChoice: 'auto',
+              maxTokens: 48,
+              signal: controller.signal,
+            });
+            if (res.toolCalls.length === 0 && !res.text.trim()) {
+              throw new Error('Empty vision+tools probe response');
+            }
+          } else if (cap === 'vision') {
             const res = await adapter.chat({
               model: model.id,
               messages: [
@@ -200,12 +242,18 @@ export function buildAutoChains(
   const sortWorking = (list: ProbeResult[]) =>
     [...list].sort((a, b) => rank(a.providerId) - rank(b.providerId) || a.latencyMs - b.latencyMs);
 
+  const workingVisionToolsCombined = sortWorking(
+    probeResults.filter((r) => r.ok && r.capability === 'vision+tools'),
+  );
   const workingVision = sortWorking(probeResults.filter((r) => r.ok && r.capability === 'vision'));
   const workingTools = sortWorking(probeResults.filter((r) => r.ok && r.capability === 'tools'));
   const workingStt = sortWorking(probeResults.filter((r) => r.ok && r.capability === 'stt'));
 
   const toolSet = new Set(workingTools.map((r) => `${r.providerId}:${r.modelId}`));
-  const workingVisionAndTools = workingVision.filter((r) => toolSet.has(`${r.providerId}:${r.modelId}`));
+  const workingVisionAndTools =
+    workingVisionToolsCombined.length > 0
+      ? workingVisionToolsCombined
+      : workingVision.filter((r) => toolSet.has(`${r.providerId}:${r.modelId}`));
 
   const toEntries = (list: ProbeResult[]): ChainEntry[] => {
     const seen = new Set<string>();

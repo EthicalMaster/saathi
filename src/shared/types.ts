@@ -143,12 +143,26 @@ export interface AgentStepLogEntry {
 export interface ProbeResult {
   providerId: ProviderId;
   modelId: string;
-  capability: 'vision' | 'tools' | 'stt';
+  capability: 'vision+tools' | 'vision' | 'tools' | 'stt';
   ok: boolean;
   latencyMs: number;
   error?: string;
   rateLimited?: boolean;
   probedAt: string;
+}
+
+export interface SelfCheckStep {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface SelfCheckResult {
+  ok: boolean;
+  driverMode: 'Real' | 'Mock';
+  providerId?: string;
+  modelId?: string;
+  steps: SelfCheckStep[];
 }
 
 export interface ProbeResponse {

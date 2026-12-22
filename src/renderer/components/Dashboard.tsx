@@ -13,6 +13,7 @@ import type {
   ProviderId,
   ProviderRefreshProgressEvent,
   RiskActionClass,
+  SelfCheckResult,
   TaskSummary,
   WakeStatus,
 } from '@shared/types';
@@ -87,6 +88,8 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [probeResponse, setProbeResponse] = useState<ProbeResponse | null>(null);
   const [micTesting, setMicTesting] = useState(false);
   const [micResult, setMicResult] = useState<string>('');
+  const [selfCheck, setSelfCheck] = useState<SelfCheckResult | null>(null);
+  const [selfChecking, setSelfChecking] = useState(false);
   const [toast, setToast] = useState<string>('');
 
   const notify = (msg: string) => {
@@ -228,6 +231,17 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
     const updated = await api.autoConfigureChains();
     setConfig(updated);
     notify('Fallback chains auto-configured from working probed models.');
+  };
+
+  const handleRunSelfCheck = async () => {
+    setSelfChecking(true);
+    try {
+      const res = await api.runSelfCheck();
+      setSelfCheck(res);
+      notify(res.ok ? 'Self-check PASSED.' : 'Self-check finished with warnings/failures.');
+    } finally {
+      setSelfChecking(false);
+    }
   };
 
   const handleCopyDiagnostics = async () => {
@@ -420,7 +434,34 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                 <span className="muted">
                   · Wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
                 </span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={selfChecking}
+                  onClick={() => void handleRunSelfCheck()}
+                >
+                  {selfChecking ? 'Checking…' : 'Run self-check'}
+                </button>
               </div>
+              {selfCheck && (
+                <div className="refresh-status-list" role="status">
+                  <div className={`refresh-status-row ${selfCheck.ok ? 'refresh-done' : 'refresh-error'}`}>
+                    <strong>
+                      Self-check ({selfCheck.driverMode}) · {selfCheck.providerId ?? 'none'} /{' '}
+                      {selfCheck.modelId ?? 'none'}
+                    </strong>
+                    <span>{selfCheck.ok ? 'PASS' : 'CHECK'}</span>
+                  </div>
+                  {selfCheck.steps.map((s) => (
+                    <div key={s.name} className={`refresh-status-row ${s.ok ? 'refresh-done' : 'refresh-error'}`}>
+                      <span>{s.name}</span>
+                      <span>
+                        [{s.ok ? 'PASS' : 'FAIL'}] {s.detail}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="card">

@@ -8,6 +8,7 @@ import {
   resolveNextPage,
   type GenericPageMeta,
 } from '../pagination';
+import { sanitizeSchemaForOpenAI } from '../schemaSanitizer';
 import {
   inferCapabilitiesFromModelId,
   type AudioInput,
@@ -332,7 +333,7 @@ export class OpenAICompatAdapter implements ProviderAdapter {
           function: {
             name: t.name,
             description: t.description,
-            parameters: t.parameters,
+            parameters: sanitizeSchemaForOpenAI(t.parameters),
           },
         }));
         body['tool_choice'] = req.toolChoice ?? 'auto';

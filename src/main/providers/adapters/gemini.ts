@@ -4,6 +4,7 @@ import {
   ProviderError,
 } from '../errors';
 import { MAX_PAGINATION_PAGES } from '../pagination';
+import { sanitizeSchemaForGemini } from '../schemaSanitizer';
 import {
   inferCapabilitiesFromModelId,
   type AudioInput,
@@ -287,7 +288,7 @@ export class GeminiAdapter implements ProviderAdapter {
             functionDeclarations: req.tools.map((t) => ({
               name: t.name,
               description: t.description,
-              parameters: t.parameters,
+              parameters: sanitizeSchemaForGemini(t.parameters),
             })),
           },
         ];

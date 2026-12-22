@@ -40,3 +40,19 @@
 - **Alternatives**: Header only or meta tag only.
 - **Why**: Eliminates Electron's insecure-CSP warning in both dev and packaged builds and provides defense-in-depth.
 
+## D009: Phase 2 Minimal New Dependencies (`playwright-core`, `pptxgenjs`)
+- **Decision**: Add `pptxgenjs` (pure JS, zero native builds) for generating real `.pptx` presentations in Researcher (C2) and `playwright-core` (reuses system-installed Edge/Chrome channel without bundling a 300MB Chromium download!) for the shared persistent Saathi browser profile in Phase C1.
+- **Alternatives**: Full `playwright` (bundles extra browsers), hand-rolling OOXML zip archives.
+- **Why**: Measured reason — Edge/Chrome are already present on Windows/macOS; `playwright-core` keeps install lightweight while giving full DOM/accessibility control; `pptxgenjs` is the smallest reliable MIT library for real `.pptx` files with speaker notes and embedded images.
+
+## D010: Stay in Node/PowerShell without Python sidecar by default
+- **Decision**: Do not bundle or require Python. Windows built-in `Windows.Media.Ocr` via PowerShell handles local cropped OCR (level 2 perception) with Hindi language pack support when installed, falling back gracefully if absent.
+- **Alternatives**: Adding a Python sidecar (`pywinauto`, `OpenCV`, `RapidOCR`).
+- **Why**: Keeps install footprint small and zero-dependency; tracked in `.agent/BACKLOG.md` if benchmarks ever justify a sidecar.
+
+## D011: Agents are JSON config profiles (`config/agents/*.json`), never separate subclasses
+- **Decision**: One shared `AgentRuntime` executes any profile (`operator`, `navigator`, `researcher`, `coder`) enforcing its `allowedTools`, `budgets`, `preferredModelTier`, `perceptionLevels`, and `riskOverrides`.
+- **Alternatives**: Hardcoded agent subclasses per domain.
+- **Why**: Minimal code, easy auditability of tool permissions, single runtime path for quota scheduling, journaling, and safety checks.
+
+

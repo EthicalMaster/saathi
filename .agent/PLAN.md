@@ -1,14 +1,43 @@
-# Saathi Real-Path Pass Plan (Tasks 1–9 + Final Audit)
+# Saathi Phase 2 Plan (V -> A -> B -> C -> D -> E -> F -> G)
 
 Status marks: `[ ]` todo, `[x]` done, `[~]` partial.
 
-- [x] T1 Trace & fix silent Mock mode; task cards show provider/model/driver/steps/verdict; test forbids silent mock with real keys
-- [x] T2 Mock | Real desktop switch (Settings, Home, Floating Bar) with one-time Real confirmation; Safety default = `ask-for-risky`
-- [~] T3 Real Windows driver end-to-end (downscaled screenshot, DPI/multi-monitor, aliases + Start-menu search, UIA elements, PowerShell/user32) + `scripts/smoke-real.ts` (`npm run smoke:real`) — human visual check required on real desktop
-- [x] T4 Agent loop quality (re-screenshot verify, UIA element list, optional Set-of-Marks overlay, retry strategy, 3x loop break, budgets 25 steps / 120s / token cap, Esc <500ms test)
-- [x] T5 Capability probing (top 3/provider/capability, global cap 20, 429 stop-provider) + Auto-configure fallback chains + two-stage vision+tools
-- [x] T6 Observability: Logs details + redacted "Copy diagnostics" button
-- [~] T7 Voice: PTT (`Ctrl+Alt+Space`), Voice page "Test microphone" (3s), wake chain (Vosk + download guidance -> PTT -> typed), 32 Hinglish fixtures — human mic/audio check required
-- [x] T8 Security & hardening: strict CSP (session header + meta tag + test; verified zero Electron CSP warning!), risk/password/kill-switch/injection tests, `docs/SECURITY_NOTES.md`, secrets audit clean
-- [x] T9 Packaging & release: unsigned Windows NSIS + portable + zip config, `.github/workflows/release.yml` on `v*`, CI badge in README, updated docs
-- [~] FA Final Audit: `npm run verify` PASS (18/18 files, 95/95 tests), live Electron self-test PASS + zero CSP warnings, `audit:secrets` PASS; human items listed in `docs/MANUAL_QA.md` and `.agent/NEEDS_USER.md`
+## PHASE V: Verify carry-over fixes
+- [x] V1 Preload bridge self-test + strict CSP verified (no Electron security warning)
+- [x] V2 No silent Mock + task card metadata + live Mock/Real switch + Ask-for-risky default
+- [x] V3 Gemini tool-schema sanitizer (+ Groq/OpenRouter strict check) & forbidden-key contract test
+- [x] V4 Seeds never live defaults; 404/deprecated re-discover + persist repaired chain + clear error summary
+- [x] V5 First-run auto Refresh -> Probe (`vision+tools` combined tiny-image+tool probe) -> Auto-configure + Home **Run self-check** button
+
+## PHASE A: Foundation
+- [ ] A1 Perception budget service (levels 0..3: text state, change diff, local OCR, cropped vision) + tokens/level on task card
+- [ ] A2 Quota scheduler (per provider+model RPM/TPM/RPD buckets, header learning, priority queue, pause/resume on exhaustion, Quota page)
+- [ ] A3 Reliable task journal (goal, DoD, plan, checkpoints, resume after crash/restart/quota pause, honest end report)
+- [ ] A4 Agent profiles (`config/agents/*.json`: operator, navigator, researcher, coder) + `AgentRuntime` + tool plugin registry (`src/main/tools/*.ts`) + orchestrator + docs (`ADDING_A_CAPABILITY.md`, `AGENT_PROFILES.md`) + `.agent/BACKLOG.md`
+- [ ] A5 Capabilities page (all tools, risk, EN/HI/Hinglish examples, enable/disable toggle) + "what can you do?" handler
+- [ ] A6 Compile-then-run executor (validated JSON plan schema, zero-token execution, patch on failure, approved-folder sandbox, watchers, no arbitrary code)
+- [ ] A7 Phase A tests & docs (perception no-change, quota limits & 429 storm pause/resume, journal crash resume, profile allowlist, zero-token plan + patch, invalid tool/path rejection, abort <500ms)
+
+## PHASE B: Operator capabilities
+- [ ] B1 Tool plugins for Windows/apps, browser basics, system (confirm shutdown/restart/sign-out), text/clipboard (Unicode paste), sandboxed files (Recycle Bin delete), utilities (timer/say/calculate/ask_user/wait)
+- [ ] B2 Routines page (user-defined voice macros stored as A6 plans)
+- [ ] B3 Hinglish tests ("notepad band karo", "volume badhao", "chrome ka tab band karo", "youtube pe lofi chalao", "sab kuch minimize karo") + extended `smoke:real`
+
+## PHASE C: Browser layer, Researcher, Navigator
+- [ ] C1 Shared browser layer (Playwright persistent Saathi profile, Edge default + Chrome fallback, DOM-first `read_page`, `translate_page`, `page_language`, tabs, clicks, fill, download)
+- [ ] C2 Researcher profile (multi-tab DOM search, de-dup, licensed image search Wikimedia/Unsplash/Pexels/Pixabay, `assets/`, `notes.md`, `sources.md`, real `.pptx` via `pptxgenjs`)
+- [ ] C3 Navigator profile (page summary/translate, procedure checklist, `.gov.in`/`.nic.in` trust check, form preview table, NEVER solve CAPTCHA/OTP/payment/store Aadhaar/PAN/passport/bank numbers) + local HTML form fixture tests + `docs/NAVIGATOR_SAFETY.md`
+
+## PHASE D: Coder profile
+- [ ] D1 Approved workspace folders (Settings > Workspaces), git checkpoint before edit, diff view + one-click revert, allowlisted command runner, max 8 iterations, "fix error on my screen", editor paste mode + seeded-bug fixture tests
+
+## PHASE E: Sikhao & dictation
+- [ ] E1 Sikhao teach-by-doing ("Saathi, seekho" -> record intent/control names, skip passwords -> "ho gaya" -> parameterised A6 plan in Routines + replay/self-heal)
+- [ ] E2 Hinglish dictation mode (hotkey -> Groq Whisper -> optional rewrite -> clipboard paste)
+
+## PHASE F: Memory (lowest priority)
+- [ ] F1 Local-first text-only event-driven memory (expiry 90d, size cap, exclusions banking/incognito/gov logins, off by default, delete-everything, query tool, optional encrypted GDrive backup stub)
+
+## PHASE G: Release, docs, Final Audit
+- [ ] G1 Packaging & release docs (`README.md`, `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md`, `docs/MANUAL_QA.md`, `docs/SECURITY_NOTES.md`), `npm audit` triage, secrets audit
+- [ ] G2 Final Audit (fresh `npm ci`, `npm run verify`, `test:live`, simulated 429 storm, crash resume, allowlist enforcement, Navigator hard rules, log/diagnostics redaction) + recreate `.agent/DONE`

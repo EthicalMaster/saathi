@@ -6,6 +6,7 @@
   "realDesktopConfirmed": false,
   "allowMockProvider": false,
   "setOfMarksOverlay": false,
+  "chainsAutoConfigured": false,
   "providers": {
     "groq": {
       "enabled": true,

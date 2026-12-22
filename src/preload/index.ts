@@ -4,6 +4,7 @@ import type { AgentStatusEvent, ProviderRefreshProgressEvent } from '../shared/t
 
 const api: SaathiApi = {
   ping: () => ipcRenderer.invoke(IPC_CHANNELS.APP_PING),
+  runSelfCheck: () => ipcRenderer.invoke(IPC_CHANNELS.APP_SELF_CHECK),
   getConfig: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET),
   updateConfig: (patch) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_UPDATE, patch),
   exportConfig: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_EXPORT),

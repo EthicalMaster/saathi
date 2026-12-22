@@ -9,12 +9,14 @@ import type {
   ProviderId,
   ProviderRefreshProgressEvent,
   RefreshModelsResponse,
+  SelfCheckResult,
   TaskSummary,
   WakeStatus,
 } from './types';
 
 export const IPC_CHANNELS = {
   APP_PING: 'app:ping',
+  APP_SELF_CHECK: 'app:selfCheck',
   CONFIG_GET: 'config:get',
   CONFIG_UPDATE: 'config:update',
   CONFIG_EXPORT: 'config:export',
@@ -63,6 +65,7 @@ export interface AppPingResult {
 
 export interface SaathiApi {
   ping: () => Promise<AppPingResult>;
+  runSelfCheck: () => Promise<SelfCheckResult>;
   getConfig: () => Promise<AppConfig>;
   updateConfig: (patch: Partial<AppConfig>) => Promise<AppConfig>;
   exportConfig: () => Promise<string>;

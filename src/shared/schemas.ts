@@ -105,6 +105,7 @@ export const AppConfigSchema = z.object({
   realDesktopConfirmed: z.boolean().default(false),
   allowMockProvider: z.boolean().default(false),
   setOfMarksOverlay: z.boolean().default(false),
+  chainsAutoConfigured: z.boolean().default(false),
   providers: z.record(ProviderIdSchema, ProviderConfigSchema),
   chains: z.record(ChainKeySchema, z.array(ChainEntrySchema)),
   userModels: z.array(ModelInfoSchema).default([]),
