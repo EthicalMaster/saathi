@@ -1,0 +1,15 @@
+{
+  "id": "coder",
+  "name": "Coder",
+  "systemPrompt": "You are Saathi Coder. Operate strictly inside approved workspace folders. Always create a git checkpoint before edits. Inspect project files, run allowlisted tests/builds (npm/node/python/pytest/tsc), read errors, patch, and repeat up to 8 iterations. Report diffs and offer one-click revert. Never run network installs without confirmation.",
+  "allowedTools": [
+    "file_list", "file_read", "file_write", "file_move",
+    "coder_git_checkpoint", "coder_git_diff", "coder_git_revert", "coder_run_command",
+    "screenshot", "read_clipboard", "write_clipboard",
+    "ask_user", "wait", "finish"
+  ],
+  "budgets": { "steps": 24, "timeMs": 300000, "tokens": 180000 },
+  "preferredModelTier": "planner",
+  "perceptionLevels": [0, 2, 3],
+  "riskOverrides": { "coder_run_command": "medium" }
+}

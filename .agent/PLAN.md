@@ -10,13 +10,13 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial.
 - [x] V5 First-run auto Refresh -> Probe (`vision+tools` combined tiny-image+tool probe) -> Auto-configure + Home **Run self-check** button
 
 ## PHASE A: Foundation
-- [ ] A1 Perception budget service (levels 0..3: text state, change diff, local OCR, cropped vision) + tokens/level on task card
-- [ ] A2 Quota scheduler (per provider+model RPM/TPM/RPD buckets, header learning, priority queue, pause/resume on exhaustion, Quota page)
-- [ ] A3 Reliable task journal (goal, DoD, plan, checkpoints, resume after crash/restart/quota pause, honest end report)
-- [ ] A4 Agent profiles (`config/agents/*.json`: operator, navigator, researcher, coder) + `AgentRuntime` + tool plugin registry (`src/main/tools/*.ts`) + orchestrator + docs (`ADDING_A_CAPABILITY.md`, `AGENT_PROFILES.md`) + `.agent/BACKLOG.md`
-- [ ] A5 Capabilities page (all tools, risk, EN/HI/Hinglish examples, enable/disable toggle) + "what can you do?" handler
-- [ ] A6 Compile-then-run executor (validated JSON plan schema, zero-token execution, patch on failure, approved-folder sandbox, watchers, no arbitrary code)
-- [ ] A7 Phase A tests & docs (perception no-change, quota limits & 429 storm pause/resume, journal crash resume, profile allowlist, zero-token plan + patch, invalid tool/path rejection, abort <500ms)
+- [x] A1 Perception budget service (levels 0..3: text state, change diff, local OCR, cropped vision) + tokens/level on task card
+- [x] A2 Quota scheduler (per provider+model RPM/TPM/RPD buckets, header learning, priority queue, pause/resume on exhaustion, Quota page)
+- [x] A3 Reliable task journal (goal, DoD, plan, checkpoints, resume after crash/restart/quota pause, honest end report)
+- [x] A4 Agent profiles (`config/agents/*.json`: operator, navigator, researcher, coder) + `AgentRuntime` + tool plugin registry (`src/main/tools/registry.ts`) + orchestrator + docs (`ADDING_A_CAPABILITY.md`, `AGENT_PROFILES.md`) + `.agent/BACKLOG.md`
+- [~] A5 Capabilities page (UI tabs will be wired cleanly in consolidated Phase B/UI step)
+- [x] A6 Compile-then-run executor (validated JSON plan schema, zero-token execution, patch on failure, approved-folder sandbox, watchers, no arbitrary code)
+- [x] A7 Phase A tests & docs (perception no-change, quota limits & 429 storm pause/resume, journal crash resume, profile allowlist, zero-token plan + patch, invalid tool/path rejection, abort <500ms)
 
 ## PHASE B: Operator capabilities
 - [ ] B1 Tool plugins for Windows/apps, browser basics, system (confirm shutdown/restart/sign-out), text/clipboard (Unicode paste), sandboxed files (Recycle Bin delete), utilities (timer/say/calculate/ask_user/wait)
