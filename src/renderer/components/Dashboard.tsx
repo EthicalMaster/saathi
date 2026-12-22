@@ -34,6 +34,7 @@ import type {
   AttemptLogEntry,
   Capability,
   HealthStatus,
+  LatencyStatsView,
   ModelInfo,
   ProbeResponse,
   ProviderId,
@@ -56,6 +57,7 @@ import {
   WorkspacesPanel,
 } from './Phase3Panels';
 import { AnimatedSwitch, CommandPalette, StatusOrb, TaskTimeline } from './UiPrimitives';
+import { VoiceLab } from './VoiceLab';
 
 export type DashboardTab =
   | 'home'
@@ -96,11 +98,13 @@ const TABS: Array<{ id: DashboardTab; label: string; icon: typeof Home }> = [
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-const PROVIDERS: Array<{ id: ProviderId; label: string; description: string; needsKey: boolean }> = [
+const PROVIDERS: Array<{ id: ProviderId; label: string; description: string; needsKey: boolean; paid?: boolean }> = [
   { id: 'groq', label: 'Groq', description: 'Ultra-fast Whisper STT & Llama vision/tools', needsKey: true },
-  { id: 'gemini', label: 'Gemini', description: 'Google AI Studio multimodal Flash models', needsKey: true },
+  { id: 'gemini', label: 'Gemini', description: 'Google AI Studio multimodal Flash models & TTS', needsKey: true },
   { id: 'openrouter', label: 'OpenRouter', description: 'Unified gateway with free & frontier models', needsKey: true },
-  { id: 'openai-compat', label: 'OpenAI-Compatible', description: 'OpenAI, Together, DeepSeek, Mistral, LM Studio, vLLM', needsKey: true },
+  { id: 'openai-compat', label: 'OpenAI-Compatible', description: 'OpenAI, Together, Fireworks, Mistral, LM Studio, vLLM', needsKey: true, paid: true },
+  { id: 'anthropic', label: 'Anthropic (Claude)', description: 'Messages API w/ prompt caching & tool use (escalation tier)', needsKey: true, paid: true },
+  { id: 'deepseek', label: 'DeepSeek', description: 'Strong reasoning & Coder escalation tier (OpenAI-compat)', needsKey: true, paid: true },
   { id: 'ollama', label: 'Ollama (Local)', description: 'Offline local models at localhost:11434', needsKey: false },
   { id: 'mock', label: 'Mock (Built-in)', description: 'Zero-key deterministic demo/test provider', needsKey: false },
 ];
@@ -131,6 +135,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [audit, setAudit] = useState<ActionAuditEntry[]>([]);
   const [tasks, setTasks] = useState<TaskSummary[]>([]);
   const [wakeStatus, setWakeStatus] = useState<WakeStatus | null>(null);
+  const [latencyStats, setLatencyStats] = useState<LatencyStatsView | null>(null);
   const [health, setHealth] = useState<Partial<Record<ProviderId, HealthStatus>>>({});
   const [keyDrafts, setKeyDrafts] = useState<Partial<Record<ProviderId, string>>>({});
   const [modelSearch, setModelSearch] = useState('');
@@ -145,8 +150,6 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [commandInput, setCommandInput] = useState('');
   const [probing, setProbing] = useState(false);
   const [probeResponse, setProbeResponse] = useState<ProbeResponse | null>(null);
-  const [micTesting, setMicTesting] = useState(false);
-  const [micResult, setMicResult] = useState<string>('');
   const [selfCheck, setSelfCheck] = useState<SelfCheckResult | null>(null);
   const [selfChecking, setSelfChecking] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -159,7 +162,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
 
   useEffect(() => {
     void (async () => {
-      const [cfg, sec, mdl, log, aud, tsk, wk] = await Promise.all([
+      const [cfg, sec, mdl, log, aud, tsk, wk, lat] = await Promise.all([
         api.getConfig(),
         api.getSecretStatus(),
         api.listModels(),
@@ -167,6 +170,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
         api.getAuditLogs(),
         api.getRecentTasks(),
         api.getVoiceStatus(),
+        api.getLatencyStats(),
       ]);
       setConfig(cfg);
       setSecrets(sec);
@@ -175,21 +179,31 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
       setAudit(aud);
       setTasks(tsk);
       setWakeStatus(wk);
+      setLatencyStats(lat);
     })();
-    return api.onRefreshProgress((evt) => {
+    const unsubRefresh = api.onRefreshProgress((evt) => {
       setRefreshProgress((prev) => ({ ...prev, [evt.providerId]: evt }));
     });
+    const unsubCfg = api.onConfigUpdated((nextCfg) => {
+      setConfig(nextCfg);
+    });
+    return () => {
+      unsubRefresh();
+      unsubCfg();
+    };
   }, [api]);
 
   const refreshLogs = async () => {
-    const [log, aud, tsk] = await Promise.all([
+    const [log, aud, tsk, lat] = await Promise.all([
       api.getAttemptLogs(),
       api.getAuditLogs(),
       api.getRecentTasks(),
+      api.getLatencyStats(),
     ]);
     setAttempts(log);
     setAudit(aud);
     setTasks(tsk);
+    setLatencyStats(lat);
   };
 
   const handleRunCommand = async (e: React.FormEvent) => {
@@ -309,43 +323,6 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
     notify('Redacted diagnostics copied to clipboard.');
   };
 
-  const handleTestMicrophone = async () => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setMicResult('Microphone capture unavailable in this environment.');
-      return;
-    }
-    setMicTesting(true);
-    setMicResult('Recording for 3 seconds...');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
-      };
-      const done = new Promise<Blob>((resolve) => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-      });
-      recorder.start();
-      await new Promise((r) => setTimeout(r, 3000));
-      recorder.stop();
-      stream.getTracks().forEach((t) => t.stop());
-      const blob = await done;
-      const buf = new Uint8Array(await blob.arrayBuffer());
-      let binary = '';
-      for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i] ?? 0);
-      const base64 = btoa(binary);
-      const res = await api.transcribeAudio(base64, blob.type || 'audio/webm');
-      setMicResult(
-        `Transcript: "${res.text || '(empty)'}" · provider=${res.providerId} · lang=${res.language ?? 'auto'} · latency=${res.latencyMs ?? 0}ms`,
-      );
-    } catch (err) {
-      setMicResult(`Mic test error: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setMicTesting(false);
-    }
-  };
-
   const handleAddCustomModel = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customModelId.trim()) return;
@@ -392,7 +369,11 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-color-scheme: light)').matches;
   const resolvedTheme =
-    config?.theme === 'auto' ? (prefersLight ? 'light' : 'dark') : (config?.theme ?? 'dark');
+    config?.theme === 'auto'
+      ? prefersLight
+        ? 'paper'
+        : 'aurora'
+      : (config?.theme ?? 'aurora');
   const reduceMotion = Boolean(config?.reduceMotion);
 
   const paletteItems = [
@@ -427,7 +408,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
 
   return (
     <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
-      <Toaster position="bottom-right" theme={resolvedTheme} />
+      <Toaster position="bottom-right" theme={resolvedTheme === 'paper' || resolvedTheme === 'light' ? 'light' : 'dark'} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div
         className={`dashboard theme-${resolvedTheme} ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
@@ -652,8 +633,21 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                   <div key={p.id} className="card">
                     <div className="card-header">
                       <div>
-                        <h3>{p.label}</h3>
+                        <h3>
+                          {p.label}{' '}
+                          {p.paid && (
+                            <span className="badge cap-untagged" title="API billed separately from consumer chat plans">
+                              Paid
+                            </span>
+                          )}
+                        </h3>
                         <p className="muted">{p.description}</p>
+                        {p.paid && config && (
+                          <p className="muted small">
+                            Cap: {config.spendCaps.currency} {config.spendCaps.dailyCapUsd[p.id] ?? 1}/day ·{' '}
+                            {config.spendCaps.monthlyCapUsd[p.id] ?? 10}/mo
+                          </p>
+                        )}
                       </div>
                       <span className={`badge ${sec?.configured ? 'badge-completed' : 'badge-failed'}`}>
                         {sec?.configured ? `Configured (${sec.masked})` : 'No key'}
@@ -708,6 +702,89 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                 );
               })}
             </div>
+
+            {config && (
+              <div className="card">
+                <h3>Paid Provider Spend Caps &amp; Presets</h3>
+                <p className="muted small">
+                  API usage on Anthropic, DeepSeek, and OpenAI is billed separately from consumer chat subscriptions. Free providers stay first in auto-configured chains.
+                </p>
+                <div className="row-actions">
+                  <label className="small">
+                    Currency:{' '}
+                    <select
+                      value={config.spendCaps.currency}
+                      onChange={(e) => {
+                        void api
+                          .updateConfig({
+                            spendCaps: {
+                              ...config.spendCaps,
+                              currency: e.target.value as 'USD' | 'INR',
+                            },
+                          })
+                          .then(setConfig);
+                      }}
+                    >
+                      <option value="USD">USD ($)</option>
+                      <option value="INR">INR (₹)</option>
+                    </select>
+                  </label>
+                  {(['anthropic', 'deepseek', 'openai-compat'] as const).map((pid) => (
+                    <label key={pid} className="small">
+                      {pid} daily cap:{' '}
+                      <input
+                        type="number"
+                        min={0}
+                        step={0.5}
+                        style={{ width: 80 }}
+                        value={config.spendCaps.dailyCapUsd[pid] ?? 1}
+                        onChange={(e) => {
+                          void api
+                            .updateConfig({
+                              spendCaps: {
+                                ...config.spendCaps,
+                                dailyCapUsd: {
+                                  ...config.spendCaps.dailyCapUsd,
+                                  [pid]: Number(e.target.value),
+                                },
+                              },
+                            })
+                            .then(setConfig);
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+                {config.customProviders.length > 0 && (
+                  <p className="muted small">
+                    Custom presets: {config.customProviders.map((cp) => `${cp.name} (${cp.baseUrl})`).join(' · ')}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    const name = window.prompt('Preset name (e.g. Together / Fireworks / Mistral):');
+                    const baseUrl = window.prompt('OpenAI-compatible Base URL (e.g. https://api.together.xyz/v1):');
+                    if (!name?.trim() || !baseUrl?.trim()) return;
+                    const id = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                    void api
+                      .updateConfig({
+                        customProviders: [
+                          ...config.customProviders.filter((c) => c.id !== id),
+                          { id, name: name.trim(), baseUrl: baseUrl.trim(), paid: false, headers: {} },
+                        ],
+                      })
+                      .then((next) => {
+                        setConfig(next);
+                        notify(`Added provider preset "${name.trim()}".`);
+                      });
+                  }}
+                >
+                  + Add OpenAI-Compatible Provider Preset
+                </button>
+              </div>
+            )}
 
             <div className="card">
               <div className="card-header">
@@ -926,119 +1003,13 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
         )}
 
         {tab === 'voice' && config && (
-          <section className="card page-stack">
-            <h3>Voice &amp; Hands-Free Modes</h3>
-            <p className="muted">
-              Active wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
-              {wakeStatus?.reason ? ` — ${wakeStatus.reason}` : ''}
-            </p>
-            <label className="field-row">
-              <span>Voice mode</span>
-              <select
-                value={config.voice.mode}
-                onChange={(e) => {
-                  void api
-                    .updateConfig({
-                      voice: { ...config.voice, mode: e.target.value as AppConfig['voice']['mode'] },
-                    })
-                    .then(setConfig);
-                }}
-              >
-                <option value="ptt">Push-to-talk ({config.hotkeys.pushToTalk})</option>
-                <option value="wake">Wake word (&ldquo;Hey Saathi&rdquo;)</option>
-                <option value="auto">Auto (continuous conversation w/ echo gate)</option>
-              </select>
-            </label>
-            <label className="field-row">
-              <span>Mute microphone</span>
-              <input
-                type="checkbox"
-                checked={config.voice.muted}
-                onChange={(e) => {
-                  void api
-                    .updateConfig({ voice: { ...config.voice, muted: e.target.checked } })
-                    .then(setConfig);
-                }}
-              />
-            </label>
-            <label className="field-row">
-              <span>Preferred language</span>
-              <select
-                value={config.voice.preferredLanguage}
-                onChange={(e) => {
-                  void api
-                    .updateConfig({
-                      voice: {
-                        ...config.voice,
-                        preferredLanguage: e.target.value as AppConfig['voice']['preferredLanguage'],
-                      },
-                    })
-                    .then(setConfig);
-                }}
-              >
-                <option value="auto">Auto (Hindi / English / Hinglish)</option>
-                <option value="hinglish">Hinglish (Roman)</option>
-                <option value="hi">Hindi (Devanagari)</option>
-                <option value="en">English</option>
-              </select>
-            </label>
-            <label className="field-row">
-              <span>Spoken replies (TTS, max 2 sentences)</span>
-              <input
-                type="checkbox"
-                checked={config.voice.ttsEnabled}
-                onChange={(e) => {
-                  void api
-                    .updateConfig({ voice: { ...config.voice, ttsEnabled: e.target.checked } })
-                    .then(setConfig);
-                }}
-              />
-            </label>
-            <label className="field-row">
-              <span>Speech speed ({config.voice.ttsRate.toFixed(1)}x)</span>
-              <input
-                type="range"
-                min={0.6}
-                max={1.8}
-                step={0.1}
-                value={config.voice.ttsRate}
-                onChange={(e) => {
-                  void api
-                    .updateConfig({ voice: { ...config.voice, ttsRate: Number(e.target.value) } })
-                    .then(setConfig);
-                }}
-              />
-            </label>
-            <div className="row-actions">
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={micTesting}
-                onClick={() => void handleTestMicrophone()}
-              >
-                {micTesting ? 'Recording 3s…' : 'Test microphone (3s)'}
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={() => {
-                  void api.stopVoice();
-                  notify('Voice, TTS, and active task stopped.');
-                }}
-              >
-                Stop Voice &amp; Task
-              </button>
-              {micResult && <span className="muted">{micResult}</span>}
-            </div>
-            <p className="muted small">
-              High-priority stop words: &ldquo;ruko&rdquo;, &ldquo;stop&rdquo;, &ldquo;chup&rdquo;, &ldquo;band karo&rdquo;, &ldquo;cancel&rdquo; (Esc aborts globally in &lt;500 ms).
-            </p>
-            <p className="muted">
-              Wake phrases: {config.voice.wakePhrases.join(', ')}. For offline wake spotting, download{' '}
-              <code>vosk-model-small-en-in-0.4</code> or <code>vosk-model-small-hi-0.22</code> from{' '}
-              https://alphacephei.com/vosk/models into <code>%APPDATA%\saathi\models\vosk</code>.
-            </p>
-          </section>
+          <VoiceLab
+            api={api}
+            config={config}
+            wakeStatus={wakeStatus}
+            onConfigUpdate={setConfig}
+            onNotify={notify}
+          />
         )}
 
         {tab === 'safety' && config && (
@@ -1090,6 +1061,24 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
 
         {tab === 'logs' && (
           <section className="page-stack">
+            {latencyStats && (
+              <div className="card">
+                <h3>Stage Latency Stats (p50 / p95)</h3>
+                <div className="latency-grid">
+                  {(['stt', 'understand', 'plan', 'tool', 'verify', 'total'] as const).map((k) => {
+                    const s = latencyStats[k];
+                    return (
+                      <div key={k} className="card-subtle">
+                        <strong style={{ textTransform: 'uppercase' }}>{k}</strong>
+                        <div className="muted small">
+                          p50 {s.p50}ms · p95 {s.p95}ms ({s.count})
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="card">
               <div className="card-header">
                 <h3>Provider Attempt Logs ({attempts.length})</h3>
@@ -1167,12 +1156,15 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                 value={config.theme}
                 onChange={(e) => {
                   void api
-                    .updateConfig({ theme: e.target.value as 'dark' | 'light' | 'auto' })
+                    .updateConfig({
+                      theme: e.target.value as 'aurora' | 'paper' | 'midnight' | 'auto',
+                    })
                     .then(setConfig);
                 }}
               >
-                <option value="dark">Dark</option>
-                <option value="light">Light</option>
+                <option value="aurora">Aurora (Dark Default)</option>
+                <option value="paper">Paper (Clean Light)</option>
+                <option value="midnight">Midnight (AMOLED Black)</option>
                 <option value="auto">Auto (system)</option>
               </select>
             </label>

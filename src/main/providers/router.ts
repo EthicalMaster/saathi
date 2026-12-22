@@ -1,6 +1,7 @@
 import type { AppConfig, ChainEntry, ChainKey } from '../../shared/schemas';
 import type { AttemptLogEntry, ProviderId } from '../../shared/types';
 import { CircuitBreaker } from './breaker';
+import type { CostGuard } from './costGuard';
 import { normalizeThrownError, ProviderError } from './errors';
 import type { ModelRegistry } from './registry';
 import type {
@@ -54,6 +55,8 @@ export interface RouterOptions {
   onChainRepaired?: (chainKey: ChainKey, entries: ChainEntry[]) => void;
   /** Returns true when at least one non-mock provider has credentials configured. */
   hasRealProviderKey?: () => boolean;
+  /** Optional CostGuard enforcing daily/monthly spend caps on paid providers. */
+  costGuard?: CostGuard;
 }
 
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -91,6 +94,7 @@ export class ProviderRouter {
   private readonly onDeprecatedModel?: (providerId: ProviderId, modelId: string) => void;
   private readonly onChainRepaired?: (chainKey: ChainKey, entries: ChainEntry[]) => void;
   private readonly hasRealProviderKey?: () => boolean;
+  private readonly costGuard?: CostGuard;
   private readonly rediscoveredProviders = new Set<ProviderId>();
 
   constructor(options: RouterOptions) {
@@ -108,6 +112,7 @@ export class ProviderRouter {
     this.onDeprecatedModel = options.onDeprecatedModel;
     this.onChainRepaired = options.onChainRepaired;
     this.hasRealProviderKey = options.hasRealProviderKey;
+    this.costGuard = options.costGuard;
   }
 
   reEnableProvider(providerId: ProviderId): void {
@@ -207,6 +212,30 @@ export class ProviderRouter {
         continue;
       }
 
+      const pCfg = cfg.providers[entry.providerId];
+      if (pCfg?.paid && this.costGuard) {
+        const est = this.costGuard.estimateCost(
+          entry.providerId,
+          entry.modelId,
+          1000,
+          500,
+          cfg.spendCaps.priceTable,
+        );
+        const capCheck = this.costGuard.checkCanSpend(entry.providerId, est, cfg.spendCaps);
+        if (!capCheck.ok) {
+          this.recordAttempt({
+            capability: chainKey,
+            providerId: entry.providerId,
+            modelId: entry.modelId,
+            latencyMs: 0,
+            outcome: 'error',
+            errorMessage: capCheck.error?.message ?? 'Spend cap reached',
+          });
+          errors.push(`${entry.providerId}:${entry.modelId} (spend cap reached)`);
+          continue;
+        }
+      }
+
       // Two-stage fallback: if chain is vision+tools and model lacks vision, describe screen first
       let effectiveMessages = req.messages;
       const hasImages = req.messages.some(
@@ -251,6 +280,15 @@ export class ProviderRouter {
             });
           }
           this.breaker.recordSuccess(entry.providerId, entry.modelId);
+          if (pCfg?.paid && this.costGuard) {
+            this.costGuard.recordSpend(
+              entry.providerId,
+              entry.modelId,
+              response.usage?.promptTokens ?? 0,
+              response.usage?.completionTokens ?? 0,
+              cfg.spendCaps.priceTable,
+            );
+          }
           this.recordAttempt({
             capability: chainKey,
             providerId: entry.providerId,

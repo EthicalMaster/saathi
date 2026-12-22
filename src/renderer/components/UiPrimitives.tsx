@@ -69,11 +69,44 @@ export function TaskTimeline({ tasks }: { tasks: TaskSummary[] }): JSX.Element {
                   : task.executionPath === 'plan'
                     ? 'Plan'
                     : 'Vision'}
-              </strong>{' '}
+              </strong>
+              {task.continuity && (
+                <>
+                  {' '}
+                  · Context: <strong>{task.continuity}</strong>
+                </>
+              )}
+              {task.skillReused && (
+                <>
+                  {' '}
+                  · <strong>Skill reused</strong>
+                </>
+              )}{' '}
               · Provider: <code>{task.providerId ?? 'none'}</code> /{' '}
               <code>{task.modelId ?? 'none'}</code> · Driver:{' '}
               <strong>{task.driverMode}</strong> · Steps: {task.steps}
+              {task.latencyBreakdown && (
+                <>
+                  {' '}
+                  · Latency: <strong>{task.latencyBreakdown.totalMs} ms</strong>
+                </>
+              )}
+              {typeof task.estimatedCostUsd === 'number' && task.estimatedCostUsd > 0 && (
+                <>
+                  {' '}
+                  · Est. cost: <strong>${task.estimatedCostUsd.toFixed(5)}</strong>
+                </>
+              )}
             </p>
+            {task.latencyBreakdown && (
+              <p className="muted small">
+                Stages: STT {task.latencyBreakdown.sttMs ?? 0}ms · Understand{' '}
+                {task.latencyBreakdown.understandMs ?? 0}ms · Plan{' '}
+                {task.latencyBreakdown.planMs ?? 0}ms · Tool{' '}
+                {task.latencyBreakdown.toolMs ?? 0}ms · Verify{' '}
+                {task.latencyBreakdown.verifyMs ?? 0}ms
+              </p>
+            )}
             {task.tokensByLevel && (
               <p className="muted small">
                 Perception tokens: L0={task.tokensByLevel.level0} L1={task.tokensByLevel.level1} L2={task.tokensByLevel.level2} L3={task.tokensByLevel.level3}

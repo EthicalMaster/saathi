@@ -107,7 +107,7 @@ describe('Phase A Foundation (A1–A7)', () => {
 
   it('A4 AgentRuntime enforces profile tool allowlists and orchestrator routes correctly', async () => {
     const profiles = loadAgentProfiles();
-    expect(profiles.size).toBe(4);
+    expect(profiles.size).toBe(6);
     const registry = createDefaultToolRegistry();
     const runtime = new AgentRuntime(profiles, registry);
 

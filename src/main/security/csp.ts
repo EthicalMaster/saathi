@@ -3,6 +3,8 @@ export const PROVIDER_CONNECT_ORIGINS = [
   'https://generativelanguage.googleapis.com',
   'https://openrouter.ai',
   'https://api.openai.com',
+  'https://api.anthropic.com',
+  'https://api.deepseek.com',
   'http://localhost:11434',
   'http://127.0.0.1:11434',
 ] as const;

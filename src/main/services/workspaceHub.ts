@@ -27,9 +27,13 @@ import {
   extractFormFieldsFromHtml,
 } from '../navigator/safety';
 import { buildResearchArtifacts } from '../researcher/deckBuilder';
+import { buildWriterDraft, createXlsxWorkbook } from '../office/tableBuilder';
 import { AgentRuntime } from '../runtime/agentRuntime';
 import type { ProviderRouter } from '../providers/router';
 import { SessionContextStore, understandByRules } from '../agent/understand';
+import { matchMemoryVoiceCommand, MemoryTierStore } from '../memory/tiers';
+import { LatencyTracker } from './latency';
+import { buildFriendlyReply, classifyRawError } from './replyEngine';
 import {
   createDefaultToolRegistry,
   loadAgentProfiles,
@@ -80,6 +84,8 @@ export class WorkspaceHub {
   readonly journals: TaskJournalStore;
   readonly routines: RoutineStore;
   readonly memory: LocalMemoryService;
+  readonly memoryTiers: MemoryTierStore;
+  readonly latency: LatencyTracker;
   readonly sikhao: SikhaoRecorder;
   readonly sessionContext: SessionContextStore;
   readonly browserProfileDir: string;
@@ -95,6 +101,8 @@ export class WorkspaceHub {
     this.memory = new LocalMemoryService(path.join(opts.dataDir, 'memory.json'), {
       enabled: opts.getConfig().memoryEnabled,
     });
+    this.memoryTiers = new MemoryTierStore(opts.dataDir);
+    this.latency = new LatencyTracker();
     this.sikhao = new SikhaoRecorder();
     this.sessionContext = new SessionContextStore();
     this.browserProfileDir = path.join(opts.dataDir, 'browser-profile');
@@ -429,14 +437,129 @@ export class WorkspaceHub {
     };
   }
 
+  getMemoryTiersSnapshot() {
+    return {
+      working: this.memoryTiers.getWorking(),
+      episodic: this.memoryTiers.getEpisodic(),
+      semantic: this.memoryTiers.getSemantic(),
+      skills: this.memoryTiers.getSkills().map((s) => ({
+        id: s.id,
+        intent: s.intent,
+        successCount: s.successCount,
+        failureCount: s.failureCount,
+        lastUsedAt: s.lastUsedAt,
+      })),
+      goalStack: this.memoryTiers.getGoalStack().map((g) => ({
+        goal: g.goal,
+        profileId: g.profileId,
+        pausedAt: g.pausedAt,
+      })),
+    };
+  }
+
+  createOfficeTable(req: {
+    fileName: string;
+    sheetName?: string;
+    headers: string[];
+    rows: Array<Array<string | number | { value: string | number; formula?: string }>>;
+  }) {
+    const safeName = path.basename(req.fileName.replace(/\.xlsx$/i, '')) || 'saathi-table';
+    const outPath = path.join(this.getApprovedFolders()[0] ?? os.tmpdir(), 'Saathi', `${safeName}.xlsx`);
+    const created = createXlsxWorkbook({
+      outputPath: outPath,
+      sheetName: req.sheetName,
+      headers: req.headers,
+      rows: req.rows,
+    });
+    return {
+      ok: true,
+      outputPath: created.outputPath,
+      sizeBytes: created.sizeBytes,
+      headers: created.readback.headers,
+      rowCount: created.readback.rows.length,
+      formulas: created.readback.formulas,
+      message: `Created ${safeName}.xlsx (${created.readback.rows.length} rows, ${created.readback.formulas.length} formulas) and verified read-back.`,
+    };
+  }
+
+  createWriterDraft(req: {
+    purpose: string;
+    recipient?: string;
+    language: 'en' | 'hi' | 'hinglish';
+    tone?: 'polite' | 'formal' | 'casual';
+  }) {
+    return buildWriterDraft(req);
+  }
+
   /**
    * Orchestrate any typed/spoken command through Profile -> Journal -> AgentRuntime/Loop.
    */
   async orchestrateCommand(command: string, explicitProfile?: AgentProfileId): Promise<TaskSummary> {
+    const tStart = performance.now();
+
+    // Direct zero-token voice/typed memory commands ("yaad rakho", "bhool jao", "pichla kaam kya tha?")
+    const memCmd = matchMemoryVoiceCommand(command, this.memoryTiers);
+    if (memCmd.handled && memCmd.reply) {
+      return {
+        id: `mem_${Date.now()}`,
+        command,
+        status: 'completed',
+        summary: memCmd.reply,
+        steps: 1,
+        driverMode: this.opts.getConfig().useMockDesktop ? 'Mock' : 'Real',
+        executionPath: 'fast',
+        profileId: 'operator',
+        latencyBreakdown: { totalMs: Math.round(performance.now() - tStart) },
+        verdict: 'Done (Memory)',
+        startedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+      };
+    }
+
     // Check saved routines first for zero-token deterministic replay
     const routine = this.routines.findByPhrase(command);
     if (routine) {
       return this.runRoutine(routine.id);
+    }
+
+    // Phase 4 Stage 2: Check continuity detector & skill library
+    const continuity = this.memoryTiers.detectContinuity(command);
+    const matchedSkill = this.memoryTiers.findSkill(command);
+    if (matchedSkill && !explicitProfile && continuity.kind === 'new') {
+      const profile = this.runtime.selectProfile(command, 'operator');
+      const startedAt = new Date().toISOString();
+      const skillRes = await runExecutionPlan(matchedSkill.plan, {
+        allowedTools: new Set(profile.allowedTools),
+        approvedFolders: this.getApprovedFolders(),
+        signal: new AbortController().signal,
+        runTool: async (tool, args) => {
+          if (this.opts.executeTool) return this.opts.executeTool(tool, args);
+          return this.runtime.invokeTool(profile, tool, args, {
+            approvedFolders: this.getApprovedFolders(),
+            signal: new AbortController().signal,
+          });
+        },
+        checkWatcher: async () => true,
+      });
+      this.memoryTiers.recordSkillOutcome(matchedSkill.id, skillRes.ok);
+      if (skillRes.ok) {
+        return {
+          id: `sk_run_${Date.now()}`,
+          command,
+          status: 'completed',
+          summary: `Reused skill "${matchedSkill.intent}" (0 planning tokens).`,
+          steps: skillRes.stepsExecuted,
+          driverMode: this.opts.getConfig().useMockDesktop ? 'Mock' : 'Real',
+          executionPath: 'plan',
+          profileId: 'operator',
+          continuity: continuity.kind,
+          skillReused: true,
+          latencyBreakdown: { totalMs: Math.round(performance.now() - tStart) },
+          verdict: 'Done (Skill)',
+          startedAt,
+          endedAt: new Date().toISOString(),
+        };
+      }
     }
 
     // Answer "what can you do?" directly from live ToolRegistry
@@ -487,11 +610,36 @@ export class WorkspaceHub {
       profileId,
     });
 
-    const summary = await this.opts.runAgentCommand(command, profileId);
+    let summary: TaskSummary;
+    try {
+      summary = await this.opts.runAgentCommand(command, profileId);
+    } catch (err) {
+      const cls = classifyRawError(err);
+      const lang = taskSpec.language === 'hi' ? 'hi' : taskSpec.language === 'en' ? 'en' : 'hinglish';
+      const friendly = buildFriendlyReply(cls, lang);
+      summary = {
+        id: `err_${Date.now()}`,
+        command,
+        status: 'failed',
+        summary: friendly.message,
+        steps: 0,
+        driverMode: this.opts.getConfig().useMockDesktop ? 'Mock' : 'Real',
+        executionPath: 'fast',
+        profileId,
+        verdict: 'Stopped Safely',
+        startedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+      };
+    }
+
+    const totalMs = Math.round(performance.now() - tStart);
+    this.latency.record('total', totalMs);
     const enriched: TaskSummary = {
       ...summary,
       profileId: summary.profileId ?? profileId,
       assumptions: summary.assumptions ?? taskSpec.assumptions,
+      continuity: continuity.kind,
+      latencyBreakdown: summary.latencyBreakdown ?? { totalMs },
       tokensByLevel: summary.tokensByLevel ?? this.perception.getTokensByLevel(),
       report: summary.report ?? {
         done: summary.status === 'completed' ? [summary.summary] : [],
@@ -505,6 +653,19 @@ export class WorkspaceHub {
       targetApp: taskSpec.target_app,
       profile: profileId,
       lastResult: enriched.summary,
+    });
+    this.memoryTiers.updateWorking({
+      currentTask: command,
+      currentProfile: profileId,
+      activeApp: taskSpec.target_app ?? this.memoryTiers.getWorking().activeApp,
+    });
+    this.memoryTiers.recordEpisodic({
+      goal: command,
+      summary: enriched.summary,
+      profileId,
+      result: enriched.status === 'completed' ? 'completed' : enriched.status === 'aborted' ? 'aborted' : 'failed',
+      artifacts: [],
+      entities: { app: taskSpec.target_app ?? undefined },
     });
 
     this.journals.finalize(

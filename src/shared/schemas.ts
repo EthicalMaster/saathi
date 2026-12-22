@@ -18,6 +18,8 @@ export const ProviderIdSchema = z.enum([
   'gemini',
   'openai-compat',
   'openrouter',
+  'anthropic',
+  'deepseek',
   'ollama',
   'mock',
 ]);
@@ -48,6 +50,28 @@ export const ProviderConfigSchema = z.object({
   baseUrl: z.string().url().optional(),
   defaultModel: z.string().optional(),
   timeoutMs: z.number().int().min(1000).max(120000).default(30000),
+  paid: z.boolean().default(false),
+  headers: z.record(z.string(), z.string()).default({}),
+});
+
+export const CustomProviderPresetSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  baseUrl: z.string().url(),
+  paid: z.boolean().default(false),
+  headers: z.record(z.string(), z.string()).default({}),
+});
+
+export const PriceEntrySchema = z.object({
+  inputUsdPer1M: z.number().min(0),
+  outputUsdPer1M: z.number().min(0),
+});
+
+export const SpendCapConfigSchema = z.object({
+  currency: z.enum(['USD', 'INR']).default('USD'),
+  dailyCapUsd: z.record(z.string(), z.number().min(0)).default({ anthropic: 1, deepseek: 1 }),
+  monthlyCapUsd: z.record(z.string(), z.number().min(0)).default({ anthropic: 10, deepseek: 10 }),
+  priceTable: z.record(z.string(), PriceEntrySchema).default({}),
 });
 
 export const RiskActionClassSchema = z.enum([
@@ -102,7 +126,7 @@ export const HotkeysConfigSchema = z.object({
 
 export const AppConfigSchema = z.object({
   schemaVersion: z.number().int().positive().default(1),
-  theme: z.enum(['dark', 'light', 'auto']).default('dark'),
+  theme: z.enum(['aurora', 'paper', 'midnight', 'dark', 'light', 'auto']).default('aurora'),
   reduceMotion: z.boolean().default(false),
   onboardingCompleted: z.boolean().default(false),
   language: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),
@@ -113,6 +137,9 @@ export const AppConfigSchema = z.object({
   chainsAutoConfigured: z.boolean().default(false),
   approvedFolders: z.array(z.string()).default([]),
   memoryEnabled: z.boolean().default(false),
+  hedgedRequests: z.boolean().default(false),
+  customProviders: z.array(CustomProviderPresetSchema).default([]),
+  spendCaps: SpendCapConfigSchema.default({}),
   widgetPosition: z
     .record(z.string(), z.object({ x: z.number(), y: z.number() }))
     .default({}),

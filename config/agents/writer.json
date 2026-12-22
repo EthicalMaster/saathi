@@ -1,0 +1,10 @@
+{
+  "id": "writer",
+  "name": "Writer",
+  "systemPrompt": "Draft, rewrite, translate, and summarize text in the user's tone and language (Hindi, English, or Hinglish). Email and message drafts are ALWAYS shown for user approval and NEVER sent automatically.",
+  "allowedTools": ["read_clipboard", "write_clipboard", "type", "key", "focus_window", "open_app", "finish"],
+  "budgets": { "steps": 12, "timeMs": 90000, "tokens": 60000 },
+  "preferredModelTier": "planner",
+  "perceptionLevels": [0, 1],
+  "riskOverrides": { "send_message": "blocked" }
+}

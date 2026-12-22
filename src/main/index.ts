@@ -41,6 +41,8 @@ import { MockDesktopDriver } from './desktop/mockDriver';
 import { RealDesktopDriver, type ScreenCapturer } from './desktop/realDriver';
 import { computeDownscaledSize } from './desktop/screenshot';
 import { createLogger } from './logging/logger';
+import { AnthropicAdapter } from './providers/adapters/anthropic';
+import { DeepSeekAdapter } from './providers/adapters/deepseek';
 import { GeminiAdapter } from './providers/adapters/gemini';
 import { GroqAdapter } from './providers/adapters/groq';
 import { MockAdapter } from './providers/adapters/mock';
@@ -48,6 +50,7 @@ import { OllamaAdapter } from './providers/adapters/ollama';
 import { OpenAICompatAdapter } from './providers/adapters/openaiCompat';
 import { OpenRouterAdapter } from './providers/adapters/openrouter';
 import { buildAutoChains, probeProviderCapabilities } from './providers/probe';
+import { CostGuard } from './providers/costGuard';
 import { ModelRegistry } from './providers/registry';
 import { refreshProviderModels } from './providers/refresh';
 import { ProviderRouter } from './providers/router';
@@ -117,6 +120,11 @@ function broadcastStatus(event: AgentStatusEvent): void {
 
 function broadcastRefreshProgress(event: ProviderRefreshProgressEvent): void {
   mainWindow?.webContents.send(IPC_CHANNELS.PROVIDER_REFRESH_PROGRESS, event);
+}
+
+function broadcastConfigUpdated(cfg: AppConfig): void {
+  mainWindow?.webContents.send(IPC_CHANNELS.CONFIG_UPDATED, cfg);
+  floatingWindow?.webContents.send(IPC_CHANNELS.CONFIG_UPDATED, cfg);
 }
 
 function resolvePreloadPath(): string {
@@ -206,8 +214,8 @@ function createDashboardWindow(): BrowserWindow {
 function createFloatingWindow(configStore?: ConfigStore): BrowserWindow {
   const preloadPath = resolvePreloadPath();
   const primary = screen.getPrimaryDisplay();
-  const width = 68;
-  const height = 68;
+  const width = 80;
+  const height = 80;
   const saved = configStore?.get().widgetPosition[String(primary.id)];
   const defaultX = Math.round(primary.workArea.x + primary.workArea.width - width - 20);
   const defaultY = Math.round(primary.workArea.y + primary.workArea.height - height - 80);
@@ -284,8 +292,18 @@ async function bootstrap(): Promise<void> {
   registry.setUserModels(configStore.get().userModels);
 
   // Auto-enable any real provider that already has credentials configured (e.g. OpenRouter in .env)
-  const keyProviders: ProviderId[] = ['groq', 'gemini', 'openrouter', 'openai-compat'];
-  const providerPatch: Record<string, { enabled: boolean; timeoutMs: number; baseUrl?: string; defaultModel?: string }> = {};
+  const keyProviders: ProviderId[] = [
+    'groq',
+    'gemini',
+    'openrouter',
+    'openai-compat',
+    'anthropic',
+    'deepseek',
+  ];
+  const providerPatch: Record<
+    string,
+    { enabled: boolean; timeoutMs: number; paid: boolean; headers: Record<string, string>; baseUrl?: string; defaultModel?: string }
+  > = {};
   for (const pid of keyProviders) {
     const pCfg = configStore.get().providers[pid];
     if (pCfg && !pCfg.enabled && secretStore.get(pid)) {
@@ -339,6 +357,22 @@ async function bootstrap(): Promise<void> {
     }),
   );
   adapters.set(
+    'anthropic',
+    new AnthropicAdapter({
+      getApiKey: () => secretStore.get('anthropic'),
+      baseUrl: configStore.get().providers.anthropic?.baseUrl,
+      timeoutMs: configStore.get().providers.anthropic?.timeoutMs,
+    }),
+  );
+  adapters.set(
+    'deepseek',
+    new DeepSeekAdapter({
+      getApiKey: () => secretStore.get('deepseek'),
+      baseUrl: configStore.get().providers.deepseek?.baseUrl,
+      timeoutMs: configStore.get().providers.deepseek?.timeoutMs,
+    }),
+  );
+  adapters.set(
     'ollama',
     new OllamaAdapter({
       baseUrl: configStore.get().providers.ollama?.baseUrl,
@@ -346,11 +380,14 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
+  const costGuard = new CostGuard({ dataDir: userDataDir });
+
   const router = new ProviderRouter({
     adapters,
     registry,
     getConfig: () => configStore.get(),
     hasRealProviderKey,
+    costGuard,
     onAuthFailure: (providerId, message) => {
       logger.warn({ providerId, message }, 'Provider disabled after auth failure');
       broadcastStatus({
@@ -471,7 +508,9 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(IPC_CHANNELS.CONFIG_GET, () => configStore.get());
   ipcMain.handle(IPC_CHANNELS.CONFIG_UPDATE, (_e, patch: unknown) => {
     const partial = AppConfigSchema.partial().parse(patch);
-    return configStore.update(partial as Partial<AppConfig>);
+    const updated = configStore.update(partial as Partial<AppConfig>);
+    broadcastConfigUpdated(updated);
+    return updated;
   });
   ipcMain.handle(IPC_CHANNELS.CONFIG_EXPORT, () => configStore.exportSanitized());
   ipcMain.handle(IPC_CHANNELS.CONFIG_IMPORT, (_e, jsonText: unknown) => {
@@ -607,6 +646,54 @@ async function bootstrap(): Promise<void> {
     hub.toggleCapability(z.string().parse(rawName), z.boolean().parse(rawEnabled)),
   );
   ipcMain.handle(IPC_CHANNELS.QUOTA_GET, () => hub.quota.getSnapshot());
+  ipcMain.handle(IPC_CHANNELS.SPEND_GET, () => costGuard.getSnapshot());
+  ipcMain.handle(IPC_CHANNELS.LATENCY_STATS_GET, () => hub.latency.getAllStats());
+  ipcMain.handle(IPC_CHANNELS.MEMORY_TIERS_GET, () => hub.getMemoryTiersSnapshot());
+  ipcMain.handle(IPC_CHANNELS.MEMORY_TIERS_ADD_FACT, (_e, rawKey: unknown, rawVal: unknown) => {
+    const res = hub.memoryTiers.addSemanticFact(z.string().min(1).parse(rawKey), z.string().min(1).parse(rawVal), 'stated');
+    return { stored: res.stored, snapshot: hub.getMemoryTiersSnapshot() };
+  });
+  ipcMain.handle(IPC_CHANNELS.MEMORY_TIERS_FORGET_FACT, (_e, rawNeedle: unknown) => {
+    hub.memoryTiers.forgetMatching(z.string().min(1).parse(rawNeedle));
+    return hub.getMemoryTiersSnapshot();
+  });
+  ipcMain.handle(IPC_CHANNELS.MEMORY_TIERS_FORGET_ALL, () => {
+    hub.memoryTiers.forgetEverything();
+    return hub.getMemoryTiersSnapshot();
+  });
+  ipcMain.handle(IPC_CHANNELS.MEMORY_TIERS_EXPORT, () =>
+    JSON.stringify(hub.memoryTiers.exportAll(), null, 2),
+  );
+  ipcMain.handle(IPC_CHANNELS.OFFICE_CREATE_TABLE, (_e, rawReq: unknown) => {
+    const parsed = z
+      .object({
+        fileName: z.string().min(1),
+        sheetName: z.string().optional(),
+        headers: z.array(z.string()).min(1),
+        rows: z.array(
+          z.array(
+            z.union([
+              z.string(),
+              z.number(),
+              z.object({ value: z.union([z.string(), z.number()]), formula: z.string().optional() }),
+            ]),
+          ),
+        ),
+      })
+      .parse(rawReq);
+    return hub.createOfficeTable(parsed);
+  });
+  ipcMain.handle(IPC_CHANNELS.WRITER_DRAFT, (_e, rawReq: unknown) => {
+    const parsed = z
+      .object({
+        purpose: z.string().min(1),
+        recipient: z.string().optional(),
+        language: z.enum(['en', 'hi', 'hinglish']).default('hinglish'),
+        tone: z.enum(['polite', 'formal', 'casual']).optional(),
+      })
+      .parse(rawReq);
+    return hub.createWriterDraft(parsed);
+  });
   ipcMain.handle(IPC_CHANNELS.ROUTINES_LIST, () => hub.listRoutines());
   ipcMain.handle(
     IPC_CHANNELS.ROUTINES_SAVE,
@@ -762,13 +849,68 @@ async function bootstrap(): Promise<void> {
     const [wx = 0, wy = 0] = floatingWindow.getPosition();
     const display = screen.getDisplayNearestPoint({ x: wx, y: wy });
     const wa = display.workArea;
-    const w = isExp ? 420 : 68;
-    const h = isExp ? 270 : 68;
+    const w = isExp ? 420 : 80;
+    const h = isExp ? 232 : 80;
     const nx = Math.max(wa.x + 8, Math.min(wa.x + wa.width - w - 8, wx));
     const ny = Math.max(wa.y + 8, Math.min(wa.y + wa.height - h - 8, wy));
     floatingWindow.setBounds({ x: Math.round(nx), y: Math.round(ny), width: w, height: h });
     floatingWindow.setFocusable(isExp);
+    floatingWindow.webContents.send(IPC_CHANNELS.WIDGET_EXPANDED_SYNC, isExp);
     if (isExp) floatingWindow.focus();
+  });
+  ipcMain.handle(IPC_CHANNELS.WIDGET_SHOW_MENU, () => {
+    if (!floatingWindow) return;
+    const cfg = configStore.get();
+    const menu = Menu.buildFromTemplate([
+      {
+        label: 'Voice: Push-to-talk',
+        type: 'radio',
+        checked: cfg.voice.mode === 'ptt',
+        click: () => {
+          broadcastConfigUpdated(configStore.update({ voice: { ...configStore.get().voice, mode: 'ptt' } }));
+        },
+      },
+      {
+        label: 'Voice: Wake word',
+        type: 'radio',
+        checked: cfg.voice.mode === 'wake',
+        click: () => {
+          broadcastConfigUpdated(configStore.update({ voice: { ...configStore.get().voice, mode: 'wake' } }));
+        },
+      },
+      {
+        label: 'Voice: Auto conversation',
+        type: 'radio',
+        checked: cfg.voice.mode === 'auto',
+        click: () => {
+          broadcastConfigUpdated(configStore.update({ voice: { ...configStore.get().voice, mode: 'auto' } }));
+        },
+      },
+      { type: 'separator' },
+      {
+        label: cfg.voice.muted ? 'Unmute microphone' : 'Mute microphone',
+        click: () => {
+          broadcastConfigUpdated(configStore.update({ voice: { ...configStore.get().voice, muted: !configStore.get().voice.muted } }));
+        },
+      },
+      {
+        label: cfg.useMockDesktop ? 'Switch to Real Desktop' : 'Switch to Mock Desktop',
+        click: () => {
+          broadcastConfigUpdated(configStore.update({ useMockDesktop: !configStore.get().useMockDesktop }));
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Open Dashboard',
+        click: () => {
+          if (!mainWindow) mainWindow = createDashboardWindow();
+          mainWindow.show();
+          mainWindow.focus();
+        },
+      },
+      { label: 'Quit Saathi', click: () => app.quit() },
+    ]);
+    menu.popup({ window: floatingWindow });
   });
   ipcMain.handle(IPC_CHANNELS.DASHBOARD_OPEN, () => {
     if (!mainWindow) mainWindow = createDashboardWindow();

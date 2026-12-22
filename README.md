@@ -28,6 +28,15 @@
 - **Auto Voice Mode & Stop Controls (`src/main/voice/autoVoice.ts`)**: Push-to-talk, Wake word, and Auto continuous conversation modes with Whisper hallucination filtering, self-TTS echo gate, high-priority voice stop words (`"ruko"`, `"stop"`, `"chup"`, `"band karo"`), `Mute mic`, TTS speed control, and a prominent Stop button.
 - **Floating Orb Widget & UI Polish**: Transparent frameless ~56px always-on-top orb (non-focusable when collapsed), IPC drag + edge snap + per-monitor position memory, spring expand/collapse, `Ctrl+K` command palette, dark/light/auto themes, `Reduce motion` setting, collapsible animated sidebar, Radix switches, and Sonner toasts.
 
+## Phase 4 Highlights
+
+- **More Providers + Cost Guard**: Added **Anthropic (Claude)** (`x-api-key`, `anthropic-version`, `cache_control` prompt caching, `/v1/models` pagination, 429/529 `retry-after`, schema sanitizer) and **DeepSeek** (OpenAI-compatible preset), dynamic OpenAI-compatible custom presets in **Connections**, `Paid` badges, daily/monthly spend caps with editable price tables, and hard-cap enforcement inside `ProviderRouter` + `Spend Ledger` on **Quota**.
+- **4-Tier Local Memory & Context Continuity (`src/main/memory/tiers.ts`)**: Working memory (active app/file/window/goal stack), Episodic history (last 50 tasks persisted w/ compression), Semantic user facts (refusing Aadhaar/PAN/passwords/bank numbers), Procedural A6 **Skill Library** (ranked deterministic reuse w/ zero planning tokens), EN/HI/Hinglish continuity detector (`continue`/`related`/`new`), and direct voice memory commands (`"yaad rakho"`, `"bhool jao"`, `"pichla kaam kya tha?"`).
+- **Speed & Intelligence**: `LatencyTracker` (`p50`/`p95` stats on **Logs**), instant canned acks (`"Theek hai"`), hedged interactive races (off for paid), `Critic` checkpoint verification (`src/main/services/critic.ts`), and 2 new config-only profiles: **`writer`** (draft-only, `send_message` blocked) and **`office`** (real zero-dep `.xlsx` creator w/ formulas & read-back verify in `src/main/office/tableBuilder.ts`).
+- **No Raw Errors (`src/main/services/replyEngine.ts`)**: 17-class failure taxonomy with ordered recovery steps and 6+ rotated warm replies per class in EN, HI, and Hinglish. Zero stack traces, HTTP codes, or JSON blobs reach UI or TTS (verified by chaos tests).
+- **Natural Indian Voice & Voice Lab (`src/renderer/components/VoiceLab.tsx`, `src/main/voice/indianVoice.ts`)**: Language-aware voice picker (`hi-IN` / `en-IN` / Gemini TTS `responseModalities: ['AUDIO']` PCM→WAV), speech normalizer (₹, URLs, emojis, abbreviations), Hinglish→Devanagari speech conversion for `hi-IN` OS voices, canned audio cache, and a redesigned 88px live-ring Mic button with device picker & audition controls.
+- **Aurora / Paper / Midnight Theme & 3-Round Design Review**: Deep ink-navy *Aurora* (default), warm *Paper* light, and true-black *Midnight* AMOLED themes with saffron→magenta→indigo accent gradient, thin scrollbars, WCAG AA button contrast, 40px+ targets, 80×80 unclipped floating orb window with right-click native menu, and 3-round screenshot audits saved in `media/design-review/`.
+
 ## Troubleshooting
 
 - **Missing `electron.exe` after `npm ci` (Windows / Node 24)**: Run `npm run ensure:electron` (also invoked automatically via `prestart` on `npm start`). It extracts the cached Electron zip via PowerShell when `extract-zip` exits early.
@@ -53,7 +62,9 @@ npm start
 | **Groq** (recommended) | Create a key at https://console.groq.com/keys | Ultra-fast Whisper STT (`whisper-large-v3-turbo`, `whisper-large-v3`) and Llama vision/tools |
 | **Gemini** (recommended) | Create a key at https://aistudio.google.com/apikey | Multimodal vision + function calling (`gemini-3.1-flash-lite`, `gemini-2.5-flash-lite`) |
 | **OpenRouter** | Create a key at https://openrouter.ai/keys | Unified gateway including free vision/tool models |
-| **OpenAI-Compatible** | Use any endpoint (OpenAI, Together, Fireworks, DeepSeek, Mistral, LM Studio, vLLM) | Supply Base URL + API key in **Connections** |
+| **Anthropic (Claude)** *(Paid)* | Create a key at https://console.anthropic.com/settings/keys | Messages API w/ prompt caching, tool use, and vision escalation |
+| **DeepSeek** *(Paid)* | Create a key at https://platform.deepseek.com/api_keys | Strong reasoning & Coder escalation tier (OpenAI-compatible) |
+| **OpenAI-Compatible** | Use any endpoint (OpenAI, Together, Fireworks, Mistral, LM Studio, vLLM) | Supply Base URL + API key + custom presets in **Connections** |
 | **Ollama (Local)** | Install from https://ollama.com, run `ollama serve`, then `ollama pull qwen2.5vl:7b` | Fully offline last-resort fallback |
 
 API keys entered in the **Connections** page are encrypted with Electron `safeStorage` and never logged.
@@ -98,6 +109,8 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 | `npm run smoke:notepad` | Manual-only Windows smoke script (opens Notepad and types test text) |
 | `npm run smoke:real` | Real Windows driver smoke test (Notepad, Calculator, and IDLE if installed) |
 | `npm run eval:understand` | Run the 64-case multilingual Understand stage eval harness |
+| `npm run eval:tasks` | Run the 30-task multi-profile eval across all 6 profiles (incl. `writer` & `office`) |
+| `npm run bench:latency` | Run the latency overhead benchmark against budgets |
 | `npm run ensure:electron` | Verify/repair `node_modules/electron/dist/electron.exe` and `path.txt` |
 | `npm run package:win` | Build Windows NSIS installer + portable executable + zip |
 | `npm run package:win:unsigned` | Build Windows installer locally without code signing (non-admin friendly) |

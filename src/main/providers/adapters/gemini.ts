@@ -8,6 +8,7 @@ import { sanitizeSchemaForGemini } from '../schemaSanitizer';
 import {
   inferCapabilitiesFromModelId,
   type AudioInput,
+  type AudioOutput,
   type Capability,
   type ChatMessage,
   type ChatRequest,
@@ -16,6 +17,7 @@ import {
   type ListModelsOptions,
   type ModelInfo,
   type ProviderAdapter,
+  type SpeakOptions,
   type ToolCall,
   type TranscribeOptions,
   type Transcript,
@@ -59,6 +61,9 @@ function inferGeminiCapabilities(cleanId: string, methods: string[]): Capability
     if (cleanId.toLowerCase().includes('gemini')) {
       caps.add('stt');
     }
+    if (cleanId.toLowerCase().includes('tts')) {
+      caps.add('tts');
+    }
   }
   if (caps.size > 0) {
     return [...caps];
@@ -73,6 +78,7 @@ interface GeminiGenerateResponse {
       parts?: Array<{
         text?: string;
         functionCall?: { name?: string; args?: Record<string, unknown> };
+        inlineData?: { mimeType?: string; data?: string };
       }>;
     };
   }>;
@@ -81,6 +87,25 @@ interface GeminiGenerateResponse {
     candidatesTokenCount?: number;
     totalTokenCount?: number;
   };
+}
+
+function pcm16ToWav(pcm: Buffer, sampleRate = 24000, channels = 1): Buffer {
+  const header = Buffer.alloc(44);
+  const byteRate = sampleRate * channels * 2;
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(channels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
 }
 
 function toGeminiContents(messages: ChatMessage[]): {
@@ -400,6 +425,59 @@ export class GeminiAdapter implements ProviderAdapter {
       providerId: 'gemini',
       model,
     };
+  }
+
+  async speak(text: string, opts?: SpeakOptions): Promise<AudioOutput> {
+    const { signal: reqSignal, cleanup } = this.withTimeout(opts?.signal);
+    try {
+      const key = this.requireKey();
+      const modelId = (opts?.model ?? 'gemini-2.5-flash-preview-tts').replace(/^models\//, '');
+      const voiceName = opts?.voice ?? 'Kore';
+      const url = `${this.baseUrl}/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
+      const res = await this.fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName },
+              },
+            },
+          },
+        }),
+        signal: reqSignal,
+      });
+      if (!res.ok) {
+        const bodyText = await res.text().catch(() => '');
+        throw classifyHttpError(this.id, res.status, bodyText, res.headers.get('retry-after'));
+      }
+      const data = (await res.json()) as GeminiGenerateResponse;
+      const inline = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+      if (!inline?.data) {
+        throw new ProviderError({
+          kind: 'empty_output',
+          providerId: this.id,
+          message: 'Gemini TTS returned no audio payload',
+          retryable: false,
+        });
+      }
+      const rawBuf = Buffer.from(inline.data, 'base64');
+      const mime = inline.mimeType ?? 'audio/L16;rate=24000';
+      const wav = mime.includes('L16') || mime.includes('pcm') ? pcm16ToWav(rawBuf, 24000, 1) : rawBuf;
+      return {
+        data: wav,
+        mimeType: mime.includes('L16') || mime.includes('pcm') ? 'audio/wav' : mime,
+        providerId: 'gemini',
+        model: modelId,
+      };
+    } catch (err) {
+      throw normalizeThrownError(this.id, err);
+    } finally {
+      cleanup();
+    }
   }
 
   async health(signal?: AbortSignal): Promise<HealthStatus> {

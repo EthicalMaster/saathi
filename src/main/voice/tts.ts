@@ -1,5 +1,10 @@
 import { execFile, type ChildProcess } from 'node:child_process';
 import type { ProviderRouter } from '../providers/router';
+import {
+  CannedSpeechCache,
+  hinglishToDevanagariSpeech,
+  normalizeTextForSpeech,
+} from './indianVoice';
 
 export interface TtsBackend {
   speakNative(text: string, voiceHint?: string): Promise<void>;
@@ -58,6 +63,7 @@ export class OsNativeTtsBackend implements TtsBackend {
 
 export class TtsService {
   private speaking = false;
+  readonly cache = new CannedSpeechCache();
 
   constructor(
     private readonly router: ProviderRouter,
@@ -71,22 +77,32 @@ export class TtsService {
   async speak(
     text: string,
     options: { voiceHint?: string; language?: string; signal?: AbortSignal } = {},
-  ): Promise<{ mode: 'provider' | 'os-native' | 'skipped'; providerId?: string }> {
-    const trimmed = text.trim();
-    if (!trimmed || options.signal?.aborted) {
+  ): Promise<{ mode: 'provider' | 'cache' | 'os-native' | 'skipped'; providerId?: string }> {
+    const normalized = normalizeTextForSpeech(text);
+    if (!normalized || options.signal?.aborted) {
       return { mode: 'skipped' };
+    }
+    if (this.cache.get(normalized)) {
+      return { mode: 'cache' };
     }
     this.speaking = true;
     try {
-      const out = await this.router.speak(trimmed, {
+      const out = await this.router.speak(normalized, {
         voice: options.voiceHint,
         language: options.language,
         signal: options.signal,
       });
+      if (normalized.length <= 48 && out.data.length > 0) {
+        this.cache.set(normalized, new Uint8Array(out.data));
+      }
       return { mode: 'provider', providerId: out.providerId };
     } catch {
       if (options.signal?.aborted) return { mode: 'skipped' };
-      await this.nativeBackend.speakNative(trimmed, options.voiceHint);
+      const spoken =
+        options.language === 'hinglish' && (options.voiceHint ?? '').toLowerCase().includes('hi')
+          ? hinglishToDevanagariSpeech(normalized)
+          : normalized;
+      await this.nativeBackend.speakNative(spoken, options.voiceHint);
       return { mode: 'os-native' };
     } finally {
       this.speaking = false;

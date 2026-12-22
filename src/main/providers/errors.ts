@@ -84,13 +84,13 @@ export function classifyHttpError(
       retryable: false,
     });
   }
-  if (status === 429) {
+  if (status === 429 || status === 529) {
     return new ProviderError({
       kind: 'rate_limit',
       providerId,
       statusCode: status,
       retryAfterMs,
-      message: `${providerId} rate limited (HTTP 429): ${snippet}`,
+      message: `${providerId} ${status === 529 ? 'overloaded' : 'rate limited'} (HTTP ${status}): ${snippet}`,
       retryable: true,
     });
   }

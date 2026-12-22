@@ -5,7 +5,7 @@ import type { RiskLevel } from '../../shared/types';
 import { AGENT_TOOLS } from '../agent/tools';
 
 export const AgentProfileSchema = z.object({
-  id: z.enum(['operator', 'navigator', 'researcher', 'coder']),
+  id: z.enum(['operator', 'navigator', 'researcher', 'coder', 'writer', 'office']),
   name: z.string().min(1),
   systemPrompt: z.string().min(1),
   allowedTools: z.array(z.string().min(1)),
@@ -194,6 +194,16 @@ export function orchestrateProfile(command: string): AgentProfileId {
     )
   ) {
     return 'coder';
+  }
+  if (
+    /\b(draft|rewrite|translate|summarise|summarize|email\s+reply|message\s+draft|cover\s+letter)\b/i.test(
+      lower,
+    )
+  ) {
+    return 'writer';
+  }
+  if (/\b(excel|xlsx|spreadsheet|formula|docx|word\s+doc|mail\s+merge|pivot\s+table)\b/i.test(lower)) {
+    return 'office';
   }
   return 'operator';
 }

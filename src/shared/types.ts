@@ -14,6 +14,8 @@ export type ProviderId =
   | 'gemini'
   | 'openai-compat'
   | 'openrouter'
+  | 'anthropic'
+  | 'deepseek'
   | 'ollama'
   | 'mock';
 
@@ -114,7 +116,16 @@ export interface AttemptLogEntry {
   errorMessage?: string;
 }
 
-export type AgentProfileId = 'operator' | 'navigator' | 'researcher' | 'coder';
+export type AgentProfileId = 'operator' | 'navigator' | 'researcher' | 'coder' | 'writer' | 'office';
+
+export interface LatencyBreakdown {
+  sttMs?: number;
+  understandMs?: number;
+  planMs?: number;
+  toolMs?: number;
+  verifyMs?: number;
+  totalMs?: number;
+}
 
 export interface PerceptionTokensByLevel {
   level0: number;
@@ -145,6 +156,11 @@ export interface TaskSummary {
   assumptions?: string[];
   tokensByLevel?: PerceptionTokensByLevel;
   report?: TaskReportSummary;
+  estimatedCostUsd?: number;
+  latencyBreakdown?: LatencyBreakdown;
+  continuity?: 'continue' | 'related' | 'new';
+  skillReused?: boolean;
+  confidence?: number;
   verdict: string;
   startedAt: string;
   endedAt?: string;
@@ -381,6 +397,72 @@ export interface RunningAppInfo {
 }
 
 export type WakeMode = 'vosk' | 'ptt' | 'typed';
+
+export interface SpendSnapshotView {
+  dayKey: string;
+  monthKey: string;
+  dailyUsd: Record<string, number>;
+  monthlyUsd: Record<string, number>;
+}
+
+export interface MemoryTiersSnapshotView {
+  working: {
+    currentTask?: string;
+    currentProfile?: AgentProfileId;
+    activeApp?: string;
+    activeWindow?: string;
+    activeFile?: string;
+    activeUrl?: string;
+  };
+  episodic: Array<{
+    id: string;
+    goal: string;
+    summary: string;
+    profileId: AgentProfileId;
+    result: 'completed' | 'failed' | 'aborted';
+    timestamp: string;
+    compressed?: boolean;
+  }>;
+  semantic: Array<{
+    key: string;
+    value: string;
+    source: 'stated' | 'confirmed' | 'learned';
+    updatedAt: string;
+  }>;
+  skills: Array<{
+    id: string;
+    intent: string;
+    successCount: number;
+    failureCount: number;
+    lastUsedAt: string;
+  }>;
+  goalStack: Array<{ goal: string; profileId: AgentProfileId; pausedAt: string }>;
+}
+
+export interface LatencyStatsView {
+  stt: { count: number; p50: number; p95: number };
+  understand: { count: number; p50: number; p95: number };
+  plan: { count: number; p50: number; p95: number };
+  tool: { count: number; p50: number; p95: number };
+  verify: { count: number; p50: number; p95: number };
+  total: { count: number; p50: number; p95: number };
+}
+
+export interface OfficeTableResultView {
+  ok: boolean;
+  outputPath: string;
+  sizeBytes: number;
+  headers: string[];
+  rowCount: number;
+  formulas: string[];
+  message: string;
+}
+
+export interface WriterDraftResultView {
+  subject: string;
+  body: string;
+  sendBlocked: true;
+}
 
 export interface WakeStatus {
   activeEngine: WakeMode;

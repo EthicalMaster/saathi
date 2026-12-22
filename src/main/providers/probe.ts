@@ -34,7 +34,15 @@ function makeTinyWav(): Uint8Array {
   return buf;
 }
 
-const PROVIDER_PRIORITY: ProviderId[] = ['groq', 'gemini', 'openrouter', 'openai-compat', 'ollama'];
+const PROVIDER_PRIORITY: ProviderId[] = [
+  'groq',
+  'gemini',
+  'openrouter',
+  'openai-compat',
+  'deepseek',
+  'anthropic',
+  'ollama',
+];
 
 export interface ProbeOptions {
   adapters: Map<ProviderId, ProviderAdapter>;

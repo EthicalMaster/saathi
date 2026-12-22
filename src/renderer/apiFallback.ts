@@ -12,7 +12,7 @@ import type {
 import defaultConfig from '../../config/providers.default.json';
 
 export function createBrowserFallbackApi(): SaathiApi {
-  let config = defaultConfig as AppConfig;
+  let config = defaultConfig as unknown as AppConfig;
   const listeners = new Set<(evt: AgentStatusEvent) => void>();
   const refreshListeners = new Set<(evt: ProviderRefreshProgressEvent) => void>();
   const tasks: TaskSummary[] = [];
@@ -59,6 +59,8 @@ export function createBrowserFallbackApi(): SaathiApi {
     gemini: { configured: false, masked: '' },
     openrouter: { configured: false, masked: '' },
     'openai-compat': { configured: false, masked: '' },
+    anthropic: { configured: false, masked: '' },
+    deepseek: { configured: false, masked: '' },
     ollama: { configured: true, masked: 'local' },
     mock: { configured: true, masked: 'built-in' },
   };
@@ -194,6 +196,61 @@ export function createBrowserFallbackApi(): SaathiApi {
       pausedTasks: 0,
       totalTokensToday: 0,
     }),
+    getSpendSnapshot: async () => ({
+      dayKey: new Date().toISOString().slice(0, 10),
+      monthKey: new Date().toISOString().slice(0, 7),
+      dailyUsd: {},
+      monthlyUsd: {},
+    }),
+    getLatencyStats: async () => ({
+      stt: { count: 0, p50: 0, p95: 0 },
+      understand: { count: 0, p50: 0, p95: 0 },
+      plan: { count: 0, p50: 0, p95: 0 },
+      tool: { count: 0, p50: 0, p95: 0 },
+      verify: { count: 0, p50: 0, p95: 0 },
+      total: { count: 0, p50: 0, p95: 0 },
+    }),
+    onConfigUpdated: () => () => undefined,
+    getMemoryTiers: async () => ({
+      working: {},
+      episodic: [],
+      semantic: [],
+      skills: [],
+      goalStack: [],
+    }),
+    addMemoryFact: async () => ({
+      stored: false,
+      snapshot: { working: {}, episodic: [], semantic: [], skills: [], goalStack: [] },
+    }),
+    forgetMemoryFact: async () => ({
+      working: {},
+      episodic: [],
+      semantic: [],
+      skills: [],
+      goalStack: [],
+    }),
+    forgetAllMemoryTiers: async () => ({
+      working: {},
+      episodic: [],
+      semantic: [],
+      skills: [],
+      goalStack: [],
+    }),
+    exportMemoryTiers: async () => JSON.stringify({ version: 1, episodic: [], semantic: [], skills: [] }, null, 2),
+    createOfficeTable: async (req) => ({
+      ok: true,
+      outputPath: req.fileName,
+      sizeBytes: 0,
+      headers: req.headers,
+      rowCount: req.rows.length,
+      formulas: [],
+      message: 'Preview mode — run inside Electron to write .xlsx files',
+    }),
+    createWriterDraft: async (req) => ({
+      subject: req.purpose,
+      body: `Draft for: ${req.purpose}`,
+      sendBlocked: true,
+    }),
     listRoutines: async () => [...routines],
     saveRoutine: async (name, triggerPhrase, goal, commands) => {
       routines = [
@@ -324,6 +381,8 @@ export function createBrowserFallbackApi(): SaathiApi {
     moveWidgetBy: async () => undefined,
     snapWidget: async () => ({ x: 0, y: 0 }),
     setWidgetExpanded: async () => undefined,
+    onWidgetExpandedSync: () => () => undefined,
+    showWidgetMenu: async () => undefined,
     onAgentStatus: (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);

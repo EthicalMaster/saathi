@@ -14,6 +14,8 @@ const ENV_VAR_BY_PROVIDER: Partial<Record<ProviderId, string>> = {
   gemini: 'GEMINI_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
   'openai-compat': 'OPENAI_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+  deepseek: 'DEEPSEEK_API_KEY',
 };
 
 export function maskSecret(value: string | undefined): string {
@@ -89,7 +91,16 @@ export class SecretStore {
   }
 
   getStatus(): SecretStatusMap {
-    const ids: ProviderId[] = ['groq', 'gemini', 'openrouter', 'openai-compat', 'ollama', 'mock'];
+    const ids: ProviderId[] = [
+      'groq',
+      'gemini',
+      'openrouter',
+      'openai-compat',
+      'anthropic',
+      'deepseek',
+      'ollama',
+      'mock',
+    ];
     const result = {} as SecretStatusMap;
     for (const id of ids) {
       const val = this.get(id);

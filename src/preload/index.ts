@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS, type SaathiApi } from '../shared/ipc';
+import type { AppConfig } from '../shared/schemas';
 import type { AgentStatusEvent, ProviderRefreshProgressEvent } from '../shared/types';
 
 const api: SaathiApi = {
@@ -36,6 +37,24 @@ const api: SaathiApi = {
   listCapabilities: () => ipcRenderer.invoke(IPC_CHANNELS.CAPABILITIES_LIST),
   toggleCapability: (name, enabled) => ipcRenderer.invoke(IPC_CHANNELS.CAPABILITIES_TOGGLE, name, enabled),
   getQuotaSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.QUOTA_GET),
+  getSpendSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.SPEND_GET),
+  getLatencyStats: () => ipcRenderer.invoke(IPC_CHANNELS.LATENCY_STATS_GET),
+  onConfigUpdated: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: AppConfig) => {
+      cb(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.CONFIG_UPDATED, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.CONFIG_UPDATED, listener);
+    };
+  },
+  getMemoryTiers: () => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_TIERS_GET),
+  addMemoryFact: (key, value) => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_TIERS_ADD_FACT, key, value),
+  forgetMemoryFact: (needle) => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_TIERS_FORGET_FACT, needle),
+  forgetAllMemoryTiers: () => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_TIERS_FORGET_ALL),
+  exportMemoryTiers: () => ipcRenderer.invoke(IPC_CHANNELS.MEMORY_TIERS_EXPORT),
+  createOfficeTable: (req) => ipcRenderer.invoke(IPC_CHANNELS.OFFICE_CREATE_TABLE, req),
+  createWriterDraft: (req) => ipcRenderer.invoke(IPC_CHANNELS.WRITER_DRAFT, req),
   listRoutines: () => ipcRenderer.invoke(IPC_CHANNELS.ROUTINES_LIST),
   saveRoutine: (name, triggerPhrase, goal, commands) =>
     ipcRenderer.invoke(IPC_CHANNELS.ROUTINES_SAVE, name, triggerPhrase, goal, commands),
@@ -73,6 +92,16 @@ const api: SaathiApi = {
   moveWidgetBy: (dx, dy) => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_MOVE_BY, dx, dy),
   snapWidget: () => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_SNAP),
   setWidgetExpanded: (expanded) => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_SET_EXPANDED, expanded),
+  onWidgetExpandedSync: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: boolean) => {
+      cb(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.WIDGET_EXPANDED_SYNC, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.WIDGET_EXPANDED_SYNC, listener);
+    };
+  },
+  showWidgetMenu: () => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_SHOW_MENU),
   onAgentStatus: (cb) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: AgentStatusEvent) => {
       cb(payload);

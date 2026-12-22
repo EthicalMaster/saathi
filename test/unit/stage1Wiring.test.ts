@@ -78,7 +78,7 @@ describe('Stage 1 WorkspaceHub wiring & per-profile integration', () => {
 
     expect(calls.map((c) => c.profileId)).toEqual(['operator', 'navigator', 'researcher', 'coder']);
     expect(hub.listJournals()).toHaveLength(4);
-    expect(hub.listAgents()).toHaveLength(4);
+    expect(hub.listAgents()).toHaveLength(6);
   });
 
   it('wires Capabilities toggle, Routines, Workspaces, Memory (off by default), Sikhao, Research, Navigator, Coder', async () => {

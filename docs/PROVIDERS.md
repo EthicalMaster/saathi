@@ -50,6 +50,20 @@ export class CustomAdapter implements ProviderAdapter {
 - **Pagination (`src/main/providers/pagination.ts`)**: All adapters paginate `listModels()` until exhausted (Gemini `pageSize=1000` + `nextPageToken`, OpenRouter `limit=1000` + `offset`). Unknown capabilities appear as `untagged` rather than being hidden.
 - **Seeds are never live defaults**: Default chains are built from discovered, probe-verified models (`src/main/providers/probe.ts`, global cap 20, stops a provider on 429). On `404`/deprecated errors, `ProviderRouter` marks the model dead for the session, calls `ModelRegistry.findLiveModels()`, repairs the chain, and persists it via `onChainRepaired`.
 
+## Phase 4 Built-in Providers & Billing Caveat
+
+> **Important billing note:** API usage on Anthropic, DeepSeek, OpenAI, and paid OpenRouter models is **billed separately** from consumer chat subscriptions (Claude Pro, ChatGPT Plus, DeepSeek Web). Free providers stay first in auto-configured chains; paid providers serve as an **escalation tier** protected by daily/monthly spend caps (`CostGuard`).
+
+| Provider | Key URL | Env Var | Notes |
+| --- | --- | --- | --- |
+| **Groq** | https://console.groq.com/keys | `GROQ_API_KEY` | Free tier, ultra-fast Whisper STT & Llama vision/tools |
+| **Gemini** | https://aistudio.google.com/apikey | `GEMINI_API_KEY` | Multimodal Flash models + optional Gemini TTS |
+| **OpenRouter** | https://openrouter.ai/keys | `OPENROUTER_API_KEY` | Unified gateway with `:free` & frontier models |
+| **Anthropic (Paid)** | https://console.anthropic.com/settings/keys | `ANTHROPIC_API_KEY` | Messages API (`anthropic-version: 2023-06-01`), prompt caching (`cache_control`), `/v1/models` pagination, 429/529 `retry-after` |
+| **DeepSeek (Paid)** | https://platform.deepseek.com/api_keys | `DEEPSEEK_API_KEY` | OpenAI-compatible preset (`https://api.deepseek.com`), strong Coder/planning escalation (text-only unless probed vision) |
+| **OpenAI-Compatible** | Any compatible endpoint | `OPENAI_API_KEY` | Custom Base URL, headers, and presets in **Connections** |
+| **Ollama (Local)** | https://ollama.com | — | Offline local fallback (`http://localhost:11434`) |
+
 ## Registering & Testing
 
 1. Register the adapter instance in `src/main/index.ts`.

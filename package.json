@@ -26,6 +26,8 @@
     "smoke:notepad": "node --import tsx scripts/smoke-notepad.ts",
     "smoke:real": "node --import tsx scripts/smoke-real.ts",
     "eval:understand": "node --import tsx scripts/eval-understand.ts",
+    "eval:tasks": "node --import tsx scripts/eval-tasks.ts",
+    "bench:latency": "node --import tsx scripts/bench-latency.ts",
     "audit:secrets": "node scripts/audit-secrets.mjs",
     "package:win": "npm run build && electron-builder --win",
     "package:win:unsigned": "npm run build && electron-builder --win --config.win.signAndEditExecutable=false",

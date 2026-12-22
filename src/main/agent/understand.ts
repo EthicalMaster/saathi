@@ -18,7 +18,7 @@ export const TaskSpecSchema = z.object({
     })
     .optional(),
   definition_of_done: z.array(z.string().min(1)).min(1),
-  profile: z.enum(['operator', 'navigator', 'researcher', 'coder']),
+  profile: z.enum(['operator', 'navigator', 'researcher', 'coder', 'writer', 'office']),
   needs_confirmation: z.boolean().default(false),
   code_ui_mode: z.boolean().default(false),
 });
@@ -161,7 +161,7 @@ export function understandByRules(
 
   // Detect coding intent (Stage 3.5: code write/fix/run in a named app -> coder w/ UI mode)
   const codeWriteIntent =
-    /\b(tic tac toe|calculator program|to-?do app|hello world in python|program|script|function|code|game|class|bug|error|traceback|failing test|syntax error|compile|refactor|patch|npm test|pytest|build)\b/i.test(
+    /\b(tic tac toe|calculator program|to-?do app|hello world in python|program|script|function|code|game|class|bug|debug|unit test|error|traceback|failing test|syntax error|compile|refactor|patch|npm test|pytest|build)\b/i.test(
       lower,
     ) ||
     /(कोड|प्रोग्राम|बग|एरर|स्क्रिप्ट)/.test(normalized);
@@ -174,9 +174,15 @@ export function understandByRules(
       lower,
     ) || /(स्लाइड|प्रस्तुति)/.test(normalized);
   const isNavigatorIntent =
-    /\b(\.gov\.in|\.nic\.in|passport|driving\s+licen[cs]e|pan\s+card|aadhaar|income\s+tax|gst\b|ration\s+card|scholarship|epfo|digilocker|gov\s+form|sarkari|govt)\b/i.test(
+    /\b(\.gov\.in|\.nic\.in|passport|driving\s+licen[cs]e|pan\s+card|aadhaar|income\s+tax|gst\b|ration\s+card|scholarship|epfo|digilocker|gov(?:ernment)?\s+form|sarkari|govt)\b/i.test(
       lower,
     ) || /(सरकारी|आधार|पैन|पासपोर्ट|फॉर्म)/.test(normalized);
+  const isWriterIntent =
+    /\b(draft|rewrite|summarise|summarize|email\s+reply|reply\s+email|thank\s+you\s+note|leave\s+request|apology\s+note|follow\s*up\s+email|letter\s+likho)\b/i.test(
+      lower,
+    );
+  const isOfficeIntent =
+    /\b(excel|xlsx|spreadsheet|workbook|formula|docx|mail[- ]?merge|expense\s+table)\b/i.test(lower);
 
   // Vague/ambiguous single-phrase detection (Stage 3.3)
   const isHighAmbiguity =
@@ -194,6 +200,13 @@ export function understandByRules(
     deliverable = 'portal guidance / form preview table';
     needsConfirmation = /\b(fill|submit|apply|फॉर्म भर)\b/i.test(lower);
     assumptions.push('Never auto-submit forms, solve CAPTCHAs, or handle OTP/payments');
+  } else if (isOfficeIntent) {
+    profile = 'office';
+    deliverable = 'verified .xlsx/.docx office document';
+  } else if (isWriterIntent) {
+    profile = 'writer';
+    deliverable = 'draft ready for user approval (never auto-sent)';
+    assumptions.push('Draft-only: send_message is blocked until user sends manually');
   } else if (isResearchIntent) {
     profile = 'researcher';
     deliverable = 'cited notes.md, sources.md, and .pptx presentation';
@@ -228,7 +241,11 @@ export function understandByRules(
         ? ['Sources collected with URLs', 'notes.md, sources.md, and presentation.pptx exist']
         : profile === 'navigator'
           ? ['Domain trust checked', 'Sensitive fields flagged for manual user entry', 'Preview shown before fill']
-          : ['Requested desktop/system action succeeded'];
+          : profile === 'office'
+            ? ['Office file created inside approved folder', 'Read-back verified headers and formulas']
+            : profile === 'writer'
+              ? ['Draft matches requested language/tone', 'Never auto-sent']
+              : ['Requested desktop/system action succeeded'];
 
   if (isHighAmbiguity) {
     return TaskSpecSchema.parse({

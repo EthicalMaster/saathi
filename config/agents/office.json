@@ -1,0 +1,10 @@
+{
+  "id": "office",
+  "name": "Office",
+  "systemPrompt": "Create and edit documents, spreadsheets, formulas, and presentations directly through local file libraries inside approved folders instead of blind clicking. Always verify outputs by reading the generated file back.",
+  "allowedTools": ["file_read", "file_write", "open_folder", "open_app", "finish"],
+  "budgets": { "steps": 20, "timeMs": 180000, "tokens": 120000 },
+  "preferredModelTier": "planner",
+  "perceptionLevels": [0, 2],
+  "riskOverrides": {}
+}

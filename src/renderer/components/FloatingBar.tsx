@@ -49,6 +49,19 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       setMuted(cfg.voice.muted);
       setReduceMotion(cfg.reduceMotion);
     });
+    const unsubCfg = api.onConfigUpdated((cfg) => {
+      setDriverMode(cfg.useMockDesktop ? 'Mock' : 'Real');
+      setVoiceMode(cfg.voice.mode);
+      setMuted(cfg.voice.muted);
+      setReduceMotion(cfg.reduceMotion);
+    });
+    const unsubExp = api.onWidgetExpandedSync((next) => {
+      setExpanded(next);
+    });
+    return () => {
+      unsubCfg();
+      unsubExp();
+    };
   }, [api]);
 
   const toggleExpand = async (next: boolean) => {
@@ -133,13 +146,17 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
           <motion.button
             type="button"
             className={`orb-button orb-phase-${status.phase}`}
-            aria-label={`${BRAND.name} floating orb (${PHASE_LABEL[status.phase]}). Drag to move, click to open.`}
-            title={`${BRAND.name} · ${PHASE_LABEL[status.phase]} · Drag to move`}
+            aria-label={`${BRAND.name} floating orb (${PHASE_LABEL[status.phase]}). Drag to move, click to open, right-click for menu.`}
+            title={`${BRAND.name} · ${PHASE_LABEL[status.phase]} · Drag to move · Right-click for menu`}
             whileHover={{ scale: 1.07 }}
             whileTap={{ scale: 0.94 }}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              void api.showWidgetMenu();
+            }}
           >
             <span className="orb-ring" aria-hidden="true" />
             {status.phase === 'listening' ? (
@@ -170,13 +187,17 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
         aria-label={`${BRAND.name} quick command bar`}
         initial={{ opacity: 0, scale: 0.92 }}
         animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.16 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
       >
         <div
           className="floating-header"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            void api.showWidgetMenu();
+          }}
         >
           <span className="brand-dot" aria-hidden="true" />
           <strong>{BRAND.name}</strong>
@@ -268,6 +289,24 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
         <div className="floating-status-card" aria-live="polite">
           <p className="status-message">{status.message}</p>
           {status.detail && <code className="status-detail">{status.detail}</code>}
+          {status.phase === 'error' && (
+            <div className="confirm-row">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void api.copyDiagnostics()}
+              >
+                Report problem
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void api.openDashboard()}
+              >
+                Open Dashboard
+              </button>
+            </div>
+          )}
           {status.phase === 'awaiting_confirmation' && status.confirmationId && (
             <div className="confirm-row">
               <button

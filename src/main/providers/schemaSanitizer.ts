@@ -209,3 +209,19 @@ export function sanitizeSchemaForOpenAI(schema: Record<string, unknown>): Record
   }
   return clone;
 }
+
+/**
+ * Sanitize tool `input_schema` for Anthropic Messages API:
+ * preserves clean JSON Schema draft-2020-12 object subset, strips `$schema`/`$id`/`$defs`/`definitions`,
+ * guarantees `type: 'object'` and `properties`.
+ */
+export function sanitizeSchemaForAnthropic(schema: Record<string, unknown>): Record<string, unknown> {
+  const out = sanitizeSchemaForOpenAI(schema);
+  delete out['$ref'];
+  delete out['examples'];
+  out['type'] = 'object';
+  if (!out['properties'] || typeof out['properties'] !== 'object' || Array.isArray(out['properties'])) {
+    out['properties'] = {};
+  }
+  return out;
+}

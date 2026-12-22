@@ -46,6 +46,8 @@ const DEFAULT_LIMITS_BY_PROVIDER: Record<ProviderId, BucketLimits> = {
   gemini: { rpm: 15, tpm: 250000, rpd: 1000 },
   openrouter: { rpm: 20, tpm: 40000, rpd: 200 },
   'openai-compat': { rpm: 30, tpm: 60000, rpd: 1000 },
+  anthropic: { rpm: 50, tpm: 80000, rpd: 5000 },
+  deepseek: { rpm: 60, tpm: 120000, rpd: 5000 },
   ollama: { rpm: 120, tpm: 500000, rpd: 100000 },
   mock: { rpm: 600, tpm: 1000000, rpd: 1000000 },
 };

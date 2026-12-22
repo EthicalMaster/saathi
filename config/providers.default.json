@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "theme": "dark",
+  "theme": "aurora",
   "reduceMotion": false,
   "onboardingCompleted": false,
   "language": "auto",
@@ -11,42 +11,76 @@
   "chainsAutoConfigured": false,
   "approvedFolders": [],
   "memoryEnabled": false,
+  "hedgedRequests": false,
+  "customProviders": [],
+  "spendCaps": {
+    "currency": "USD",
+    "dailyCapUsd": { "anthropic": 1, "deepseek": 1 },
+    "monthlyCapUsd": { "anthropic": 10, "deepseek": 10 },
+    "priceTable": {}
+  },
   "widgetPosition": {},
   "providers": {
     "groq": {
       "enabled": true,
       "baseUrl": "https://api.groq.com/openai/v1",
       "defaultModel": "meta-llama/llama-4-scout-17b-16e-instruct",
-      "timeoutMs": 30000
+      "timeoutMs": 30000,
+      "paid": false,
+      "headers": {}
     },
     "gemini": {
       "enabled": true,
       "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
       "defaultModel": "gemini-3.1-flash-lite",
-      "timeoutMs": 30000
+      "timeoutMs": 30000,
+      "paid": false,
+      "headers": {}
     },
     "openrouter": {
       "enabled": false,
       "baseUrl": "https://openrouter.ai/api/v1",
       "defaultModel": "meta-llama/llama-4-scout:free",
-      "timeoutMs": 30000
+      "timeoutMs": 30000,
+      "paid": false,
+      "headers": {}
     },
     "openai-compat": {
       "enabled": false,
       "baseUrl": "https://api.openai.com/v1",
       "defaultModel": "gpt-4o-mini",
-      "timeoutMs": 30000
+      "timeoutMs": 30000,
+      "paid": true,
+      "headers": {}
+    },
+    "anthropic": {
+      "enabled": false,
+      "baseUrl": "https://api.anthropic.com",
+      "timeoutMs": 30000,
+      "paid": true,
+      "headers": {}
+    },
+    "deepseek": {
+      "enabled": false,
+      "baseUrl": "https://api.deepseek.com",
+      "timeoutMs": 30000,
+      "paid": true,
+      "headers": {}
     },
     "ollama": {
       "enabled": false,
       "baseUrl": "http://localhost:11434",
       "defaultModel": "qwen2.5vl:7b",
-      "timeoutMs": 60000
+      "timeoutMs": 60000,
+      "paid": false,
+      "headers": {}
     },
     "mock": {
       "enabled": true,
       "defaultModel": "mock-vision-tools-v1",
-      "timeoutMs": 5000
+      "timeoutMs": 5000,
+      "paid": false,
+      "headers": {}
     }
   },
   "chains": {

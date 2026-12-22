@@ -9,10 +9,13 @@ import type {
   CoderRequest,
   CoderResultView,
   HealthStatus,
+  LatencyStatsView,
   MemorySearchHitView,
   MemoryStateView,
+  MemoryTiersSnapshotView,
   ModelInfo,
   NavigatorAnalysisView,
+  OfficeTableResultView,
   ProbeResponse,
   ProviderId,
   ProviderRefreshProgressEvent,
@@ -23,9 +26,11 @@ import type {
   RoutineView,
   SelfCheckResult,
   SikhaoStatusView,
+  SpendSnapshotView,
   TaskJournalView,
   TaskSummary,
   WakeStatus,
+  WriterDraftResultView,
 } from './types';
 
 export const IPC_CHANNELS = {
@@ -33,6 +38,7 @@ export const IPC_CHANNELS = {
   APP_SELF_CHECK: 'app:selfCheck',
   CONFIG_GET: 'config:get',
   CONFIG_UPDATE: 'config:update',
+  CONFIG_UPDATED: 'config:updated',
   CONFIG_EXPORT: 'config:export',
   CONFIG_IMPORT: 'config:import',
   SECRET_SET: 'secret:set',
@@ -55,6 +61,8 @@ export const IPC_CHANNELS = {
   CAPABILITIES_LIST: 'capabilities:list',
   CAPABILITIES_TOGGLE: 'capabilities:toggle',
   QUOTA_GET: 'quota:get',
+  SPEND_GET: 'spend:get',
+  LATENCY_STATS_GET: 'latency:statsGet',
   ROUTINES_LIST: 'routines:list',
   ROUTINES_SAVE: 'routines:save',
   ROUTINES_DELETE: 'routines:delete',
@@ -65,6 +73,13 @@ export const IPC_CHANNELS = {
   MEMORY_SET_ENABLED: 'memory:setEnabled',
   MEMORY_SEARCH: 'memory:search',
   MEMORY_DELETE_ALL: 'memory:deleteAll',
+  MEMORY_TIERS_GET: 'memory:tiersGet',
+  MEMORY_TIERS_ADD_FACT: 'memory:tiersAddFact',
+  MEMORY_TIERS_FORGET_FACT: 'memory:tiersForgetFact',
+  MEMORY_TIERS_FORGET_ALL: 'memory:tiersForgetAll',
+  MEMORY_TIERS_EXPORT: 'memory:tiersExport',
+  OFFICE_CREATE_TABLE: 'office:createTable',
+  WRITER_DRAFT: 'writer:draft',
   TASKS_GET: 'tasks:get',
   TASKS_JOURNALS_GET: 'tasks:journals',
   TASKS_RESUME: 'tasks:resume',
@@ -88,6 +103,8 @@ export const IPC_CHANNELS = {
   WIDGET_MOVE_BY: 'widget:moveBy',
   WIDGET_SNAP: 'widget:snap',
   WIDGET_SET_EXPANDED: 'widget:setExpanded',
+  WIDGET_EXPANDED_SYNC: 'widget:expandedSync',
+  WIDGET_SHOW_MENU: 'widget:showMenu',
 } as const;
 
 export interface SecretStatusMap {
@@ -95,6 +112,8 @@ export interface SecretStatusMap {
   gemini: { configured: boolean; masked: string };
   openrouter: { configured: boolean; masked: string };
   'openai-compat': { configured: boolean; masked: string };
+  anthropic: { configured: boolean; masked: string };
+  deepseek: { configured: boolean; masked: string };
   ollama: { configured: boolean; masked: string };
   mock: { configured: boolean; masked: string };
 }
@@ -132,6 +151,26 @@ export interface SaathiApi {
   listCapabilities: () => Promise<CapabilityDescriptor[]>;
   toggleCapability: (name: string, enabled: boolean) => Promise<CapabilityDescriptor[]>;
   getQuotaSnapshot: () => Promise<QuotaSnapshotView>;
+  getSpendSnapshot: () => Promise<SpendSnapshotView>;
+  getLatencyStats: () => Promise<LatencyStatsView>;
+  onConfigUpdated: (cb: (cfg: AppConfig) => void) => () => void;
+  getMemoryTiers: () => Promise<MemoryTiersSnapshotView>;
+  addMemoryFact: (key: string, value: string) => Promise<{ stored: boolean; snapshot: MemoryTiersSnapshotView }>;
+  forgetMemoryFact: (needle: string) => Promise<MemoryTiersSnapshotView>;
+  forgetAllMemoryTiers: () => Promise<MemoryTiersSnapshotView>;
+  exportMemoryTiers: () => Promise<string>;
+  createOfficeTable: (req: {
+    fileName: string;
+    sheetName?: string;
+    headers: string[];
+    rows: Array<Array<string | number | { value: string | number; formula?: string }>>;
+  }) => Promise<OfficeTableResultView>;
+  createWriterDraft: (req: {
+    purpose: string;
+    recipient?: string;
+    language: 'en' | 'hi' | 'hinglish';
+    tone?: 'polite' | 'formal' | 'casual';
+  }) => Promise<WriterDraftResultView>;
   listRoutines: () => Promise<RoutineView[]>;
   saveRoutine: (name: string, triggerPhrase: string, goal: string, commands: string[]) => Promise<RoutineView[]>;
   deleteRoutine: (id: string) => Promise<RoutineView[]>;
@@ -172,5 +211,7 @@ export interface SaathiApi {
   moveWidgetBy: (dx: number, dy: number) => Promise<void>;
   snapWidget: () => Promise<{ x: number; y: number }>;
   setWidgetExpanded: (expanded: boolean) => Promise<void>;
+  onWidgetExpandedSync: (cb: (expanded: boolean) => void) => () => void;
+  showWidgetMenu: () => Promise<void>;
   onAgentStatus: (cb: (event: AgentStatusEvent) => void) => () => void;
 }

@@ -6,12 +6,16 @@ import type {
   CoderResultView,
   MemorySearchHitView,
   MemoryStateView,
+  MemoryTiersSnapshotView,
   NavigatorAnalysisView,
+  OfficeTableResultView,
   QuotaSnapshotView,
   ResearchResultView,
   RoutineView,
   SikhaoStatusView,
+  SpendSnapshotView,
   TaskJournalView,
+  WriterDraftResultView,
 } from '@shared/types';
 
 export function CapabilitiesPanel({ api }: { api: SaathiApi }): JSX.Element {
@@ -49,43 +53,69 @@ export function CapabilitiesPanel({ api }: { api: SaathiApi }): JSX.Element {
 
 export function QuotaPanel({ api }: { api: SaathiApi }): JSX.Element {
   const [snap, setSnap] = useState<QuotaSnapshotView | null>(null);
-  const load = () => void api.getQuotaSnapshot().then(setSnap);
+  const [spend, setSpend] = useState<SpendSnapshotView | null>(null);
+  const load = () => {
+    void api.getQuotaSnapshot().then(setSnap);
+    void api.getSpendSnapshot().then(setSpend);
+  };
   useEffect(load, [api]);
 
   return (
-    <section className="card">
-      <div className="row-between">
-        <h2>Quota &amp; Rate Limits</h2>
-        <button type="button" className="btn-ghost" onClick={load}>Refresh</button>
+    <section className="page-stack">
+      <div className="card">
+        <div className="row-between">
+          <h2>Quota &amp; Rate Limits</h2>
+          <button type="button" className="btn-ghost" onClick={load}>Refresh</button>
+        </div>
+        {!snap ? (
+          <p className="muted">Loading quota…</p>
+        ) : (
+          <>
+            <p className="muted">
+              Tokens today: <strong>{snap.totalTokensToday}</strong> · Paused tasks:{' '}
+              <strong>{snap.pausedTasks}</strong>
+            </p>
+            {snap.buckets.length === 0 ? (
+              <p className="muted">No provider calls recorded yet in this session.</p>
+            ) : (
+              <div className="stack">
+                {snap.buckets.map((b) => (
+                  <div key={b.key} className="card-subtle">
+                    <div className="row-between">
+                      <strong>{b.providerId} / {b.modelId}</strong>
+                      <span className="badge">429s: {b.recent429s}</span>
+                    </div>
+                    <div className="muted small">
+                      RPM remaining: {b.remainingRequests}/{b.limits.rpm} · TPM remaining:{' '}
+                      {b.remainingTokens}/{b.limits.tpm} · Today: {b.requestsToday} req / {b.tokensToday} tok
+                      {b.cooldownMsRemaining > 0 ? ` · Cooldown ${Math.ceil(b.cooldownMsRemaining / 1000)}s` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
-      {!snap ? (
-        <p className="muted">Loading quota…</p>
-      ) : (
-        <>
-          <p className="muted">
-            Tokens today: <strong>{snap.totalTokensToday}</strong> · Paused tasks:{' '}
-            <strong>{snap.pausedTasks}</strong>
-          </p>
-          {snap.buckets.length === 0 ? (
-            <p className="muted">No provider calls recorded yet in this session.</p>
+
+      {spend && (
+        <div className="card">
+          <h3>Paid Provider Spend Ledger ({spend.dayKey})</h3>
+          {Object.keys(spend.dailyUsd).length === 0 ? (
+            <p className="muted">No paid API spend recorded today.</p>
           ) : (
             <div className="stack">
-              {snap.buckets.map((b) => (
-                <div key={b.key} className="card-subtle">
-                  <div className="row-between">
-                    <strong>{b.providerId} / {b.modelId}</strong>
-                    <span className="badge">429s: {b.recent429s}</span>
-                  </div>
-                  <div className="muted small">
-                    RPM remaining: {b.remainingRequests}/{b.limits.rpm} · TPM remaining:{' '}
-                    {b.remainingTokens}/{b.limits.tpm} · Today: {b.requestsToday} req / {b.tokensToday} tok
-                    {b.cooldownMsRemaining > 0 ? ` · Cooldown ${Math.ceil(b.cooldownMsRemaining / 1000)}s` : ''}
-                  </div>
+              {Object.entries(spend.dailyUsd).map(([pid, amt]) => (
+                <div key={pid} className="row-between card-subtle">
+                  <strong>{pid}</strong>
+                  <span>
+                    Today: ${amt.toFixed(5)} · Month ({spend.monthKey}): ${(spend.monthlyUsd[pid] ?? 0).toFixed(5)}
+                  </span>
                 </div>
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   );
@@ -244,62 +274,191 @@ export function WorkspacesPanel({ api }: { api: SaathiApi }): JSX.Element {
 
 export function MemoryPanel({ api }: { api: SaathiApi }): JSX.Element {
   const [state, setState] = useState<MemoryStateView | null>(null);
+  const [tiers, setTiers] = useState<MemoryTiersSnapshotView | null>(null);
+  const [factDraft, setFactDraft] = useState('');
+  const [tierMsg, setTierMsg] = useState('');
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<MemorySearchHitView[]>([]);
+
   useEffect(() => {
     void api.getMemoryState().then(setState);
+    void api.getMemoryTiers().then(setTiers);
   }, [api]);
 
   return (
-    <section className="card">
-      <h2>Local Memory (Off by Default)</h2>
-      {state && (
-        <>
-          <div className="row-between card-subtle">
-            <div>
-              <strong>{state.enabled ? 'Enabled' : 'Disabled'}</strong>
-              <div className="muted small">
-                Text-only · {state.entryCount} entries · {state.retentionDays}-day expiry · excludes banking, incognito, password managers &amp; gov logins
-              </div>
-            </div>
-            <div className="btn-group">
-              <button
-                type="button"
-                className={state.enabled ? 'btn-ghost' : 'btn-primary'}
-                onClick={() => void api.setMemoryEnabled(!state.enabled).then(setState)}
-              >
-                {state.enabled ? 'Disable' : 'Enable'}
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={() =>
-                  void api.deleteAllMemory().then((next) => {
-                    setState(next);
-                    setHits([]);
-                  })
-                }
-              >
-                Delete Everything
-              </button>
-            </div>
+    <section className="page-stack">
+      <div className="card stack">
+        <div className="card-header">
+          <div>
+            <h2>Local Memory Tiers (Working, Episodic, Semantic, Skills)</h2>
+            <p className="muted small">
+              Always local · sensitive facts (passwords, Aadhaar/PAN, bank details) are never saved.
+            </p>
           </div>
-          <div className="form-row">
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search memory (e.g. kal jo invoice dekha tha)..." />
-            <button type="button" className="btn-primary" onClick={() => void api.searchMemory(query).then(setHits)}>
-              Search
+          <div className="btn-group">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() =>
+                void api.exportMemoryTiers().then((json) => {
+                  void navigator.clipboard?.writeText(json);
+                  setTierMsg(`Exported memory snapshot (${json.length} bytes) to clipboard.`);
+                })
+              }
+            >
+              Export JSON
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={() =>
+                void api.forgetAllMemoryTiers().then((next) => {
+                  setTiers(next);
+                  setTierMsg('Cleared all local memory tiers.');
+                })
+              }
+            >
+              Forget Everything
             </button>
           </div>
-          <div className="stack">
-            {hits.map((h) => (
-              <div key={h.id} className="card-subtle">
-                <strong>{h.title}</strong> <span className="badge">{h.source}</span>
-                <div className="muted small">{h.snippet}</div>
+        </div>
+        {tierMsg && <p className="muted small">{tierMsg}</p>}
+        {tiers && (
+          <>
+            <div className="card-subtle">
+              <strong>Working Memory</strong>
+              <div className="muted small">
+                App: <code>{tiers.working.activeApp ?? 'none'}</code> · File:{' '}
+                <code>{tiers.working.activeFile ?? 'none'}</code> · Goal stack: {tiers.goalStack.length}
               </div>
-            ))}
-          </div>
-        </>
-      )}
+            </div>
+
+            <div className="card-subtle stack">
+              <strong>Semantic Facts ({tiers.semantic.length})</strong>
+              <div className="form-row">
+                <input
+                  value={factDraft}
+                  onChange={(e) => setFactDraft(e.target.value)}
+                  placeholder='Add a fact (e.g. "mera favorite browser Edge hai")'
+                />
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={!factDraft.trim()}
+                  onClick={() =>
+                    void api.addMemoryFact(`fact_${Date.now()}`, factDraft.trim()).then((r) => {
+                      setTiers(r.snapshot);
+                      setFactDraft('');
+                      setTierMsg(
+                        r.stored
+                          ? 'Saved fact locally.'
+                          : 'Refused to save sensitive personal or financial information.',
+                      );
+                    })
+                  }
+                >
+                  Save Fact
+                </button>
+              </div>
+              {tiers.semantic.map((f) => (
+                <div key={f.key} className="row-between">
+                  <span className="small">{f.value}</span>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => void api.forgetMemoryFact(f.key).then(setTiers)}
+                  >
+                    Forget
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="card-subtle stack">
+              <strong>Reusable Skills ({tiers.skills.length})</strong>
+              {tiers.skills.length === 0 ? (
+                <p className="muted small">Verified multi-step plans are stored here automatically for zero-token replay.</p>
+              ) : (
+                tiers.skills.map((s) => (
+                  <div key={s.id} className="row-between">
+                    <span className="small">{s.intent}</span>
+                    <span className="badge">
+                      ok {s.successCount} / fail {s.failureCount}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="card-subtle stack">
+              <strong>Episodic History ({tiers.episodic.length}/50)</strong>
+              {tiers.episodic.length === 0 ? (
+                <p className="muted small">No recent tasks remembered yet.</p>
+              ) : (
+                tiers.episodic.slice(0, 8).map((e) => (
+                  <div key={e.id} className="row-between">
+                    <span className="small">
+                      <strong>{e.goal}</strong> — {e.summary}
+                    </span>
+                    <span className="badge">{e.result}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>Opt-In Text Memory (Phase F — Off by Default)</h3>
+        {state && (
+          <>
+            <div className="row-between card-subtle">
+              <div>
+                <strong>{state.enabled ? 'Enabled' : 'Disabled'}</strong>
+                <div className="muted small">
+                  Text-only · {state.entryCount} entries · {state.retentionDays}-day expiry · excludes banking, incognito, password managers &amp; gov logins
+                </div>
+              </div>
+              <div className="btn-group">
+                <button
+                  type="button"
+                  className={state.enabled ? 'btn-ghost' : 'btn-primary'}
+                  onClick={() => void api.setMemoryEnabled(!state.enabled).then(setState)}
+                >
+                  {state.enabled ? 'Disable' : 'Enable'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={() =>
+                    void api.deleteAllMemory().then((next) => {
+                      setState(next);
+                      setHits([]);
+                    })
+                  }
+                >
+                  Delete Everything
+                </button>
+              </div>
+            </div>
+            <div className="form-row">
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search memory (e.g. kal jo invoice dekha tha)..." />
+              <button type="button" className="btn-primary" onClick={() => void api.searchMemory(query).then(setHits)}>
+                Search
+              </button>
+            </div>
+            <div className="stack">
+              {hits.map((h) => (
+                <div key={h.id} className="card-subtle">
+                  <strong>{h.title}</strong> <span className="badge">{h.source}</span>
+                  <div className="muted small">{h.snippet}</div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -384,43 +543,110 @@ export function ResearchPanel({ api }: { api: SaathiApi }): JSX.Element {
   const [language, setLanguage] = useState('English');
   const [res, setRes] = useState<ResearchResultView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [draftPurpose, setDraftPurpose] = useState('');
+  const [draftLang, setDraftLang] = useState<'en' | 'hi' | 'hinglish'>('hinglish');
+  const [draft, setDraft] = useState<WriterDraftResultView | null>(null);
+  const [officeFile, setOfficeFile] = useState('expense-summary');
+  const [officeRes, setOfficeRes] = useState<OfficeTableResultView | null>(null);
 
   return (
-    <section className="card">
-      <h2>Research &amp; Presentation Builder (.pptx)</h2>
-      <div className="form-row">
-        <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Topic (e.g. Solar Energy in India)" />
-        <input type="number" min={3} max={15} value={slides} onChange={(e) => setSlides(Number(e.target.value))} aria-label="Slide count" />
-        <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Deck language">
-          <option value="English">English</option>
-          <option value="Hindi">Hindi</option>
-          <option value="Hinglish">Hinglish</option>
-        </select>
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={!topic.trim() || busy}
-          onClick={() => {
-            setBusy(true);
-            void api
-              .runResearch({ topic: topic.trim(), slideCount: slides, language })
-              .then(setRes)
-              .finally(() => setBusy(false));
-          }}
-        >
-          {busy ? 'Generating…' : 'Build Deck'}
-        </button>
-      </div>
-      {res && (
-        <div className="card-subtle">
-          <strong>{res.message}</strong>
-          <div className="muted small">Output folder: <code>{res.outputDir}</code></div>
-          <div className="muted small">PPTX: <code>{res.pptxPath}</code></div>
-          {res.warnings.map((w, i) => (
-            <div key={i} className="muted small">⚠ {w}</div>
-          ))}
+    <section className="page-stack">
+      <div className="card">
+        <h2>Research &amp; Presentation Builder (.pptx)</h2>
+        <div className="form-row">
+          <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Topic (e.g. Solar Energy in India)" />
+          <input type="number" min={3} max={15} value={slides} onChange={(e) => setSlides(Number(e.target.value))} aria-label="Slide count" />
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Deck language">
+            <option value="English">English</option>
+            <option value="Hindi">Hindi</option>
+            <option value="Hinglish">Hinglish</option>
+          </select>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!topic.trim() || busy}
+            onClick={() => {
+              setBusy(true);
+              void api
+                .runResearch({ topic: topic.trim(), slideCount: slides, language })
+                .then(setRes)
+                .finally(() => setBusy(false));
+            }}
+          >
+            {busy ? 'Generating…' : 'Build Deck'}
+          </button>
         </div>
-      )}
+        {res && (
+          <div className="card-subtle">
+            <strong>{res.message}</strong>
+            <div className="muted small">Output folder: <code>{res.outputDir}</code></div>
+            <div className="muted small">PPTX: <code>{res.pptxPath}</code></div>
+            {res.warnings.map((w, i) => (
+              <div key={i} className="muted small">Note: {w}</div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>Writer (Draft Only — Never Auto-Sends)</h3>
+        <div className="form-row">
+          <input value={draftPurpose} onChange={(e) => setDraftPurpose(e.target.value)} placeholder="Purpose (e.g. reschedule tomorrow meeting to 11 AM)" />
+          <select value={draftLang} onChange={(e) => setDraftLang(e.target.value as 'en' | 'hi' | 'hinglish')} aria-label="Draft language">
+            <option value="hinglish">Hinglish</option>
+            <option value="en">English</option>
+            <option value="hi">Hindi</option>
+          </select>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={!draftPurpose.trim()}
+            onClick={() => void api.createWriterDraft({ purpose: draftPurpose.trim(), language: draftLang }).then(setDraft)}
+          >
+            Generate Draft
+          </button>
+        </div>
+        {draft && (
+          <div className="card-subtle stack">
+            <strong>Subject: {draft.subject}</strong>
+            <pre className="code-block">{draft.body}</pre>
+            <span className="badge">Draft ready — review manually (auto-send blocked)</span>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>Office (.xlsx Workbook Creator w/ Read-Back Verify)</h3>
+        <div className="form-row">
+          <input value={officeFile} onChange={(e) => setOfficeFile(e.target.value)} placeholder="File name (without .xlsx)" />
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() =>
+              void api
+                .createOfficeTable({
+                  fileName: officeFile.trim() || 'saathi-table',
+                  sheetName: 'Summary',
+                  headers: ['Item', 'Amount'],
+                  rows: [
+                    ['Solar Panel', 15000],
+                    ['Inverter', 8000],
+                    ['Total', { value: 23000, formula: '=SUM(B2:B3)' }],
+                  ],
+                })
+                .then(setOfficeRes)
+            }
+          >
+            Create Sample Excel Table
+          </button>
+        </div>
+        {officeRes && (
+          <div className="card-subtle">
+            <strong>{officeRes.message}</strong>
+            <div className="muted small">File: <code>{officeRes.outputPath}</code></div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
