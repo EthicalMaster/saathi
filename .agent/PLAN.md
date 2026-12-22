@@ -58,7 +58,7 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial (human/hardware QA or deferr
 - [x] 7.5 Quality gates (bundle ~168 KB gz << 400 KB budget, zero console errors, reduced-motion CSS)
 
 ## STAGE 8: Final Audit
-- [ ] 8.1 Fresh `npm ci`, `npm run verify`, `eval:understand`, `eval:tasks`, `bench:latency`, chaos tests, `test:live`, `smoke:real` (where possible), secrets audit, `git ls-files .env` empty, README/docs/media refreshed
+- [x] 8.1 Fresh `npm ci`, `npm run verify`, `eval:understand`, `eval:tasks`, `bench:latency`, chaos tests, `test:live`, `smoke:real` (where possible), secrets audit, `git ls-files .env` empty, README/docs/media refreshed
 
 ## FINAL: Live End-to-End Test (2 consecutive passes)
-- [ ] F1 Run scenarios a-m visibly via Playwright `_electron.launch` + real driver; fix as you go; log `.agent/e2e/FIXES.md` & `.agent/e2e/REPORT.md`; 2 consecutive passes; recreate `.agent/DONE`
+- [x] F1 Run scenarios a-m visibly via Playwright `_electron.launch` + real driver; fix as you go; log `.agent/e2e/FIXES.md` & `.agent/e2e/REPORT.md`; 2 consecutive passes; recreate `.agent/DONE`

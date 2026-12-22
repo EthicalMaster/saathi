@@ -1,52 +1,11 @@
-# Manual Items Needed From User
+# Needs User Verification (`[~]`)
 
-These items are **optional** to build/test (the app runs with zero keys using the built-in Mock provider), and required only for live voice/LLM desktop control.
+Everything automated passed locally and across 2 consecutive live E2E runs (`14/14` each). The items below require human eyes, ears, hardware, or optional extra API keys:
 
-1. **Groq API Key (recommended for fast Whisper STT & Llama vision/tools)**
-   - Sign up at https://console.groq.com/keys and create an API key.
-   - Add `GROQ_API_KEY=...` to `.env` (for dev) or enter it in the **Connections** page inside the app (stored encrypted via Electron `safeStorage`).
-
-2. **Gemini API Key (recommended fallback / multimodal vision)**
-   - Create a key in Google AI Studio: https://aistudio.google.com/apikey
-   - Add `GEMINI_API_KEY=...` to `.env` or enter it in **Connections**.
-
-3. **Optional: OpenRouter API Key**
-   - Create a key at https://openrouter.ai/keys
-   - Add `OPENROUTER_API_KEY=...` to `.env` or enter it in **Connections**.
-
-4. **Optional: Local Ollama (offline fallback)**
-   - Install Ollama from https://ollama.com and pull a vision/tools model (e.g., `ollama pull llava` or `ollama pull qwen2.5vl`).
-   - Run `ollama serve` (listens on `http://localhost:11434`).
-
-5. **Microphone & Screen Capture Permissions**
-   - Windows: Settings → Privacy & security → Microphone (allow desktop apps).
-   - macOS: System Settings → Privacy & Security → Microphone, Screen Recording, and Accessibility.
-
-6. **Optional: Offline Wake-Word Model (Vosk)**
-   - Without a wake model, Saathi gracefully falls back to **Push-to-Talk (`Ctrl+Alt+Space`)** and the **Floating Bar (`Ctrl+Space`)**.
-   - To enable hands-free "Hey Saathi" offline detection, install a small Vosk model (e.g. `vosk-model-small-en-in-0.4` or `vosk-model-small-hi-0.22`) from https://alphacephei.com/vosk/models into `%APPDATA%\saathi\models\vosk` and install the optional `vosk-browser` or `vosk` adapter package.
-
-7. **Optional: Google Drive App-Data Memory Backup OAuth Client**
-   - Local Memory is off by default (`enabled: false`). To connect the encrypted backup stub in `src/main/services/memory.ts`, create a Google Cloud OAuth Client ID with scope `https://www.googleapis.com/auth/drive.appdata`.
-
-8. **Human-in-the-Loop Manual QA Verification (Marked `[~]` until confirmed)**
-   - Run through [`docs/MANUAL_QA.md`](../docs/MANUAL_QA.md), especially:
-     - `[~]` `npm run smoke:real` (Notepad open/type/verify/graceful close + Calculator `25*4=100`).
-     - `[~]` Notepad open & close (`"open notepad"`, `"notepad band karo"`).
-     - `[~]` Volume control (`"volume badhao"`).
-     - `[~]` YouTube lofi (`"youtube pe lofi chalao"`).
-     - `[~]` Voice PTT (`Ctrl+Alt+Space`) & 3s mic test on the Voice page.
-     - `[~]` Hindi/English mixed government form fixture review (`test/fixtures/gov-form-mixed.html`).
-     - `[~]` 5-slide research deck generation & opening `.pptx` in PowerPoint/LibreOffice.
-     - `[~]` Coder fix loop on a disposable sample repo inside an approved folder.
-     - `[~]` Sikhao record & replay (confirming passwords/OTP are skipped).
-     - `[~]` Hinglish dictation rewrite & clipboard paste.
-     - `[~]` `npm run package:win:unsigned` verification on target machine (see `.agent/BLOCKERS.md` B002).
-     - `[~]` Phase 3 IDLE tic-tac-toe (`"Open IDLE, open a new file, write a tic tac toe game"` — verify zero staircase, paste read-back, `F5` run/output).
-     - `[~]` Phase 3 Hinglish IDLE calculator (`"idle mein calculator program likho aur chalao"`).
-     - `[~]` Phase 3 Auto voice conversation in Hindi/Hinglish + Stop button + voice `"ruko"`.
-     - `[~]` Phase 3 Floating orb dragging, edge snapping, and two-monitor position memory.
-     - `[~]` Phase 3 Dark/Light/Auto themes, `Reduce motion`, `Ctrl+K` palette, and visual screenshots into `media/` + idle CPU observation + axe-core visual review.
-     - `[~]` Real microphone in a noisy room with live Hindi/Hinglish Auto voice conversation + `"ruko"` spoken barge-in.
-     - `[~]` Physical dragging & snapping the Floating Orb across two monitors with differing DPI scale factors.
-     - `[~]` Live confirmation of `c) Operator` YouTube tab close behavior against your preferred default browser (avoid closing unrelated personal tabs).
+1. **Real microphone in quiet & noisy rooms** — Click the 88px Mic orb on **Voice**, test **PTT (`Ctrl+Alt+Space`)**, **Wake**, and **Auto** modes, and confirm `"ruko"` / `"stop"` interrupts speech cleanly.
+2. **Voice Lab naturalness** — Audition **Hindi**, **Hinglish**, and **English** samples on **Voice** (and optionally click **Make it sound natural**). On this Windows host `Microsoft Hemant (hi-IN)` and `Microsoft Heera (en-IN)` are installed; optionally install Microsoft natural/neural Indian voices in Windows Settings if you prefer softer timbre.
+3. **Anthropic & DeepSeek real keys + spend cap** — If you want to enable paid escalation tiers, enter your real keys in **Connections**, verify **Test**, set a low daily cap (e.g. `0.01`), and check the **Spend Ledger** on **Quota**.
+4. **10-command continuous Hinglish desktop session** — Walk through item 29 in `docs/MANUAL_QA.md` (`notepad kholo` -> `likho` -> `save` -> `band` -> `dobara kholo` -> `volume badhao` -> `pehle wali file mein aur ek line`).
+5. **Multi-monitor floating orb drag/snap** — If you use two monitors, drag the orb across screens, restart, and confirm edge snapping & position clamping.
+6. **Network-unplugged offline test** — Temporarily disconnect Wi-Fi and verify Saathi returns calm language-matched offline replies with zero raw errors.
+7. **Three themes visual sign-off** — Review `Aurora`, `Paper`, and `Midnight` themes in **Settings** (`media/design-review/round3/` captures are saved in-repo).

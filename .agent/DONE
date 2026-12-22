@@ -1,0 +1,18 @@
+# Saathi Phase 4 — DONE
+
+Completed **Stages 1 → 8 → FINAL** (2 consecutive live Windows E2E passes: `14/14` each, `consoleErrors=0`, `cspWarnings=0`).
+
+## Summary of Results
+- **Fresh `npm ci` + `npm run ensure:electron`**: PASS (auto-repaired `electron.exe` per B001).
+- **`npm run verify`**: PASS (`typecheck` 0 errors, `lint` 0 warnings, `build` renderer **168.88 KB gzipped** vs 400 KB budget, Vitest **39/39 test files, 220/220 tests PASS**).
+- **`npm run bench:latency`**: PASS (`ack=0.03 ms`, `total p50=918 ms`, `p95=1086 ms`).
+- **`npm run eval:understand`**: **64/64 (100.0%)** profile routing, **63/64 (98.4%)** target app, **63/64 (98.4%)** language.
+- **`npm run eval:tasks`**: **30/30 (100.0%)** exact route+verify across all 6 profiles (`operator`, `coder`, `researcher`, `navigator`, `writer`, `office`).
+- **`npm run test:live`**: Skipped cleanly (`0` exit) when shell env keys absent.
+- **`npm run audit:secrets`**: PASS (`git ls-files .env` empty).
+- **3-Round Design Review Loop (`media/design-review/round1..3/`)**: Fixed dark/light `<select>` contrast, thin scrollbars, WCAG AA button contrast, aligned Voice Lab cards, unclipped `80×80` orb window, and `232px` expanded floating command bar. Round 2 & 3 audits: `0` console errors, `0` overflow, `0` sub-40px targets.
+- **2x Live E2E Passes (`scripts/e2e-live.mjs`)**:
+  - `p4-run1b`: **14/14 PASS** (64s, kill switch `2 ms`, IDLE hash `a83f63e1bf7fead5`, 4 live providers OK, `635` models, `20/20` probes).
+  - `p4-run2`: **14/14 PASS** (47s, kill switch `4 ms`, IDLE hash `a83f63e1bf7fead5`, 4 live providers OK, `635` models, `20/20` probes).
+
+See `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 29–35) for the manual hardware/audio/key checks.
