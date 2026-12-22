@@ -56,8 +56,13 @@ async function main(): Promise<void> {
   const npClip = (await driver.readClipboard()).trim();
   allOk = report('Notepad verify', npClip.includes(expectedText), `read="${npClip}"`) && allOk;
 
+  const npClose = await driver.closeWindow('Notepad');
+  if (!npClose.ok && npClose.needsUserConfirmation) {
+    allOk = report('Notepad graceful close detected unsaved dialog', true, npClose.message) && allOk;
+  } else {
+    allOk = report('Notepad graceful close', npClose.ok, npClose.message) && allOk;
+  }
   await closeProcess('notepad');
-  allOk = report('Notepad close without saving', true) && allOk;
 
   // --- Test 2: Calculator ---
   console.log('\n=== Smoke Test 2: Calculator ===');

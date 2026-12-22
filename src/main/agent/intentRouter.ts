@@ -122,7 +122,7 @@ export function matchRuleIntent(rawCommand: string): IntentMatch | null {
   if (/^(?:new\s+tab|open\s+(?:a\s+)?new\s+tab|naya\s+tab(?:\s+kholo)?|नया\s+टैब)$/i.test(lower)) {
     return { intentName: 'new_tab', tool: { name: 'new_tab', args: {} }, source: 'rules' };
   }
-  if (/^(?:close\s+(?:this\s+|the\s+)?tab|tab\s+band\s+karo|ye\s+tab\s+band\s+karo|is\s+tab\s+ko\s+band\s+karo|टैब\s+बंद\s+करो)$/i.test(lower)) {
+  if (/^(?:close\s+(?:this\s+|the\s+)?tab|(?:(?:chrome|edge|browser)\s+ka\s+)?tab\s+band\s+karo|ye\s+tab\s+band\s+karo|is\s+tab\s+ko\s+band\s+karo|टैब\s+बंद\s+करो)$/i.test(lower)) {
     return { intentName: 'close_tab', tool: { name: 'close_tab', args: {} }, source: 'rules' };
   }
   if (/^(?:next\s+tab|agla\s+tab|अगला\s+टैब)$/i.test(lower)) {
@@ -201,7 +201,7 @@ export function matchRuleIntent(rawCommand: string): IntentMatch | null {
   }
 
   // --- Window & App Management ---
-  if (/^(?:show\s+desktop|desktop\s+dikhao|minimize\s+all)$/i.test(lower)) {
+  if (/^(?:show\s+desktop|desktop\s+dikhao|minimize\s+all|sab\s+kuch\s+minimize(?:\s+karo)?)$/i.test(lower)) {
     return { intentName: 'show_desktop', tool: { name: 'show_desktop', args: {} }, source: 'rules' };
   }
   if (/^(?:list\s+(?:open\s+)?windows|open\s+windows|kaunse\s+window\s+khule\s+hain)$/i.test(lower)) {

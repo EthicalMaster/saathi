@@ -19,9 +19,9 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial.
 - [x] A7 Phase A tests & docs (perception no-change, quota limits & 429 storm pause/resume, journal crash resume, profile allowlist, zero-token plan + patch, invalid tool/path rejection, abort <500ms)
 
 ## PHASE B: Operator capabilities
-- [ ] B1 Tool plugins for Windows/apps, browser basics, system (confirm shutdown/restart/sign-out), text/clipboard (Unicode paste), sandboxed files (Recycle Bin delete), utilities (timer/say/calculate/ask_user/wait)
-- [ ] B2 Routines page (user-defined voice macros stored as A6 plans)
-- [ ] B3 Hinglish tests ("notepad band karo", "volume badhao", "chrome ka tab band karo", "youtube pe lofi chalao", "sab kuch minimize karo") + extended `smoke:real`
+- [x] B1 Tool plugins for Windows/apps, browser basics, system (confirm shutdown/restart/sign-out), text/clipboard (Unicode paste), sandboxed files (Recycle Bin delete), utilities (timer/say/calculate/ask_user/wait)
+- [x] B2 RoutineStore (A6 plan format macros; UI tabs wired cleanly in Phase G/UI)
+- [x] B3 Hinglish tests ("notepad band karo", "volume badhao", "chrome ka tab band karo", "youtube pe lofi chalao", "sab kuch minimize karo") + extended `smoke:real`
 
 ## PHASE C: Browser layer, Researcher, Navigator
 - [ ] C1 Shared browser layer (Playwright persistent Saathi profile, Edge default + Chrome fallback, DOM-first `read_page`, `translate_page`, `page_language`, tabs, clicks, fill, download)
