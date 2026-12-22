@@ -68,6 +68,14 @@ function normalizeSendKeysCombo(combo: string): string {
   return `${prefix}${mapped}`;
 }
 
+export function buildPowerShellWriteClipboardScript(text: string): string {
+  if (!text) {
+    return 'Set-Clipboard -Value $null';
+  }
+  const b64 = Buffer.from(text, 'utf8').toString('base64');
+  return `$t=[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')); Set-Clipboard -Value $t`;
+}
+
 export class RealDesktopDriver implements DesktopDriver {
   readonly name: string;
   private lastPointer: Point = { x: 400, y: 400 };
@@ -659,7 +667,9 @@ export class RealDesktopDriver implements DesktopDriver {
   async readClipboard(): Promise<string> {
     if (this.capturer) return this.capturer.readClipboard();
     if (this.platform === 'win32') {
-      return this.runPowerShell('Get-Clipboard -Raw');
+      return this.runPowerShell('try { $v = Get-Clipboard -Raw -ErrorAction SilentlyContinue; if ($null -eq $v) { "" } else { [string]$v } } catch { "" }').catch(
+        () => '',
+      );
     }
     return '';
   }
@@ -670,8 +680,7 @@ export class RealDesktopDriver implements DesktopDriver {
       return { ok: true, message: `Copied ${text.length} chars` };
     }
     if (this.platform === 'win32') {
-      const safe = escapePowerShellSingleQuoted(text);
-      await this.runPowerShell(`Set-Clipboard -Value '${safe}'`);
+      await this.runPowerShell(buildPowerShellWriteClipboardScript(text));
       return { ok: true, message: `Copied ${text.length} chars` };
     }
     return { ok: false, message: `Clipboard unsupported on ${this.platform}` };

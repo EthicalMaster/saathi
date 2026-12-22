@@ -10,6 +10,7 @@ import {
 } from '../../src/main/coder/bufferWriter';
 import { loadPlaybookForWindow } from '../../src/main/coder/playbooks';
 import { MockDesktopDriver } from '../../src/main/desktop/mockDriver';
+import { buildPowerShellWriteClipboardScript } from '../../src/main/desktop/realDriver';
 
 const dirs: string[] = [];
 function makeTmp(): string {
@@ -135,5 +136,12 @@ describe('Stage 2 Code-Writing Reliability', () => {
     expect(idle?.content).toContain('F5');
     expect(loadPlaybookForWindow('Visual Studio Code - index.ts')?.id).toBe('vscode');
     expect(loadPlaybookForWindow('Unknown Random App')).toBeNull();
+  });
+
+  it('builds safe PowerShell clipboard scripts for empty strings and multiline UTF-8 code', () => {
+    expect(buildPowerShellWriteClipboardScript('')).toBe('Set-Clipboard -Value $null');
+    const script = buildPowerShellWriteClipboardScript("print('नमस्ते')\n    return 1");
+    expect(script).toContain('FromBase64String');
+    expect(script).not.toContain('print(');
   });
 });

@@ -1,50 +1,31 @@
-# Saathi Phase 3 — DONE
+# Saathi — FINAL STAGE DONE (Live E2E Verified)
 
 Date: 2026-12-22
 Branch: `main` (`origin` = `https://github.com/EthicalMaster/saathi.git`)
-Release tag: **none** (intentionally untagged per Stage 6.5 pending your manual QA sign-off)
 
-## Final Audit Results
-- `npm run verify`: **PASS** — strict `tsc`, ESLint (`--max-warnings=0`), Vite renderer + `tsc` main + `esbuild` sandbox-safe preload (`8.4 kb`), **35/35 test files, 204/204 tests**.
-- Renderer JS bundle: **162.93 KB gzipped** (`143.36 + 12.64 + 5.56 + 1.37`), CSS **3.27 KB gzipped** — well under the **350 KB gzipped** budget.
-- `npm run eval:understand` (64 utterances): **64/64 (100.0%)** profile routing, **63/64 (98.4%)** target_app, **63/64 (98.4%)** language (single intentional context-aware difference documented in `docs/EVAL_NOTES.md`).
-- `npm run doctor`: **PASS** (all checks `[OK]`, including Electron binary present + Defender hint).
-- `npm run ensure:electron`: **PASS** (`[ensure-electron] OK`; fixed a stray TS `as` cast caught during audit).
-- `npm run test:live`: **SKIPPED cleanly** (2 skipped, 0 failed; no keys exported to test runner env).
-- `npm run audit:secrets`: **PASS** (zero hardcoded key patterns).
-- `git ls-files .env`: empty (`.env` untracked).
-- `git grep` key patterns: matched only synthetic dummy strings inside 3 redaction unit tests (`logger.test.ts`, `secrets.test.ts`, `securityAndDiagnostics.test.ts`).
-- `.agent/` secret scan: zero matches.
-- `npm ci`: re-verified cleanly after Stage 5 dependency additions (see below / commit log).
+## Two Consecutive Full Live E2E Passes (Visible Electron 35.0.0)
+- **Pass 1 (`2026-12-22T16-54-03-828Z-run1`)**: **13/13 PASS**, `consoleErrors=0`, `cspWarnings=0`
+- **Pass 2 (`2026-12-22T16-58-04-683Z-run2`)**: **13/13 PASS**, `consoleErrors=0`, `cspWarnings=0`
+- Full report table: `.agent/e2e/REPORT.md`
+- Fixes log: `.agent/e2e/FIXES.md`
 
-## What Works
-- **Stage 1 (Full Wiring)**: `docs/WIRING_MATRIX.md`, `src/main/services/workspaceHub.ts`, `src/renderer/components/Phase3Panels.tsx` wiring `Capabilities`, `Quota`, `Routines`, `Workspaces`, `Memory` (off by default), `Agents`, `Tasks` (journals), `Research`, `Navigator`, `Coder`, `Sikhao`, `Dictation`, and `BrowserLayer` end-to-end through IPC, preload, browser fallback, and Dashboard tabs.
-- **Stage 2 (Code-Writing Reliability)**: Auto-promotes multi-line, `>80`-char, non-ASCII, and indented `type` calls to clipboard paste (`save -> Escape (code editors) -> Ctrl+A -> Ctrl+V -> restore`); read-back hash/diff verification with single idempotent retry; approved scratch-file fallback (`Documents\Saathi\scratch\`); active window title guard before every paste; `py_compile`/`node --check`/`tsc --noEmit` validation + max-5 run-and-fix loop; app playbooks (`config/playbooks/*.md`: `idle`, `notepad`, `vscode`, `notepadpp`, `word` + `TEMPLATE.md`); code fixtures (`test/fixtures/code/*`); regression tests proving the raw keystroke staircase bug and verifying exact paste match.
-- **Stage 3 (Understand Stage)**: `src/main/agent/understand.ts` (`TaskSpecSchema`, `SessionContextStore` for Hinglish follow-ups, STT noise normalization, high-ambiguity single clarifying question, Coder UI-mode routing), 64-case `test/fixtures/understand.json`, `npm run eval:understand`, and `docs/EVAL_NOTES.md`.
-- **Stage 4 (Auto Voice & Stop Controls)**: `src/main/voice/autoVoice.ts` (Whisper hallucination filter, `<400ms` blip filter, self-TTS echo gate, high-priority stop words `"ruko"`, `"stop"`, `"chup"`, `"band karo"`, `"cancel"`, <=2-sentence reply trimmer, `VoiceStateMachine` w/ 20s idle standby) + Voice tab controls (`ptt`/`wake`/`auto`, mute mic, speech speed, Stop Voice & Task).
-- **Stage 5 (UI/UX Overhaul)**: `lucide-react`, `motion`, `sonner`, `@formkit/auto-animate`, `cmdk`, `@radix-ui/react-switch` (DECISIONS.md D012). ~56px transparent frameless non-focusable floating orb (`showInactive`), IPC drag + edge snap + per-monitor position memory, spring expand/collapse with voice modes/mute/Stop, collapsible sidebar with `layoutId="nav-active"`, `Ctrl+K` command palette, dark/light/auto themes, `Reduce motion` setting, `StatusOrb` + `TaskTimeline` mission control, onboarding strip.
-- **Stage 6 (Hardening)**: `scripts/ensure-electron.mjs` (`ensure:electron` + `prestart`), `doctor` Defender hints, 20-step simulated rate-limit task test (zero 429s to user), README troubleshooting, and updated `docs/MANUAL_QA.md`.
+## Bugs Caught & Fixed During Live E2E
+1. **`RealDesktopDriver.writeClipboard()` PowerShell 5.1 bug (CRITICAL)**: `Set-Clipboard -Value ''` threw `ArgumentNullException` during IDLE read-back verification. Fixed with `buildPowerShellWriteClipboardScript()` (`$null` for empty, UTF-8 Base64 for multiline/Unicode code), safe `readClipboard()`, and short Tkinter settle waits in `src/main/coder/bufferWriter.ts`. Regression test added in `test/unit/stage2CodeWriting.test.ts`.
+   - Verified on **real Windows Python 3.13.3 IDLE**: `compile=true`, scripted X-win smoke `true`, `paste=true/paste`, `verified=true`, exact hash match (`a83f63e1bf7fead5`, 1156 chars, zero staircase/duplicates).
+2. **E2E harness window selector & occluded screenshot guard**: Updated `scripts/e2e-live.mjs` to explicitly attach to Dashboard (not `#floating` orb), monitor console/CSP across both windows, and add `safeShot()`.
+3. **Visual polish**: Removed duplicate inline `.toast` alongside Sonner toast in `src/renderer/components/Dashboard.tsx` and aligned `.card-header` badges cleanly at top-right in `src/renderer/styles.css`.
 
-## Partial / Deferred `[~]`
-- **Visual Playwright screenshot baselines in `media/`, axe-core visual audit, and widget idle CPU measurement** — cannot capture real Electron desktop visuals or CPU profile inside the headless sandbox; tracked `[~]` in `docs/MANUAL_QA.md` and `.agent/NEEDS_USER.md`.
-- **Live `npm run smoke:real` (Notepad / Calculator / IDLE)** — touches real GUI windows on your desktop; tracked `[~]` for you to run locally.
-- **`knip`/`depcheck` unused-export tooling** — omitted to avoid adding extra dev dependencies; dead code kept minimal manually.
-- **Google Drive Memory backup remote upload** — AES-256-GCM export/import works; Drive upload remains a documented stub awaiting user-supplied OAuth client credentials.
-- **Dependency upgrade pass** — `zod` v4, `vite` 6.4.6+, `vitest` 3.2.7+, `electron` 35.7.5+ / major, `electron-builder` 26+, `image-size` (via `pptxgenjs`) tracked in `.agent/BACKLOG.md`.
+## Verified Real Live Numbers
+- **Providers**: All 4 configured providers healthy (`groq`, `gemini`, `openrouter`, `openai-compat`), **636** real models discovered, `20/20` probes, non-mock chains.
+- **Operator**: Notepad open/close, Calculator, volume up/down, YouTube lofi, close tab — all `completed/fast`.
+- **Navigator**: Mixed Hindi/English fixture (`lang=mixed`, 7 fields, sensitive flagged manual, `neverAutoSubmit=true`), fake look-alike `danger`, live `https://www.india.gov.in/` HTTP `200`.
+- **Researcher**: Real `presentation.pptx` (`62,663 bytes`), `notes.md`, `sources.md`.
+- **Coder**: Git checkpoint → seeded bug fixed (2 iters) → diff verified → reverted cleanly.
+- **Kill switch**: `3 ms` (Pass 1) / `5 ms` (Pass 2) — far under `500 ms`.
+- **Unit/UI verify**: `npm run verify` green (`35/35` files, `205/205` tests).
 
-## Numbered Manual Tests For You To Run
-See full details in `docs/MANUAL_QA.md`:
-1. **IDLE Tic-Tac-Toe**: Open IDLE and run `"Open IDLE, open a new file, write a tic tac toe game"` — verify new editor (`Ctrl+N`), zero staircase/duplication/cutoff, read-back match, saved in `Documents\Saathi\scratch\`, and `F5` output.
-2. **Hinglish IDLE Calculator**: Run `"idle mein calculator program likho aur chalao"` — verify Coder (UI mode) compiles, pastes cleanly, and runs.
-3. **Auto Voice Conversation (Hindi & Hinglish)**: Switch Voice mode to **Auto** on Voice page or orb, speak in Hindi/Hinglish, confirm hallucination/echo filtering, <=2-sentence reply, and 20s idle standby.
-4. **Stop Button & `"ruko"`**: While speaking or acting, click **Stop** (Dashboard/Widget), press `Esc`, or say `"ruko"` / `"stop"` / `"chup"` — confirm instant halt (<500 ms).
-5. **Floating Orb Drag, Edge Snap & Two Monitors**: Launch `npm start`, confirm ~56px transparent orb does not steal focus when collapsed, drag across screen/second monitor, release to snap, restart, verify remembered position clamps safely.
-6. **Light / Dark / Auto Themes & Reduced Motion**: Cycle `Settings -> Theme` (`Dark`, `Light`, `Auto`), toggle **Reduce motion** and verify animations stop, press `Ctrl+K` for command palette, optionally save screenshots into `media/`.
-7. **Automated Real Smoke Test**: Run `npm run smoke:real` (Notepad, Calculator, and IDLE if installed).
-8. **Dashboard Tabs & Safety Checks**: Click through `Tasks`, `Agents`, `Capabilities`, `Quota`, `Routines`, `Workspaces`, `Memory` (off by default), `Research`, `Navigator` (`test/fixtures/gov-form-mixed.html`), and `Coder` (sample repo checkpoint/diff/revert).
-9. **Unsigned Windows Build**: Run `npm run package:win:unsigned` locally (non-admin friendly; B002).
-
-## Known Limitations
-- On Node 24 + Windows, `npm ci` may leave `node_modules\electron\dist` incomplete via `extract-zip`; `npm run ensure:electron` (and `npm start` via `prestart`) repairs it automatically from the local Electron cache.
-- Non-admin Windows `npm run package:win` fails extracting `winCodeSign` macOS symlinks; use `npm run package:win:unsigned` locally.
-- Headless sandbox cannot drive live Electron windows, microphone audio, or capture visual screenshots in `media/`.
+## Remaining Human-Only Checks (`.agent/NEEDS_USER.md`)
+- Real microphone in a noisy room with live Hindi/Hinglish speech & `"ruko"` barge-in
+- Physical dragging & snapping the Floating Orb across multiple monitors / DPI settings
+- Light/Dark/Auto theme toggle & expanded Orb command bar visual check
+- Confirming `close_tab` targeting against your preferred default browser

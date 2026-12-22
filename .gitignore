@@ -33,3 +33,5 @@ Thumbs.db
 # Runtime user data / debug captures
 debug-captures/
 models/
+.agent/e2e/**/*.png
+.agent/e2e/**/*.wav

@@ -149,15 +149,12 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [micResult, setMicResult] = useState<string>('');
   const [selfCheck, setSelfCheck] = useState<SelfCheckResult | null>(null);
   const [selfChecking, setSelfChecking] = useState(false);
-  const [toast, setToast] = useState<string>('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [taskAnimRef] = useAutoAnimate<HTMLDivElement>();
 
   const notify = (msg: string) => {
-    setToast(msg);
     sonnerToast(msg);
-    setTimeout(() => setToast(''), 3000);
   };
 
   useEffect(() => {
@@ -521,12 +518,6 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
               </button>
             </div>
           </header>
-
-        {toast && (
-          <div className="toast" role="status">
-            {toast}
-          </div>
-        )}
 
         {status.phase === 'awaiting_confirmation' && status.confirmationId && (
           <div className="card confirm-banner" role="alert">

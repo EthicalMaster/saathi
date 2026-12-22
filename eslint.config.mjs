@@ -22,6 +22,12 @@ export default tseslint.config(
       globals: {
         console: 'readonly',
         process: 'readonly',
+        Buffer: 'readonly',
+        fetch: 'readonly',
+        AbortSignal: 'readonly',
+        setTimeout: 'readonly',
+        window: 'readonly',
+        navigator: 'readonly',
       },
     },
   },

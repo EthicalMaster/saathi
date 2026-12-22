@@ -89,11 +89,14 @@ async function pasteReplaceWithClipboardRestore(
   try {
     if (dismissPopup) {
       await driver.key('Escape');
+      await driver.wait(60);
     }
     const writeRes = await driver.writeClipboard(text);
     if (!writeRes.ok) return writeRes;
     await driver.key('Ctrl+a');
+    await driver.wait(80);
     const pasteRes = await driver.key('Ctrl+v');
+    await driver.wait(120);
     return pasteRes;
   } finally {
     // Always restore user's original clipboard content
@@ -106,7 +109,9 @@ async function readBackBuffer(driver: DesktopDriver): Promise<string> {
   try {
     await driver.writeClipboard('');
     await driver.key('Ctrl+a');
+    await driver.wait(80);
     await driver.key('Ctrl+c');
+    await driver.wait(150);
     return await driver.readClipboard();
   } finally {
     await driver.writeClipboard(savedClipboard).catch(() => undefined);

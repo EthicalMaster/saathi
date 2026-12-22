@@ -84,3 +84,35 @@
 
 
 
+- [E2E] [PASS] a) Startup: Testing a) Startup -> expected ping ok, zero bridge errors, zero CSP warnings -> actual ping.ok=true electron=35.0.0 bridgeErrors=0 cspWarnings=0
+- [E2E] [PASS] a) Startup: Testing a) Startup -> expected ping ok, zero bridge errors, zero CSP warnings -> actual ping.ok=true electron=35.0.0 bridgeErrors=0 cspWarnings=0
+- [E2E] [PASS] b) Connections: Testing b) Connections -> expected configured providers healthy, Refresh >0 models, Probe capped <=20, chains non-mock -> actual providers=[groq:OK(611ms), gemini:OK(415ms), openrouter:OK(1957ms), openai-compat:OK(1700ms)] found=636 probes=20/20 vtChain=1 nonMock=true
+- [E2E] [PASS] c) Operator: Testing c) Operator -> expected Notepad open/close, Calc, vol up/down, YouTube lofi, close tab all via fast intent -> actual npOpen=completed/fast npClose=completed/fast calc=completed/fast vol=completed/completed yt=completed/fast tab=completed/fast
+- [E2E] [PASS] a) Startup: Testing a) Startup -> expected ping ok, zero bridge errors, zero CSP warnings -> actual ping.ok=true electron=35.0.0 bridgeErrors=0 cspWarnings=0
+- [E2E] [PASS] b) Connections: Testing b) Connections -> expected configured providers healthy, Refresh >0 models, Probe capped <=20, chains non-mock -> actual providers=[groq:OK(868ms), gemini:OK(635ms), openrouter:OK(1781ms), openai-compat:OK(2453ms)] found=636 probes=20/20 vtChain=1 nonMock=true
+- [E2E] [PASS] a) Startup: Testing a) Startup -> expected ping ok, zero bridge errors, zero CSP warnings -> actual ping.ok=true electron=35.0.0 bridgeErrors=0 cspWarnings=0
+- [E2E] [PASS] b) Connections: Testing b) Connections -> expected configured providers healthy, Refresh >0 models, Probe capped <=20, chains non-mock -> actual providers=[groq:OK(522ms), gemini:OK(381ms), openrouter:OK(1667ms), openai-compat:OK(1064ms)] found=636 probes=20/20 vtChain=1 nonMock=true
+- [E2E] [PASS] c) Operator: Testing c) Operator -> expected Notepad open/close, Calc, vol up/down, YouTube lofi, close tab all via fast intent -> actual npOpen=completed/fast npClose=completed/fast calc=completed/fast vol=completed/completed yt=completed/fast tab=completed/fast
+- [E2E] [PASS] d) Code writing (IDLE): Testing d) Code writing (IDLE) -> expected py_compile ok, scripted X-win smoke ok, IDLE idempotent paste verified (no staircase) -> actual compile=true smoke=true paste=true/paste verified=true hash=a83f63e1bf7fead5
+- [E2E] [PASS] e) Navigator: Testing e) Navigator -> expected gov-form-mixed official + manual sensitive fields + neverAutoSubmit + danger on look-alike -> actual lang=mixed fields=7 fakeLevel=danger indiaGov=true(200)
+- [E2E] [PASS] f) Researcher: Testing f) Researcher -> expected 3-slide .pptx (>5KB), notes.md, sources.md generated -> actual slides=4 pptx=true(62663B) notes=true sources=true
+- [E2E] [PASS] g) Coder: Testing g) Coder -> expected checkpoint created, seeded bug fixed with diff, reverted cleanly -> actual cp=true fixed=true iters=2 hasDiff=true revert=true
+- [E2E] [PASS] h) Sikhao: Testing h) Sikhao -> expected Sikhao starts/stops cleanly, routine saves, replays deterministically, cleans up -> actual started=true saved=true replayed=true
+- [E2E] [PASS] i) Voice: Testing i) Voice -> expected fake mic stream active, hallucination filtered, "ruko" stops barge-in, Stop button works -> actual fakeMic=true stopHit=true hallDropped=true
+- [E2E] [PASS] j) Quota: Testing j) Quota -> expected 20-step throttled task pauses/resumes cleanly with zero 429s surfaced -> actual pauses=2 user429=0 totalTokens=8000
+- [E2E] [PASS] k) Widget & Themes: Testing k) Widget & Themes -> expected orb drag/snap/expand/collapse works, light+dark+reduced-motion rendered -> actual orbWin=true snapped=(1451,156)
+- [E2E] [PASS] l) Kill switch: Testing l) Kill switch -> expected stopAgent / kill switch completes <500ms -> actual latencyMs=3
+- [E2E] [PASS] Console & CSP cleanliness: Testing Console & CSP cleanliness -> expected zero console errors and zero CSP warnings -> actual consoleErrors=0 cspWarnings=0
+- [E2E] [PASS] a) Startup: Testing a) Startup -> expected ping ok, zero bridge errors, zero CSP warnings -> actual ping.ok=true electron=35.0.0 bridgeErrors=0 cspWarnings=0
+- [E2E] [PASS] b) Connections: Testing b) Connections -> expected configured providers healthy, Refresh >0 models, Probe capped <=20, chains non-mock -> actual providers=[groq:OK(573ms), gemini:OK(336ms), openrouter:OK(1470ms), openai-compat:OK(1152ms)] found=636 probes=20/20 vtChain=1 nonMock=true
+- [E2E] [PASS] c) Operator: Testing c) Operator -> expected Notepad open/close, Calc, vol up/down, YouTube lofi, close tab all via fast intent -> actual npOpen=completed/fast npClose=completed/fast calc=completed/fast vol=completed/completed yt=completed/fast tab=completed/fast
+- [E2E] [PASS] d) Code writing (IDLE): Testing d) Code writing (IDLE) -> expected py_compile ok, scripted X-win smoke ok, IDLE idempotent paste verified (no staircase) -> actual compile=true smoke=true paste=true/paste verified=true hash=a83f63e1bf7fead5
+- [E2E] [PASS] e) Navigator: Testing e) Navigator -> expected gov-form-mixed official + manual sensitive fields + neverAutoSubmit + danger on look-alike -> actual lang=mixed fields=7 fakeLevel=danger indiaGov=true(200)
+- [E2E] [PASS] f) Researcher: Testing f) Researcher -> expected 3-slide .pptx (>5KB), notes.md, sources.md generated -> actual slides=4 pptx=true(62663B) notes=true sources=true
+- [E2E] [PASS] g) Coder: Testing g) Coder -> expected checkpoint created, seeded bug fixed with diff, reverted cleanly -> actual cp=true fixed=true iters=2 hasDiff=true revert=true
+- [E2E] [PASS] h) Sikhao: Testing h) Sikhao -> expected Sikhao starts/stops cleanly, routine saves, replays deterministically, cleans up -> actual started=true saved=true replayed=true
+- [E2E] [PASS] i) Voice: Testing i) Voice -> expected fake mic stream active, hallucination filtered, "ruko" stops barge-in, Stop button works -> actual fakeMic=true stopHit=true hallDropped=true
+- [E2E] [PASS] j) Quota: Testing j) Quota -> expected 20-step throttled task pauses/resumes cleanly with zero 429s surfaced -> actual pauses=2 user429=0 totalTokens=8000
+- [E2E] [PASS] k) Widget & Themes: Testing k) Widget & Themes -> expected orb drag/snap/expand/collapse works, light+dark+reduced-motion rendered -> actual orbWin=true snapped=(1452,136)
+- [E2E] [PASS] l) Kill switch: Testing l) Kill switch -> expected stopAgent / kill switch completes <500ms -> actual latencyMs=5
+- [E2E] [PASS] Console & CSP cleanliness: Testing Console & CSP cleanliness -> expected zero console errors and zero CSP warnings -> actual consoleErrors=0 cspWarnings=0

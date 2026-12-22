@@ -47,3 +47,6 @@ These items are **optional** to build/test (the app runs with zero keys using th
      - `[~]` Phase 3 Auto voice conversation in Hindi/Hinglish + Stop button + voice `"ruko"`.
      - `[~]` Phase 3 Floating orb dragging, edge snapping, and two-monitor position memory.
      - `[~]` Phase 3 Dark/Light/Auto themes, `Reduce motion`, `Ctrl+K` palette, and visual screenshots into `media/` + idle CPU observation + axe-core visual review.
+     - `[~]` Real microphone in a noisy room with live Hindi/Hinglish Auto voice conversation + `"ruko"` spoken barge-in.
+     - `[~]` Physical dragging & snapping the Floating Orb across two monitors with differing DPI scale factors.
+     - `[~]` Live confirmation of `c) Operator` YouTube tab close behavior against your preferred default browser (avoid closing unrelated personal tabs).
