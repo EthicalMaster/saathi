@@ -36,7 +36,7 @@ Status marks: `[ ]` todo, `[x]` done, `[~]` partial.
 - [x] E2 Hinglish dictation mode (hotkey -> Groq Whisper -> optional rewrite -> clipboard paste)
 
 ## PHASE F: Memory (lowest priority)
-- [ ] F1 Local-first text-only event-driven memory (expiry 90d, size cap, exclusions banking/incognito/gov logins, off by default, delete-everything, query tool, optional encrypted GDrive backup stub)
+- [x] F1 Local-first text-only event-driven memory (expiry 90d, size cap, exclusions banking/incognito/gov logins, off by default, delete-everything, query tool, optional encrypted GDrive backup stub)
 
 ## PHASE G: Release, docs, Final Audit
 - [ ] G1 Packaging & release docs (`README.md`, `docs/ARCHITECTURE.md`, `docs/PROVIDERS.md`, `docs/MANUAL_QA.md`, `docs/SECURITY_NOTES.md`), `npm audit` triage, secrets audit
