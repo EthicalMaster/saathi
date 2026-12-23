@@ -82,6 +82,9 @@ export interface Transcript {
   text: string;
   language?: string;
   confidence?: number;
+  noSpeechProb?: number;
+  avgLogProb?: number;
+  compressionRatio?: number;
   providerId: ProviderId;
   model: string;
 }

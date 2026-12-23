@@ -22,33 +22,56 @@ export const AUTO_IDLE_STANDBY_MS = 20_000;
 
 const WHISPER_HALLUCINATION_PHRASES = new Set([
   'thank you',
-  'thank you.',
   'thanks for watching',
-  'thanks for watching.',
   'thank you for watching',
-  'thank you for watching.',
   'please subscribe',
   'like and subscribe',
   'subtitles by the amara.org community',
   'you',
+  'you know',
+  "i don't know",
+  "i i don't know",
+  'okay',
+  'ok',
   'bye',
-  'bye.',
+  'bye bye',
   'amen',
   'music',
   '[music]',
   '(music)',
   'silence',
+  '[silence]',
+  '(silence)',
+  '[blank_audio]',
+  '(blank audio)',
+  'cough',
+  'laughter',
+  'hmm',
+  'hm',
+  'uh',
+  'um',
+  'ah',
+  'eh',
+  'oh',
+  'huh',
+  'shh',
 ]);
+
+// Scripts commonly emitted by Whisper on pure silence / keyboard clicks when expecting EN/HI/Hinglish
+const UNEXPECTED_HALLUCINATION_SCRIPT_RE =
+  /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0370-\u03FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF]/u;
 
 export interface WhisperSegmentMeta {
   text: string;
   noSpeechProb?: number;
   avgLogProb?: number;
+  compressionRatio?: number;
   durationMs?: number;
+  language?: string;
 }
 
 /**
- * Drops common Whisper silence hallucinations and tiny audio blips (<400 ms).
+ * Drops common Whisper silence/keyboard-click hallucinations and tiny audio blips (<400 ms).
  */
 export function filterWhisperHallucination(meta: WhisperSegmentMeta): {
   keep: boolean;
@@ -56,29 +79,46 @@ export function filterWhisperHallucination(meta: WhisperSegmentMeta): {
 } {
   const cleaned = meta.text.trim();
   if (!cleaned) return { keep: false, reason: 'empty transcript' };
+  if (!/[\p{L}\p{N}]/u.test(cleaned)) {
+    return { keep: false, reason: 'punctuation-only transcript' };
+  }
   if (meta.durationMs !== undefined && meta.durationMs < MIN_SPEECH_MS) {
     return { keep: false, reason: `too short (${meta.durationMs}ms < ${MIN_SPEECH_MS}ms)` };
   }
-  if (meta.noSpeechProb !== undefined && meta.noSpeechProb > 0.7) {
+  if (meta.noSpeechProb !== undefined && meta.noSpeechProb > 0.55) {
     return { keep: false, reason: `high no_speech_prob (${meta.noSpeechProb.toFixed(2)})` };
   }
-  if (meta.avgLogProb !== undefined && meta.avgLogProb < -1.2) {
+  if (meta.avgLogProb !== undefined && meta.avgLogProb < -1.0) {
     return { keep: false, reason: `low avg_logprob (${meta.avgLogProb.toFixed(2)})` };
   }
-  const lower = cleaned.toLowerCase().replace(/\s+/g, ' ');
-  if (WHISPER_HALLUCINATION_PHRASES.has(lower)) {
-    return { keep: false, reason: `known hallucination phrase ("${lower}")` };
+  if (meta.compressionRatio !== undefined && meta.compressionRatio > 2.4) {
+    return { keep: false, reason: `high compression_ratio (${meta.compressionRatio.toFixed(2)})` };
   }
-  // Detect repeated token/word loops like "hello hello hello hello"
+  const lang = (meta.language ?? 'auto').toLowerCase();
+  if (
+    (lang === 'auto' || lang === 'en' || lang === 'hi' || lang === 'hinglish') &&
+    UNEXPECTED_HALLUCINATION_SCRIPT_RE.test(cleaned)
+  ) {
+    return { keep: false, reason: 'unexpected script hallucination' };
+  }
+  const lower = cleaned.toLowerCase().replace(/\s+/g, ' ');
+  const stripped = lower.replace(/^[.,!?;:'"()[\]—–-]+|[.,!?;:'"()[\]—–-]+$/g, '').trim();
+  if (WHISPER_HALLUCINATION_PHRASES.has(lower) || WHISPER_HALLUCINATION_PHRASES.has(stripped)) {
+    return { keep: false, reason: `known hallucination phrase ("${stripped || lower}")` };
+  }
+  // Detect repeated token/word loops like "hello hello hello hello" or "I I don't know"
   const tokens = lower.split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
-  if (tokens.length >= 4) {
-    const unique = new Set(tokens);
-    if (unique.size === 1) {
-      return { keep: false, reason: 'repeated single token loop' };
-    }
-    if (tokens.length >= 6 && unique.size / tokens.length <= 0.34) {
-      return { keep: false, reason: 'repetitive hallucination loop' };
-    }
+  if (tokens.length === 0) {
+    return { keep: false, reason: 'no alphanumeric tokens' };
+  }
+  if (tokens.length >= 3 && new Set(tokens).size === 1) {
+    return { keep: false, reason: 'repeated single token loop' };
+  }
+  if (tokens.length >= 6 && new Set(tokens).size / tokens.length <= 0.34) {
+    return { keep: false, reason: 'repetitive hallucination loop' };
+  }
+  if (tokens.length <= 5 && /\b(i|uh|um|ah|eh|hm|hmm|the|a)\s+\1\b/i.test(stripped)) {
+    return { keep: false, reason: 'stuttered filler hallucination' };
   }
   return { keep: true };
 }

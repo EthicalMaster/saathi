@@ -9,14 +9,22 @@ import {
 } from '../../src/main/voice/autoVoice';
 
 describe('Stage 4 Auto Voice Mode, Filters, Echo Gate & Stop Controls', () => {
-  it('filters Whisper silence hallucinations and tiny <400ms blips', () => {
+  it('filters Whisper silence hallucinations, keyboard-noise artifacts, and tiny <400ms blips', () => {
     expect(filterWhisperHallucination({ text: 'thank you', durationMs: 1200 }).keep).toBe(false);
     expect(filterWhisperHallucination({ text: 'Thanks for watching.', durationMs: 1200 }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: '.', durationMs: 1200 }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: '...', durationMs: 1200 }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: 'Али! Али!', durationMs: 1200, language: 'auto' }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: "I I don't know.", durationMs: 1200 }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: "I don't know.", durationMs: 1200 }).keep).toBe(false);
     expect(filterWhisperHallucination({ text: 'open notepad', durationMs: 250 }).keep).toBe(false);
     expect(filterWhisperHallucination({ text: 'hello hello hello hello', durationMs: 1500 }).keep).toBe(false);
-    expect(filterWhisperHallucination({ text: 'open notepad', noSpeechProb: 0.85 }).keep).toBe(false);
-    expect(filterWhisperHallucination({ text: 'open notepad', avgLogProb: -1.6 }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: 'open notepad', noSpeechProb: 0.65 }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: 'open notepad', avgLogProb: -1.15 }).keep).toBe(false);
+    expect(filterWhisperHallucination({ text: 'open notepad', compressionRatio: 2.8 }).keep).toBe(false);
     expect(filterWhisperHallucination({ text: 'idle mein tic tac toe banao', durationMs: 1400, noSpeechProb: 0.1, avgLogProb: -0.2 }).keep).toBe(true);
+    expect(filterWhisperHallucination({ text: 'नोटपैड खोलो', durationMs: 1200, language: 'auto' }).keep).toBe(true);
+    expect(filterWhisperHallucination({ text: 'open notepad', durationMs: 900, noSpeechProb: 0.1, avgLogProb: -0.2, compressionRatio: 1.1 }).keep).toBe(true);
   });
 
   it('detects highest-priority stop/barge-in phrases in English, Hindi, and Hinglish', () => {

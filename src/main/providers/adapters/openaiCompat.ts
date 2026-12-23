@@ -456,6 +456,7 @@ export class OpenAICompatAdapter implements ProviderAdapter {
       const blob = new Blob([Buffer.from(audio.data)], { type: audio.mimeType });
       form.append('file', blob, audio.filename ?? 'audio.wav');
       form.append('model', opts?.model ?? this.defaultTranscribeModel);
+      form.append('response_format', 'verbose_json');
       if (opts?.language && opts.language !== 'auto') {
         const lang = opts.language === 'hinglish' ? 'hi' : opts.language;
         form.append('language', lang);
@@ -474,10 +475,33 @@ export class OpenAICompatAdapter implements ProviderAdapter {
         const text = await res.text().catch(() => '');
         throw classifyHttpError(this.id, res.status, text, res.headers.get('retry-after'));
       }
-      const data = (await res.json()) as { text?: string; language?: string };
+      const data = (await res.json()) as {
+        text?: string;
+        language?: string;
+        segments?: Array<{
+          no_speech_prob?: number;
+          avg_logprob?: number;
+          compression_ratio?: number;
+        }>;
+      };
+      const segments = Array.isArray(data.segments) ? data.segments : [];
+      const noSpeechVals = segments
+        .map((s) => s.no_speech_prob)
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      const logProbVals = segments
+        .map((s) => s.avg_logprob)
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      const compVals = segments
+        .map((s) => s.compression_ratio)
+        .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+      const avg = (arr: number[]) =>
+        arr.length > 0 ? arr.reduce((a, b) => a + b, 0) / arr.length : undefined;
       return {
         text: data.text ?? '',
         language: data.language ?? opts?.language,
+        noSpeechProb: avg(noSpeechVals),
+        avgLogProb: avg(logProbVals),
+        compressionRatio: compVals.length > 0 ? Math.max(...compVals) : undefined,
         providerId: this.id,
         model: opts?.model ?? this.defaultTranscribeModel,
       };

@@ -84,6 +84,56 @@ const audioDiagnostics: AudioSegmentDiagnostic[] = [];
 const pendingPlaybacks = new Map<string, (rms: number) => void>();
 let activePartialAbort: AbortController | null = null;
 let currentVoiceSessionId = 0;
+let voiceCaptureActive = false;
+let voiceCaptureSource: 'dashboard' | 'floating' | 'unknown' = 'unknown';
+let currentAgentPhase: AgentStatusEvent['phase'] = 'idle';
+let killSwitchHotkey = 'Escape';
+let killSwitchRegistered = false;
+let onKillSwitchPressed: (() => void) | null = null;
+
+const ACTIVE_AGENT_PHASES = new Set<AgentStatusEvent['phase']>([
+  'listening',
+  'transcribing',
+  'thinking',
+  'observing',
+  'acting',
+  'verifying',
+  'speaking',
+  'awaiting_confirmation',
+]);
+
+function syncKillSwitchHotkey(): void {
+  const shouldBeActive = voiceCaptureActive || ACTIVE_AGENT_PHASES.has(currentAgentPhase);
+  if (shouldBeActive && !killSwitchRegistered && onKillSwitchPressed) {
+    try {
+      killSwitchRegistered = globalShortcut.register(killSwitchHotkey, onKillSwitchPressed);
+    } catch {
+      killSwitchRegistered = false;
+    }
+  } else if (!shouldBeActive && killSwitchRegistered) {
+    try {
+      globalShortcut.unregister(killSwitchHotkey);
+    } catch {
+      // Ignore unregister errors during shutdown
+    }
+    killSwitchRegistered = false;
+  }
+}
+
+function cancelActiveVoiceCapture(reason?: string): void {
+  if (!voiceCaptureActive && !activePartialAbort) return;
+  voiceCaptureActive = false;
+  voiceCaptureSource = 'unknown';
+  activePartialAbort?.abort();
+  activePartialAbort = null;
+  currentVoiceSessionId += 1;
+  audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'cancel');
+  broadcastPartialText({ text: '', isFinal: true });
+  if (reason) {
+    broadcastStatus({ phase: 'idle', message: reason });
+  }
+  syncKillSwitchHotkey();
+}
 
 function broadcastPartialText(payload: { text: string; isFinal: boolean; sessionId?: number }): void {
   mainWindow?.webContents.send(IPC_CHANNELS.VOICE_PARTIAL_TEXT, payload);
@@ -202,6 +252,8 @@ function createElectronCapturer(): ScreenCapturer {
 }
 
 function broadcastStatus(event: AgentStatusEvent): void {
+  currentAgentPhase = event.phase;
+  syncKillSwitchHotkey();
   mainWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, event);
   floatingWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, event);
 }
@@ -293,7 +345,16 @@ function createDashboardWindow(): BrowserWindow {
     void win.loadFile(path.join(__dirname, '../../dist/index.html'));
   }
 
+  win.on('minimize', () => {
+    if (voiceCaptureActive && voiceCaptureSource === 'dashboard') {
+      cancelActiveVoiceCapture('Mic stopped when window was minimized');
+    }
+  });
+
   win.on('closed', () => {
+    if (voiceCaptureActive && voiceCaptureSource === 'dashboard') {
+      cancelActiveVoiceCapture();
+    }
     mainWindow = null;
   });
   return win;
@@ -354,6 +415,9 @@ function createFloatingWindow(configStore?: ConfigStore): BrowserWindow {
   }
 
   win.on('closed', () => {
+    if (voiceCaptureActive && voiceCaptureSource === 'floating') {
+      cancelActiveVoiceCapture();
+    }
     floatingWindow = null;
   });
   return win;
@@ -612,6 +676,9 @@ async function bootstrap(): Promise<void> {
   const toggleFloating = () => {
     if (!floatingWindow) floatingWindow = createFloatingWindow(configStore);
     if (floatingWindow.isVisible()) {
+      if (voiceCaptureActive && voiceCaptureSource === 'floating') {
+        cancelActiveVoiceCapture('Mic stopped when bar was hidden');
+      }
       floatingWindow.hide();
     } else {
       floatingWindow.showInactive();
@@ -962,15 +1029,27 @@ async function bootstrap(): Promise<void> {
     },
   );
   ipcMain.handle(IPC_CHANNELS.VOICE_STOP, () => {
+    voiceCaptureActive = false;
+    voiceCaptureSource = 'unknown';
     activePartialAbort?.abort();
     activePartialAbort = null;
     currentVoiceSessionId += 1;
     tts.stop();
     sessions.stop();
     audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'cancel');
+    syncKillSwitchHotkey();
   });
-  ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, async (_e, mode: unknown) => {
+  ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, async (e, mode: unknown) => {
+    voiceCaptureActive = true;
+    voiceCaptureSource =
+      mainWindow && e.sender === mainWindow.webContents
+        ? 'dashboard'
+        : floatingWindow && e.sender === floatingWindow.webContents
+          ? 'floating'
+          : 'unknown';
+    syncKillSwitchHotkey();
     const win = await ensureAudioHostReady();
+    if (!voiceCaptureActive) return; // Cancelled while audioHost was loading
     win.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'start', typeof mode === 'string' ? mode : 'tap');
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_STOP_CAPTURE, () => {
@@ -1003,6 +1082,8 @@ async function bootstrap(): Promise<void> {
     });
     if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
     if (rec.filteredReason) {
+      voiceCaptureActive = false;
+      voiceCaptureSource = 'unknown';
       broadcastStatus({ phase: 'error', message: rec.filteredReason });
     }
   });
@@ -1048,7 +1129,7 @@ async function bootstrap(): Promise<void> {
         sessionId: z.number().int().min(0),
       })
       .parse(rawReq);
-    if (req.sessionId < currentVoiceSessionId) {
+    if (!voiceCaptureActive || req.sessionId < currentVoiceSessionId) {
       return { ok: false, text: '' };
     }
     currentVoiceSessionId = req.sessionId;
@@ -1061,16 +1142,24 @@ async function bootstrap(): Promise<void> {
     activePartialAbort = controller;
     const timer = setTimeout(() => controller.abort(), 3500);
     try {
+      const preferredLang = configStore.get().voice.preferredLanguage;
       const sttRes = await stt.transcribe(
         { data, mimeType: req.mimeType, filename: 'partial.webm' },
-        { language: configStore.get().voice.preferredLanguage, signal: controller.signal },
+        { language: preferredLang, signal: controller.signal },
       );
-      if (controller.signal.aborted || req.sessionId < currentVoiceSessionId) {
+      if (controller.signal.aborted || !voiceCaptureActive || req.sessionId < currentVoiceSessionId) {
         return { ok: false, text: '' };
       }
       const text = sttRes.transcript?.text?.trim() ?? '';
       if (!text) return { ok: false, text: '' };
-      const check = filterWhisperHallucination({ text, durationMs: 600 });
+      const check = filterWhisperHallucination({
+        text,
+        durationMs: 600,
+        noSpeechProb: sttRes.transcript?.noSpeechProb,
+        avgLogProb: sttRes.transcript?.avgLogProb,
+        compressionRatio: sttRes.transcript?.compressionRatio,
+        language: preferredLang,
+      });
       if (!check.keep) return { ok: false, text: '' };
       broadcastPartialText({ text, isFinal: false, sessionId: req.sessionId });
       return { ok: true, text };
@@ -1092,6 +1181,9 @@ async function bootstrap(): Promise<void> {
         sessionId: z.number().int().min(0).optional(),
       })
       .parse(rawReq);
+    const wasActive = voiceCaptureActive;
+    voiceCaptureActive = false;
+    voiceCaptureSource = 'unknown';
     activePartialAbort?.abort();
     activePartialAbort = null;
     if (req.sessionId !== undefined && req.sessionId >= currentVoiceSessionId) {
@@ -1099,6 +1191,7 @@ async function bootstrap(): Promise<void> {
     } else {
       currentVoiceSessionId += 1;
     }
+    syncKillSwitchHotkey();
     const lowMic = req.rmsLevel < Math.max(0.008, req.noiseFloor * 1.1);
     const speechDetected = !lowMic && req.durationMs >= 350;
     if (!speechDetected) {
@@ -1119,11 +1212,27 @@ async function bootstrap(): Promise<void> {
       broadcastStatus({ phase: 'idle', message: reason });
       return { ok: false, text: '', filteredReason: reason };
     }
+    if (!wasActive) {
+      const reason = 'Ignored unsolicited audio (no active mic capture)';
+      audioDiagnostics.unshift({
+        id: `seg_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        durationMs: req.durationMs,
+        rmsLevel: req.rmsLevel,
+        noiseFloor: req.noiseFloor,
+        speechDetected: false,
+        sttText: '',
+        filteredReason: reason,
+      });
+      if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+      return { ok: false, text: '', filteredReason: reason };
+    }
 
     broadcastStatus({ phase: 'transcribing', message: 'Processing speech…' });
+    const preferredLang = configStore.get().voice.preferredLanguage;
     const sttRes = await stt.transcribe(
       { data: Buffer.from(req.audioBase64, 'base64'), mimeType: req.mimeType, filename: 'orb.webm' },
-      { language: configStore.get().voice.preferredLanguage },
+      { language: preferredLang },
     );
     const text = sttRes.transcript?.text?.trim() ?? '';
     if (isVoiceStopPhrase(text)) {
@@ -1133,7 +1242,14 @@ async function bootstrap(): Promise<void> {
       broadcastStatus({ phase: 'aborted', message: 'Stopped' });
       return { ok: true, text, filteredReason: 'stop-word' };
     }
-    const check = filterWhisperHallucination({ text, durationMs: req.durationMs });
+    const check = filterWhisperHallucination({
+      text,
+      durationMs: req.durationMs,
+      noSpeechProb: sttRes.transcript?.noSpeechProb,
+      avgLogProb: sttRes.transcript?.avgLogProb,
+      compressionRatio: sttRes.transcript?.compressionRatio,
+      language: preferredLang,
+    });
     if (!check.keep) {
       audioDiagnostics.unshift({
         id: `seg_${Date.now()}`,
@@ -1182,6 +1298,9 @@ async function bootstrap(): Promise<void> {
     floatingWindow.showInactive();
   });
   ipcMain.handle(IPC_CHANNELS.FLOATING_HIDE, () => {
+    if (voiceCaptureActive && voiceCaptureSource === 'floating') {
+      cancelActiveVoiceCapture('Mic stopped when bar was hidden');
+    }
     if (isDebugRigEnabled()) debugRig.recordEvent('widget:hidden');
     floatingWindow?.hide();
   });
@@ -1332,15 +1451,17 @@ async function bootstrap(): Promise<void> {
     mainWindow.focus();
   });
 
-  // Global hotkeys
+  // Global hotkeys (kill switch Escape is ONLY registered dynamically while capture/task/TTS is active)
   const hotkeys = configStore.get().hotkeys;
+  killSwitchHotkey = hotkeys.killSwitch;
+  onKillSwitchPressed = () => {
+    cancelActiveVoiceCapture();
+    tts.stop();
+    sessions.stop();
+  };
   try {
     globalShortcut.register(hotkeys.floatingBar, toggleFloating);
     globalShortcut.register(hotkeys.pushToTalk, () => pttEngine.trigger());
-    globalShortcut.register(hotkeys.killSwitch, () => {
-      tts.stop();
-      sessions.stop();
-    });
   } catch (err) {
     logger.warn({ err }, 'One or more global shortcuts failed to register');
   }
