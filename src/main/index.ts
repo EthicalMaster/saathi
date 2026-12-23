@@ -626,6 +626,22 @@ async function bootstrap(): Promise<void> {
     router,
     getDriver,
     getConfig: () => configStore.get(),
+    onUiAction: (action) => {
+      if (action === 'open_dashboard') {
+        if (!mainWindow) mainWindow = createDashboardWindow();
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        return { ok: true, message: 'Opened Saathi Dashboard.' };
+      }
+      if (action === 'hide_bar') {
+        floatingWindow?.hide();
+        return { ok: true, message: 'Hidden floating bar.' };
+      }
+      if (!floatingWindow) floatingWindow = createFloatingWindow(configStore);
+      floatingWindow.showInactive();
+      return { ok: true, message: 'Showing floating bar.' };
+    },
     onStatus: (evt) => {
       broadcastStatus(evt);
       if ((evt.phase === 'done' || evt.phase === 'error') && configStore.get().voice.ttsEnabled) {

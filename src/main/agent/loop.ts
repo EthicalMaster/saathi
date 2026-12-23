@@ -38,6 +38,7 @@ export interface AgentLoopDependencies {
   onAudit?: (entry: ActionAuditEntry) => void;
   onStep?: (entry: AgentStepLogEntry) => void;
   onConfirm?: ConfirmationHandler;
+  onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
 }
 
 let taskSeq = 0;
@@ -170,6 +171,57 @@ export class AgentLoop {
           intentName = matched.intentName;
           lastProviderId = matched.providerId ?? 'intent-router';
           lastModelId = matched.modelId ?? matched.source;
+
+          // Conversational reply (never takes a screenshot or touches the desktop)
+          if (matched.kind === 'chat' || matched.intentName === 'chat') {
+            const replyText = matched.reply?.trim() || 'Got it.';
+            const verdict = 'Done (Chat)';
+            this.emit({
+              phase: 'done',
+              message: replyText,
+              taskId,
+              step: 0,
+              maxSteps: 0,
+              driverMode,
+              executionPath,
+              providerId: lastProviderId,
+              modelId: lastModelId,
+            });
+            return makeSummary('completed', replyText, verdict, 0);
+          }
+
+          // Internal Saathi UI actions (never invoke OS open_app("dashboard"))
+          if (
+            matched.intentName === 'open_saathi_dashboard' ||
+            matched.intentName === 'hide_saathi_bar' ||
+            matched.intentName === 'show_saathi_bar'
+          ) {
+            const uiAct =
+              matched.intentName === 'open_saathi_dashboard'
+                ? 'open_dashboard'
+                : matched.intentName === 'hide_saathi_bar'
+                  ? 'hide_bar'
+                  : 'show_bar';
+            const uiRes = this.deps.onUiAction
+              ? this.deps.onUiAction(uiAct)
+              : { ok: true, message: uiAct === 'open_dashboard' ? 'Opened Saathi Dashboard.' : 'Updated floating bar.' };
+            steps = 1;
+            recordStep(matched.intentName, uiRes.ok, uiRes.message);
+            const verdict = uiRes.ok ? 'Done (Saathi UI)' : 'Failed (Saathi UI)';
+            this.emit({
+              phase: uiRes.ok ? 'done' : 'error',
+              message: `${verdict}: ${uiRes.message}`,
+              taskId,
+              step: 1,
+              maxSteps: 1,
+              driverMode,
+              executionPath,
+              providerId: lastProviderId,
+              modelId: lastModelId,
+            });
+            return makeSummary(uiRes.ok ? 'completed' : 'failed', uiRes.message, verdict, 1);
+          }
+
           steps = 1;
 
           const risk = classifyRisk(matched.tool, cfg.safety, {
@@ -267,9 +319,15 @@ export class AgentLoop {
           }
 
           const verdict = fastRes.ok ? `Done (${driverMode})` : `Failed (${driverMode})`;
+          const finalMsg =
+            !fastRes.ok &&
+            matched.tool.name === 'open_app' &&
+            /could not find application/i.test(fastRes.message)
+              ? `${fastRes.message} Try saying "search ${matched.tool.args.name} on google" or "open ${matched.tool.args.name} website" if it is a web service.`
+              : fastRes.message;
           this.emit({
             phase: fastRes.ok ? 'done' : 'error',
-            message: `${verdict}: ${fastRes.message}`,
+            message: `${verdict}: ${finalMsg}`,
             taskId,
             step: 1,
             maxSteps: 1,
@@ -278,7 +336,7 @@ export class AgentLoop {
             providerId: lastProviderId,
             modelId: lastModelId,
           });
-          return makeSummary(fastRes.ok ? 'completed' : 'failed', fastRes.message, verdict, 1);
+          return makeSummary(fastRes.ok ? 'completed' : 'failed', finalMsg, verdict, 1);
         }
       }
 

@@ -23,6 +23,7 @@ export class AgentSessionManager {
     getDriver?: () => DesktopDriver;
     getConfig: () => AppConfig;
     onStatus?: (event: AgentStatusEvent) => void;
+    onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
   }) {
     this.loop = new AgentLoop({
       router: options.router,
@@ -30,6 +31,7 @@ export class AgentSessionManager {
       getDriver: options.getDriver,
       getConfig: options.getConfig,
       onStatus: options.onStatus,
+      onUiAction: options.onUiAction,
       onAudit: (entry) => {
         this.audit.unshift(entry);
         if (this.audit.length > 300) this.audit.pop();

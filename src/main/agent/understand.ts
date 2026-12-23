@@ -132,7 +132,11 @@ export function understandByRules(
   rawCommand: string,
   context?: SessionContextStore,
 ): TaskSpec {
-  const normalized = normalizeSttNoise(rawCommand);
+  const withoutWake = rawCommand
+    .trim()
+    .replace(/^(?:(?:hey|ok|okay|hi|hello|yo)\s+)?(?:saathi|साथी)(?:[,:.\s-]+|$)|^(?:ओके|हे|हैलो)\s+साथी(?:[,:.\s-]+|$)/i, '')
+    .trim();
+  const normalized = normalizeSttNoise(withoutWake || rawCommand);
   const lower = normalized.toLowerCase();
   const language = detectRequestLanguage(normalized);
   let targetApp = detectTargetApp(normalized);

@@ -35,3 +35,16 @@ Every bug, console error, CSP warning, or slowdown discovered during the Final L
 - **Active capture gate & minimize/hide cancel (`src/main/index.ts`)**: `VOICE_AUDIO_SUBMIT` and `VOICE_PARTIAL_TRANSCRIBE` strictly refuse unsolicited/stale submissions when `voiceCaptureActive` is false (keeping low/short diagnostics intact). Minimizing Dashboard cancels Dashboard-started capture; hiding floating bar cancels floating-started capture.
 - **Scoped global `Escape` kill switch (`src/main/index.ts`)**: Registered `Escape` dynamically only while voice capture, TTS playback, or an agent task is active, and immediately unregistered it when idle so normal `Esc` keys in other Windows apps are never swallowed.
 - **Regression tests**: Added exact journal strings (`"."`, `"Али! Али!"`, `"I I don't know."`, `"I don't know."`, plus confidence/compression checks and Devanagari/Hinglish pass checks) to `test/unit/stage4Voice.test.ts`.
+
+## Prompt Routing & 3-Way Decision Refinements (2026-12-23)
+- **Root causes observed in `20:50–22:27 IST` journals**:
+  - `"youtube बन करो"` (Whisper homophone for `"बंद"`) missed rule matching and was misrouted by the text LLM to `web_search("youtube")` instead of closing YouTube.
+  - `"scroll down"` and `"स्क्रोल करो"` fell through to slow `path:vision` (38s+) instead of fast `scroll`.
+  - `"open dashboard"` attempted OS `open_app("dashboard")` instead of opening Saathi's own Dashboard window.
+  - `"IITM ki official website kholo"` and `"open website official IIT madras website"` failed in `open_app`; `"Google me jakar IITM ki official website click karo or Login page open karo"` flattened Hinglish action verbs into `?q=`.
+  - `"Amazing."` and `"Good evening..."` fell into `path:vision` instead of answering concisely in chat.
+- **Fixes (`src/main/agent/intentRouter.ts`, `loop.ts`, `session.ts`, `prompts.ts`, `understand.ts`, `src/main/index.ts`)**:
+  - Implemented clean 3-way routing (`tool` | `chat` | `vision`) with wake-word prefix stripping (`normalizeCommandForRouting`), markdown-fenced JSON extraction, and a safety guard preventing close/stop prompts from ever being mapped to `open_app`/`web_search`.
+  - Added deterministic fast-path rules for `scroll` (EN/HI/Hinglish), `open_saathi_dashboard` / `hide_saathi_bar`, Devanagari/STT close & open variants (`बन करो`, `बन्द करो`, `खोल दो`, `ओपन करो`), website cue -> cleaned `web_search`, multi-step click/login/install fallthrough to `vision`, and zero-screenshot conversational `chat` replies.
+  - Added actionable missing-app fallback wording in `loop.ts` and a conversational no-action rule in `prompts.ts`.
+  - Added regression tests covering all real journal failures in `test/unit/intentRouter.test.ts`.

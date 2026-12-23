@@ -51,16 +51,95 @@ describe('Intent Router (fast path EN/HI/Hinglish)', () => {
     ['sleep pc', 'sleep_pc'],
     ['नया टैब', 'new_tab'],
     ['सेटिंग्स खोलो', 'open_settings'],
-  ])('matches "%s" -> %s', (command, expectedTool) => {
+    ['youtube बन करो', 'close_app'],
+    ['youtube बंद करो', 'close_app'],
+    ['scroll down', 'scroll'],
+    ['scroll up', 'scroll'],
+    ['स्क्रोल करो', 'scroll'],
+    ['ऊपर स्क्रोल करो', 'scroll'],
+    ['open dashboard', 'open_saathi_dashboard'],
+    ['dashboard kholo', 'open_saathi_dashboard'],
+    ['IITM ki official website kholo', 'web_search'],
+    ['open website official IIT madras website', 'web_search'],
+    ['okay saathi open chrome and search for best pc games of year 2026', 'web_search'],
+  ])('matches "%s" -> %s', (command, expectedIntentOrTool) => {
     const match = matchRuleIntent(command);
-    expect(match?.tool.name).toBe(expectedTool);
+    expect(match?.intentName === expectedIntentOrTool || match?.tool.name === expectedIntentOrTool).toBe(true);
     expect(match?.source).toBe('rules');
   });
 
-  it('falls through multi-step UI commands to the vision loop', () => {
+  it('cleans website queries and keeps Devanagari/Hinglish scroll direction accurate', () => {
+    const iitm = matchRuleIntent('IITM ki official website kholo');
+    expect(iitm?.tool.name).toBe('web_search');
+    if (iitm?.tool.name === 'web_search') {
+      expect(iitm.tool.args.query).toBe('IITM official website');
+    }
+
+    const iitMadras = matchRuleIntent('open website official IIT madras website');
+    expect(iitMadras?.tool.name).toBe('web_search');
+    if (iitMadras?.tool.name === 'web_search') {
+      expect(iitMadras.tool.args.query).toBe('official IIT madras website');
+    }
+
+    const down = matchRuleIntent('स्क्रोल करो');
+    expect(down?.tool.name).toBe('scroll');
+    if (down?.tool.name === 'scroll') expect(down.tool.args.direction).toBe('down');
+
+    const up = matchRuleIntent('ऊपर स्क्रोल करो');
+    expect(up?.tool.name).toBe('scroll');
+    if (up?.tool.name === 'scroll') expect(up.tool.args.direction).toBe('up');
+  });
+
+  it('falls through multi-step UI, click/login web flows, and install commands to vision loop', () => {
     expect(matchRuleIntent('open notepad and type hello from saathi')).toBeNull();
     expect(matchRuleIntent('calculator kholo aur 25 guna 4 karo')).toBeNull();
     expect(matchRuleIntent('Notepad kholo aur likho: kal meeting 10 baje hai')).toBeNull();
+    expect(matchRuleIntent('Google me jakar IITM ki official website click karo or Login page open karo')).toBeNull();
+    expect(matchRuleIntent('install spotify')).toBeNull();
+  });
+
+  it('handles conversational remarks with chat reply and ZERO screenshots', async () => {
+    const driver = new MockDesktopDriver();
+    const shotSpy = vi.spyOn(driver, 'screenshot');
+    const cfg = getDefaultConfig();
+    cfg.allowMockProvider = true;
+    const router = new ProviderRouter({
+      adapters: new Map<ProviderId, ProviderAdapter>([['mock', new MockAdapter()]]),
+      registry: new ModelRegistry(),
+      getConfig: () => cfg,
+    });
+    const loop = new AgentLoop({ router, driver, getConfig: () => cfg });
+
+    const hi = matchRuleIntent('नमस्ते');
+    expect(hi?.kind).toBe('chat');
+    expect(hi?.reply).toMatch(/नमस्ते/);
+
+    const summary = await loop.run('Amazing.');
+    expect(summary.status).toBe('completed');
+    expect(summary.executionPath).toBe('fast');
+    expect(summary.verdict).toBe('Done (Chat)');
+    expect(summary.steps).toBe(0);
+    expect(shotSpy).not.toHaveBeenCalled();
+  });
+
+  it('routes open dashboard to internal Saathi UI handler with ZERO screenshots', async () => {
+    const driver = new MockDesktopDriver();
+    const shotSpy = vi.spyOn(driver, 'screenshot');
+    const uiSpy = vi.fn(() => ({ ok: true, message: 'Opened Saathi Dashboard.' }));
+    const cfg = getDefaultConfig();
+    cfg.allowMockProvider = true;
+    const router = new ProviderRouter({
+      adapters: new Map<ProviderId, ProviderAdapter>([['mock', new MockAdapter()]]),
+      registry: new ModelRegistry(),
+      getConfig: () => cfg,
+    });
+    const loop = new AgentLoop({ router, driver, getConfig: () => cfg, onUiAction: uiSpy });
+
+    const summary = await loop.run('open dashboard');
+    expect(summary.status).toBe('completed');
+    expect(summary.verdict).toBe('Done (Saathi UI)');
+    expect(uiSpy).toHaveBeenCalledWith('open_dashboard');
+    expect(shotSpy).not.toHaveBeenCalled();
   });
 
   it('runs fast-path intents directly with ZERO screenshots and records executionPath="fast"', async () => {
@@ -130,5 +209,49 @@ describe('Intent Router (fast path EN/HI/Hinglish)', () => {
     const match = await classifyIntentWithRouter('bahut shor ho raha hai chup karao', router);
     expect(match?.source).toBe('llm');
     expect(match?.tool.name).toBe('volume_mute');
+  });
+
+  it('parses fenced JSON chat responses and blocks LLM from turning close commands into web_search', async () => {
+    const fencedChat = new MockAdapter({
+      chatHandler: async (req) => ({
+        text: '```json\n{"action":"chat","reply":"Everything looks good here."}\n```',
+        toolCalls: [],
+        finishReason: 'stop',
+        model: req.model,
+        providerId: 'mock',
+      }),
+    });
+    const cfg = getDefaultConfig();
+    cfg.allowMockProvider = true;
+    const chatRouter = new ProviderRouter({
+      adapters: new Map<ProviderId, ProviderAdapter>([['mock', fencedChat]]),
+      registry: new ModelRegistry(),
+      getConfig: () => cfg,
+    });
+    const chatMatch = await classifyIntentWithRouter('you look busy today', chatRouter);
+    expect(chatMatch?.kind).toBe('chat');
+    expect(chatMatch?.reply).toBe('Everything looks good here.');
+
+    const badClose = new MockAdapter({
+      chatHandler: async (req) => ({
+        text: JSON.stringify({
+          action: 'tool',
+          useVision: false,
+          intentName: 'web_search',
+          tool: { name: 'web_search', args: { query: 'youtube', engine: 'google' } },
+        }),
+        toolCalls: [],
+        finishReason: 'stop',
+        model: req.model,
+        providerId: 'mock',
+      }),
+    });
+    const closeRouter = new ProviderRouter({
+      adapters: new Map<ProviderId, ProviderAdapter>([['mock', badClose]]),
+      registry: new ModelRegistry(),
+      getConfig: () => cfg,
+    });
+    const blocked = await classifyIntentWithRouter('please band kar do youtube tab', closeRouter);
+    expect(blocked).toBeNull();
   });
 });
