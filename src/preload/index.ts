@@ -106,6 +106,19 @@ const api: SaathiApi = {
   calibrateMic: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_CALIBRATE_MIC),
   speakSample: (req) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SPEAK_SAMPLE, req),
   submitAudioSegment: (req) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_AUDIO_SUBMIT, req),
+  transcribePartialAudio: (req) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_PARTIAL_TRANSCRIBE, req),
+  onVoicePartialText: (cb) => {
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      payload: { text: string; isFinal: boolean; sessionId?: number },
+    ) => {
+      cb(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.VOICE_PARTIAL_TEXT, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.VOICE_PARTIAL_TEXT, listener);
+    };
+  },
   reportAudioPlaybackDone: (requestId, rms) => {
     ipcRenderer.send(IPC_CHANNELS.VOICE_AUDIO_PLAYBACK_DONE, requestId, rms);
   },
@@ -124,7 +137,7 @@ const api: SaathiApi = {
   onCaptureControl: (cb) => {
     const listener = (
       _e: Electron.IpcRendererEvent,
-      action: 'start' | 'stop' | 'calibrate',
+      action: 'start' | 'stop' | 'cancel' | 'calibrate',
       mode?: string,
     ) => {
       cb(action, mode);

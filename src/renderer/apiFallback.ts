@@ -385,6 +385,8 @@ export function createBrowserFallbackApi(): SaathiApi {
       voiceUsed: { engine: 'none', voice: 'preview', lang: req.lang, persona: req.persona ?? 'saathi-pro' },
     }),
     submitAudioSegment: async () => ({ ok: false, text: '', filteredReason: 'Browser preview mode' }),
+    transcribePartialAudio: async () => ({ ok: false, text: '' }),
+    onVoicePartialText: () => () => undefined,
     reportAudioPlaybackDone: () => undefined,
     onPlayAudio: () => () => undefined,
     onCaptureControl: () => () => undefined,

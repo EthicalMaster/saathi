@@ -2,9 +2,23 @@ import { useEffect, useRef } from 'react';
 import type { SaathiApi } from '@shared/ipc';
 
 /**
+ * Convert raw bytes to base64 in 8KB chunks (avoids stack limits on long recordings).
+ */
+function uint8ToBase64(bytes: Uint8Array): string {
+  const chunkSize = 8192;
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    bin += String.fromCharCode(...slice);
+  }
+  return btoa(bin);
+}
+
+/**
  * Hidden single audio host window (`#audio-host`, Phase 5 Stage 2.1 & 3.2).
- * Owns microphone capture, VAD/level metering, 3s noise-floor calibration,
- * STT upload, and Web Audio TTS playback with real AnalyserNode RMS reporting.
+ * Owns microphone capture, VAD/level metering, rolling partial STT snapshots
+ * for live word-by-word typing, 3s noise-floor calibration, final STT upload,
+ * and Web Audio TTS playback with real AnalyserNode RMS reporting.
  * Floating widget and Dashboard are thin IPC controllers.
  */
 export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
@@ -12,17 +26,31 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
+  const partialTimerRef = useRef<number | null>(null);
   const speakingRef = useRef(false);
   const peakRmsRef = useRef(0);
   const captureStartRef = useRef(0);
   const noiseFloorRef = useRef(0.006);
   const playbackCtxRef = useRef<AudioContext | null>(null);
+  const sessionIdRef = useRef(0);
+  const discardSessionRef = useRef<number | null>(null);
+  const speechSeenRef = useRef(false);
+  const partialInFlightRef = useRef(false);
+  const lastPartialBytesRef = useRef(0);
+  const partialCountRef = useRef(0);
 
   useEffect(() => {
-    const stopCaptureInternal = () => {
+    const stopCaptureInternal = (discard = false) => {
+      if (discard) {
+        discardSessionRef.current = sessionIdRef.current;
+      }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
+      }
+      if (partialTimerRef.current !== null) {
+        window.clearInterval(partialTimerRef.current);
+        partialTimerRef.current = null;
       }
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         recorderRef.current.stop();
@@ -36,7 +64,14 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
 
     const startCapture = async () => {
       if (speakingRef.current) return; // Echo gate while TTS is playing
-      stopCaptureInternal();
+      stopCaptureInternal(true);
+      const mySessionId = sessionIdRef.current + 1;
+      sessionIdRef.current = mySessionId;
+      speechSeenRef.current = false;
+      partialInFlightRef.current = false;
+      lastPartialBytesRef.current = 0;
+      partialCountRef.current = 0;
+
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         api.recordAudioSegmentDiagnostic({
           durationMs: 0,
@@ -50,12 +85,27 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
       }
       try {
         const cfg = await api.getConfig();
-        if (cfg.voice.muted) return;
+        if (mySessionId !== sessionIdRef.current) return;
+        if (cfg.voice.muted) {
+          api.recordAudioSegmentDiagnostic({
+            durationMs: 0,
+            rmsLevel: 0,
+            noiseFloor: noiseFloorRef.current,
+            speechDetected: false,
+            sttText: '',
+            filteredReason: 'Microphone is muted',
+          });
+          return;
+        }
         noiseFloorRef.current = cfg.voice.noiseFloor ?? 0.006;
 
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: cfg.voice.micDeviceId ? { deviceId: { exact: cfg.voice.micDeviceId } } : true,
         });
+        if (mySessionId !== sessionIdRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
         streamRef.current = stream;
         peakRmsRef.current = 0;
         captureStartRef.current = Date.now();
@@ -63,11 +113,19 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
         if (typeof AudioContext !== 'undefined') {
           const ctx = new AudioContext();
           audioCtxRef.current = ctx;
+          if (ctx.state === 'suspended') await ctx.resume();
           const analyser = ctx.createAnalyser();
           analyser.fftSize = 256;
           ctx.createMediaStreamSource(stream).connect(analyser);
           const buf = new Uint8Array(analyser.frequencyBinCount);
+          const speechThresh = Math.max(
+            0.009,
+            Math.min(0.04, Math.max(noiseFloorRef.current * 1.8, (cfg.voice.vadThreshold ?? 0.015) * 0.7)),
+          );
+          let lastSpeechAt = Date.now();
+          const startedAt = Date.now();
           const tick = () => {
+            if (!streamRef.current || mySessionId !== sessionIdRef.current) return;
             analyser.getByteTimeDomainData(buf);
             let sum = 0;
             for (let i = 0; i < buf.length; i++) {
@@ -76,7 +134,21 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
             }
             const rms = Math.sqrt(sum / buf.length);
             if (rms > peakRmsRef.current) peakRmsRef.current = rms;
-            api.emitAudioLevel(Math.min(1, rms * 6), 'mic');
+            if (rms >= speechThresh) {
+              speechSeenRef.current = true;
+              lastSpeechAt = Date.now();
+            }
+            api.emitAudioLevel(Math.min(1, rms * 10), 'mic');
+            const now = Date.now();
+            // Auto-stop cleanly after end-of-speech silence (~1.1s), 7s pure silence, or 12s safety cap
+            if (
+              (speechSeenRef.current && now - lastSpeechAt >= 1100 && now - startedAt >= 700) ||
+              (!speechSeenRef.current && now - startedAt >= 7000) ||
+              now - startedAt >= 12000
+            ) {
+              stopCaptureInternal(false);
+              return;
+            }
             rafRef.current = requestAnimationFrame(tick);
           };
           rafRef.current = requestAnimationFrame(tick);
@@ -84,28 +156,79 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
 
         const recorder = new MediaRecorder(stream);
         recorderRef.current = recorder;
-        const chunks: BlobPart[] = [];
+        const chunks: Blob[] = [];
         recorder.ondataavailable = (ev) => {
           if (ev.data.size > 0) chunks.push(ev.data);
         };
         recorder.onstop = () => {
+          if (discardSessionRef.current === mySessionId) {
+            discardSessionRef.current = null;
+            return;
+          }
           void (async () => {
             const durationMs = Math.max(0, Date.now() - captureStartRef.current);
             const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
             const arr = new Uint8Array(await blob.arrayBuffer());
-            let bin = '';
-            for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i] ?? 0);
             await api.submitAudioSegment({
-              audioBase64: btoa(bin),
+              audioBase64: uint8ToBase64(arr),
               mimeType: blob.type || 'audio/webm',
               durationMs,
               rmsLevel: Number(peakRmsRef.current.toFixed(4)),
               noiseFloor: noiseFloorRef.current,
+              sessionId: mySessionId,
             });
           })();
         };
-        recorder.start();
-        api.debugRecordEvent('audioHost:captureStarted', { muted: false });
+        // 600ms timeslice ensures chunk[0] carries the WebM header so rolling snapshots are playable
+        recorder.start(600);
+
+        partialTimerRef.current = window.setInterval(() => {
+          if (
+            mySessionId !== sessionIdRef.current ||
+            !recorderRef.current ||
+            recorderRef.current.state !== 'recording'
+          ) {
+            if (partialTimerRef.current !== null) {
+              window.clearInterval(partialTimerRef.current);
+              partialTimerRef.current = null;
+            }
+            return;
+          }
+          if (
+            !speechSeenRef.current ||
+            partialInFlightRef.current ||
+            partialCountRef.current >= 10 ||
+            chunks.length === 0
+          ) {
+            return;
+          }
+          const totalBytes = chunks.reduce((acc, c) => acc + c.size, 0);
+          if (totalBytes <= lastPartialBytesRef.current + 800) return;
+          lastPartialBytesRef.current = totalBytes;
+          partialCountRef.current += 1;
+          partialInFlightRef.current = true;
+          const mimeType = recorder.mimeType || 'audio/webm';
+          const snapshot = new Blob(chunks, { type: mimeType });
+          void (async () => {
+            try {
+              const arr = new Uint8Array(await snapshot.arrayBuffer());
+              if (mySessionId !== sessionIdRef.current) return;
+              await api.transcribePartialAudio({
+                audioBase64: uint8ToBase64(arr),
+                mimeType,
+                sessionId: mySessionId,
+              });
+            } catch {
+              // Silent on partial errors; final utterance submit handles errors cleanly
+            } finally {
+              if (mySessionId === sessionIdRef.current) {
+                partialInFlightRef.current = false;
+              }
+            }
+          })();
+        }, 750);
+
+        api.debugRecordEvent('audioHost:captureStarted', { muted: false, sessionId: mySessionId });
       } catch (err) {
         api.recordAudioSegmentDiagnostic({
           durationMs: 0,
@@ -158,7 +281,8 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
 
     const unsubCapture = api.onCaptureControl((action) => {
       if (action === 'start') void startCapture();
-      else if (action === 'stop') stopCaptureInternal();
+      else if (action === 'stop') stopCaptureInternal(false);
+      else if (action === 'cancel') stopCaptureInternal(true);
       else if (action === 'calibrate') void runCalibration();
     });
 
@@ -214,7 +338,7 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
     return () => {
       unsubCapture();
       unsubPlay();
-      stopCaptureInternal();
+      stopCaptureInternal(true);
     };
   }, [api]);
 

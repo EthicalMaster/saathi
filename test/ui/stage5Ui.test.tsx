@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createBrowserFallbackApi } from '../../src/renderer/apiFallback';
 import { Dashboard } from '../../src/renderer/components/Dashboard';
@@ -27,18 +27,85 @@ describe('Phase 5 Orb & Minimal Dashboard UI', () => {
       expect(startCapSpy).toHaveBeenCalledWith('tap');
     });
 
-    // Double-click expands to 380x56 single-row bar
+    // Double-click expands to 380x56 single-row bar while carrying active listening state
     fireEvent.doubleClick(orb);
     await waitFor(() => {
       expect(expandSpy).toHaveBeenCalledWith(true);
     });
+    expect(screen.getByRole('button', { name: 'Stop listening' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Listening/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop voice and task' }));
     expect(stopSpy).toHaveBeenCalledTimes(1);
 
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Start listening' })).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByRole('button', { name: 'Minimize to orb' }));
     await waitFor(() => {
       expect(expandSpy).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it('FloatingBar shows live listening equalizer animation and types partial transcript live', async () => {
+    const api = createBrowserFallbackApi();
+    let emitPartial: ((p: { text: string; isFinal: boolean; sessionId?: number }) => void) | null = null;
+    let emitLevel: ((lvl: number, src: 'mic' | 'tts') => void) | null = null;
+    let syncExpanded: ((exp: boolean) => void) | null = null;
+
+    vi.spyOn(api, 'onVoicePartialText').mockImplementation((cb) => {
+      emitPartial = cb;
+      return () => {
+        emitPartial = null;
+      };
+    });
+    vi.spyOn(api, 'onVoiceAudioLevel').mockImplementation((cb) => {
+      emitLevel = cb;
+      return () => {
+        emitLevel = null;
+      };
+    });
+    vi.spyOn(api, 'onWidgetExpandedSync').mockImplementation((cb) => {
+      syncExpanded = cb;
+      return () => {
+        syncExpanded = null;
+      };
+    });
+
+    const { container } = render(
+      <FloatingBar
+        api={api}
+        status={{ phase: 'idle', message: 'Ready' }}
+        onStatusChange={() => undefined}
+      />,
+    );
+
+    act(() => {
+      syncExpanded?.(true);
+    });
+
+    const speakBtn = screen.getByRole('button', { name: 'Start listening' });
+    fireEvent.click(speakBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Stop listening' })).toHaveClass('w-orb-listening');
+    });
+    expect(container.querySelector('.w-bar-root.w-bar-listening')).toBeInTheDocument();
+    expect(container.querySelectorAll('.w-eq-bar')).toHaveLength(3);
+    expect(container.querySelector('.w-level-strip-fill')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Listening…')).toBeInTheDocument();
+
+    act(() => {
+      emitLevel?.(0.55, 'mic');
+    });
+    expect(screen.getByPlaceholderText('Hearing you…')).toBeInTheDocument();
+
+    act(() => {
+      emitPartial?.({ text: 'open notepad', isFinal: true, sessionId: 1 });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('textbox', { name: 'Command input' })).toHaveValue('open notepad');
     });
   });
 

@@ -82,6 +82,31 @@ let floatingPos = { x: 0, y: 0 };
 const debugRig = new DebugRigLog();
 const audioDiagnostics: AudioSegmentDiagnostic[] = [];
 const pendingPlaybacks = new Map<string, (rms: number) => void>();
+let activePartialAbort: AbortController | null = null;
+let currentVoiceSessionId = 0;
+
+function broadcastPartialText(payload: { text: string; isFinal: boolean; sessionId?: number }): void {
+  mainWindow?.webContents.send(IPC_CHANNELS.VOICE_PARTIAL_TEXT, payload);
+  floatingWindow?.webContents.send(IPC_CHANNELS.VOICE_PARTIAL_TEXT, payload);
+}
+
+async function ensureAudioHostReady(): Promise<BrowserWindow> {
+  if (!audioHostWindow || audioHostWindow.isDestroyed()) {
+    audioHostWindow = createAudioHostWindow();
+  }
+  const win = audioHostWindow;
+  if (win.webContents.isLoading()) {
+    await new Promise<void>((resolve) => {
+      const done = () => resolve();
+      const timer = setTimeout(done, 4000);
+      win.webContents.once('did-finish-load', () => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
+  return win;
+}
 
 function getModeSize(mode: 'orb' | 'bar' | 'drawer'): { width: number; height: number } {
   if (mode === 'orb') return { width: WIDGET_GEOMETRY.orb.width, height: WIDGET_GEOMETRY.orb.height };
@@ -937,15 +962,20 @@ async function bootstrap(): Promise<void> {
     },
   );
   ipcMain.handle(IPC_CHANNELS.VOICE_STOP, () => {
+    activePartialAbort?.abort();
+    activePartialAbort = null;
+    currentVoiceSessionId += 1;
     tts.stop();
     sessions.stop();
-    audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'stop');
+    audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'cancel');
   });
-  ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, (_e, mode: unknown) => {
-    if (!audioHostWindow || audioHostWindow.isDestroyed()) audioHostWindow = createAudioHostWindow();
-    audioHostWindow.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'start', typeof mode === 'string' ? mode : 'tap');
+  ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, async (_e, mode: unknown) => {
+    const win = await ensureAudioHostReady();
+    win.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'start', typeof mode === 'string' ? mode : 'tap');
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_STOP_CAPTURE, () => {
+    activePartialAbort?.abort();
+    activePartialAbort = null;
     audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'stop');
   });
   ipcMain.on(IPC_CHANNELS.VOICE_AUDIO_LEVEL, (_e, level: unknown, source: unknown) => {
@@ -972,6 +1002,9 @@ async function bootstrap(): Promise<void> {
       timestamp: new Date().toISOString(),
     });
     if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+    if (rec.filteredReason) {
+      broadcastStatus({ phase: 'error', message: rec.filteredReason });
+    }
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_DIAGNOSTICS_GET, () => [...audioDiagnostics]);
   ipcMain.handle(IPC_CHANNELS.VOICE_CALIBRATE_MIC, () => {
@@ -1007,6 +1040,47 @@ async function bootstrap(): Promise<void> {
       voiceUsed: res.voiceUsed,
     };
   });
+  ipcMain.handle(IPC_CHANNELS.VOICE_PARTIAL_TRANSCRIBE, async (_e, rawReq: unknown) => {
+    const req = z
+      .object({
+        audioBase64: z.string(),
+        mimeType: z.string().default('audio/webm'),
+        sessionId: z.number().int().min(0),
+      })
+      .parse(rawReq);
+    if (req.sessionId < currentVoiceSessionId) {
+      return { ok: false, text: '' };
+    }
+    currentVoiceSessionId = req.sessionId;
+    const data = Buffer.from(req.audioBase64, 'base64');
+    if (data.byteLength < 500) {
+      return { ok: false, text: '' };
+    }
+    activePartialAbort?.abort();
+    const controller = new AbortController();
+    activePartialAbort = controller;
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const sttRes = await stt.transcribe(
+        { data, mimeType: req.mimeType, filename: 'partial.webm' },
+        { language: configStore.get().voice.preferredLanguage, signal: controller.signal },
+      );
+      if (controller.signal.aborted || req.sessionId < currentVoiceSessionId) {
+        return { ok: false, text: '' };
+      }
+      const text = sttRes.transcript?.text?.trim() ?? '';
+      if (!text) return { ok: false, text: '' };
+      const check = filterWhisperHallucination({ text, durationMs: 600 });
+      if (!check.keep) return { ok: false, text: '' };
+      broadcastPartialText({ text, isFinal: false, sessionId: req.sessionId });
+      return { ok: true, text };
+    } catch {
+      return { ok: false, text: '' };
+    } finally {
+      clearTimeout(timer);
+      if (activePartialAbort === controller) activePartialAbort = null;
+    }
+  });
   ipcMain.handle(IPC_CHANNELS.VOICE_AUDIO_SUBMIT, async (_e, rawReq: unknown) => {
     const req = z
       .object({
@@ -1015,8 +1089,16 @@ async function bootstrap(): Promise<void> {
         durationMs: z.number().min(0),
         rmsLevel: z.number().min(0),
         noiseFloor: z.number().min(0),
+        sessionId: z.number().int().min(0).optional(),
       })
       .parse(rawReq);
+    activePartialAbort?.abort();
+    activePartialAbort = null;
+    if (req.sessionId !== undefined && req.sessionId >= currentVoiceSessionId) {
+      currentVoiceSessionId = req.sessionId + 1;
+    } else {
+      currentVoiceSessionId += 1;
+    }
     const lowMic = req.rmsLevel < Math.max(0.008, req.noiseFloor * 1.1);
     const speechDetected = !lowMic && req.durationMs >= 350;
     if (!speechDetected) {
@@ -1033,10 +1115,12 @@ async function bootstrap(): Promise<void> {
         lowMicWarning: lowMic,
       });
       if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
       broadcastStatus({ phase: 'idle', message: reason });
       return { ok: false, text: '', filteredReason: reason };
     }
 
+    broadcastStatus({ phase: 'transcribing', message: 'Processing speech…' });
     const sttRes = await stt.transcribe(
       { data: Buffer.from(req.audioBase64, 'base64'), mimeType: req.mimeType, filename: 'orb.webm' },
       { language: configStore.get().voice.preferredLanguage },
@@ -1045,6 +1129,7 @@ async function bootstrap(): Promise<void> {
     if (isVoiceStopPhrase(text)) {
       tts.stop();
       sessions.stop();
+      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
       broadcastStatus({ phase: 'aborted', message: 'Stopped' });
       return { ok: true, text, filteredReason: 'stop-word' };
     }
@@ -1061,9 +1146,12 @@ async function bootstrap(): Promise<void> {
         filteredReason: check.reason,
       });
       if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
+      broadcastStatus({ phase: 'idle', message: `Didn't catch clear speech (${check.reason})` });
       return { ok: false, text, filteredReason: check.reason };
     }
 
+    broadcastPartialText({ text, isFinal: true, sessionId: req.sessionId });
     const summary = await hub.orchestrateCommand(text);
     audioDiagnostics.unshift({
       id: `seg_${Date.now()}`,

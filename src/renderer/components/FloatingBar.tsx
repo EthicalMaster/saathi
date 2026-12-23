@@ -38,6 +38,23 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
   const [ttsLevel, setTtsLevel] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [transientTip, setTransientTip] = useState<string | null>(null);
+  const [heardSpeech, setHeardSpeech] = useState(false);
+  const [voiceHint, setVoiceHint] = useState<string | null>(null);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const commandRef = useRef('');
+  const voiceOwnedRef = useRef(false);
+  const typeTimerRef = useRef<number | null>(null);
+  const reduceMotionRef = useRef(false);
+  const clearVoiceTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    commandRef.current = command;
+  }, [command]);
+
+  useEffect(() => {
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion]);
 
   const dragRef = useRef<{
     active: boolean;
@@ -75,22 +92,103 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       if (!next) setDrawerOpen(false);
     });
     const unsubLevel = api.onVoiceAudioLevel((lvl, source) => {
-      if (source === 'mic') setMicLevel(lvl);
-      else setTtsLevel(lvl);
+      if (source === 'mic') {
+        setMicLevel(lvl);
+        if (lvl > 0.08) setHeardSpeech(true);
+      } else {
+        setTtsLevel(lvl);
+      }
+    });
+    const scrollInputToEnd = () => {
+      const el = inputRef.current;
+      if (el) el.scrollLeft = el.scrollWidth;
+    };
+    const clearTypeTimer = () => {
+      if (typeTimerRef.current !== null) {
+        window.clearInterval(typeTimerRef.current);
+        typeTimerRef.current = null;
+      }
+    };
+    const unsubPartial = api.onVoicePartialText(({ text, isFinal }) => {
+      clearTypeTimer();
+      if (clearVoiceTimerRef.current !== null) {
+        window.clearTimeout(clearVoiceTimerRef.current);
+        clearVoiceTimerRef.current = null;
+      }
+      if (!text) {
+        if (isFinal && voiceOwnedRef.current) {
+          voiceOwnedRef.current = false;
+          setCommand('');
+        }
+        return;
+      }
+      voiceOwnedRef.current = true;
+      setHeardSpeech(true);
+      setVoiceHint(null);
+      const current = commandRef.current;
+      if (isFinal || reduceMotionRef.current || !text.startsWith(current) || text.length <= current.length) {
+        setCommand(text);
+        window.requestAnimationFrame(scrollInputToEnd);
+        return;
+      }
+      // Smooth live typewriter catch-up as new spoken words arrive
+      let idx = current.length;
+      const step = Math.max(1, Math.ceil((text.length - idx) / 14));
+      typeTimerRef.current = window.setInterval(() => {
+        idx = Math.min(text.length, idx + step);
+        setCommand(text.slice(0, idx));
+        scrollInputToEnd();
+        if (idx >= text.length) clearTypeTimer();
+      }, 18);
     });
     return () => {
       unsubCfg();
       unsubExp();
       unsubLevel();
+      unsubPartial();
+      clearTypeTimer();
+      if (clearVoiceTimerRef.current !== null) window.clearTimeout(clearVoiceTimerRef.current);
     };
   }, [api]);
 
   useEffect(() => {
+    if (
+      status.phase === 'done' ||
+      status.phase === 'error' ||
+      status.phase === 'aborted' ||
+      status.phase === 'transcribing' ||
+      status.phase === 'thinking' ||
+      status.phase === 'idle'
+    ) {
+      setListening(false);
+    }
+    if (status.phase === 'done' && voiceOwnedRef.current) {
+      if (clearVoiceTimerRef.current !== null) window.clearTimeout(clearVoiceTimerRef.current);
+      clearVoiceTimerRef.current = window.setTimeout(() => {
+        if (voiceOwnedRef.current) {
+          voiceOwnedRef.current = false;
+          setCommand('');
+        }
+      }, 1400);
+    }
+    if (
+      (status.phase === 'error' || (status.phase === 'idle' && status.message && !/^ready/i.test(status.message))) &&
+      status.message
+    ) {
+      setVoiceHint(status.message);
+      const hintTimer = window.setTimeout(() => setVoiceHint(null), 3500);
+      setTransientTip(status.phase);
+      const t = window.setTimeout(() => setTransientTip(null), 2500);
+      return () => {
+        window.clearTimeout(hintTimer);
+        window.clearTimeout(t);
+      };
+    }
     if (status.phase === 'idle') return;
     setTransientTip(status.phase);
-    const t = window.setTimeout(() => setTransientTip(null), 2000);
+    const t = window.setTimeout(() => setTransientTip(null), 2500);
     return () => window.clearTimeout(t);
-  }, [status.phase]);
+  }, [status.phase, status.message]);
 
   const setExp = async (next: boolean) => {
     setExpanded(next);
@@ -102,11 +200,24 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
   const toggleListen = async (force?: boolean) => {
     const next = force ?? !listening;
     if (muted && next) {
+      setVoiceHint('Mic muted — click mic icon to unmute');
       onStatusChange({ phase: 'idle', message: 'Mic muted' });
       return;
     }
     setListening(next);
     if (next) {
+      if (typeTimerRef.current !== null) {
+        window.clearInterval(typeTimerRef.current);
+        typeTimerRef.current = null;
+      }
+      if (clearVoiceTimerRef.current !== null) {
+        window.clearTimeout(clearVoiceTimerRef.current);
+        clearVoiceTimerRef.current = null;
+      }
+      voiceOwnedRef.current = true;
+      setCommand('');
+      setHeardSpeech(false);
+      setVoiceHint(null);
       api.debugRecordEvent('orb:tap', { action: 'start' });
       onStatusChange({ phase: 'listening', message: 'Listening...' });
       await api.startVoiceCapture('tap');
@@ -278,6 +389,17 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
                 <stop offset="100%" stopColor="#312e81" />
               </radialGradient>
             </defs>
+            {orbState === 'listening' && (
+              <circle
+                className="w-orb-sonar"
+                cx="24"
+                cy="24"
+                r="19"
+                fill="none"
+                stroke="#2fbf71"
+                strokeWidth="1.6"
+              />
+            )}
             <circle
               className="w-orb-ring"
               cx="24"
@@ -317,10 +439,25 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
     );
   }
 
+  const isListeningNow = listening || status.phase === 'listening';
+  const eqGain = Number((1 + reactiveLevel * 1.45).toFixed(2));
+  const inputPlaceholder = isListeningNow
+    ? heardSpeech
+      ? 'Hearing you…'
+      : 'Listening…'
+    : status.phase === 'transcribing'
+      ? 'Processing…'
+      : status.phase === 'thinking' || status.phase === 'acting'
+        ? 'Working…'
+        : status.phase === 'speaking'
+          ? 'Speaking…'
+          : voiceHint ?? 'Ask Saathi...';
+
   return (
     <div
-      className="w-bar-root"
+      className={`w-bar-root ${isListeningNow ? 'w-bar-listening' : ''}`}
       data-reduce-motion={reduceMotion ? 'true' : 'false'}
+      data-listening={isListeningNow ? 'true' : 'false'}
       role="region"
       aria-label={`${BRAND.name} quick bar`}
     >
@@ -328,21 +465,45 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
         <button
           type="button"
           className={`w-icon-btn w-no-drag w-mic-pill w-orb-${orbState}`}
-          aria-label={listening ? 'Stop listening' : 'Start listening'}
-          title={listening ? 'Stop listening' : 'Tap to speak'}
+          style={{
+            ['--w-level' as string]: `${Math.round(micLevel * 10)}px`,
+            ['--w-eq-gain' as string]: String(eqGain),
+          }}
+          aria-label={isListeningNow ? 'Stop listening' : 'Start listening'}
+          title={isListeningNow ? 'Listening — click to stop' : 'Tap to speak'}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => void toggleListen()}
         >
-          {muted ? <MicOff size={15} /> : <AudioLines size={15} />}
+          {muted ? (
+            <MicOff size={15} />
+          ) : isListeningNow ? (
+            <span className="w-eq" aria-hidden="true">
+              <span className="w-eq-bar" />
+              <span className="w-eq-bar" />
+              <span className="w-eq-bar" />
+            </span>
+          ) : (
+            <AudioLines size={15} />
+          )}
         </button>
 
         <form className="w-bar-form w-no-drag" onSubmit={(e) => void handleSubmit(e)}>
           <input
+            ref={inputRef}
             type="text"
+            className={isListeningNow ? 'w-input-listening' : undefined}
             value={command}
-            onChange={(e) => setCommand(e.target.value)}
+            onChange={(e) => {
+              if (typeTimerRef.current !== null) {
+                window.clearInterval(typeTimerRef.current);
+                typeTimerRef.current = null;
+              }
+              voiceOwnedRef.current = false;
+              setVoiceHint(null);
+              setCommand(e.target.value);
+            }}
             onPointerDown={(e) => e.stopPropagation()}
-            placeholder="Ask Saathi..."
+            placeholder={inputPlaceholder}
             aria-label="Command input"
           />
           <button
@@ -401,6 +562,15 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
           <X size={14} />
         </button>
       </div>
+
+      {(isListeningNow || status.phase === 'speaking') && (
+        <div className="w-level-strip" aria-hidden="true">
+          <div
+            className="w-level-strip-fill"
+            style={{ width: `${Math.max(12, Math.round(reactiveLevel * 100))}%` }}
+          />
+        </div>
+      )}
 
       {drawerOpen && (
         <div className="w-drawer">

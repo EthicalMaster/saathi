@@ -110,6 +110,8 @@ export const IPC_CHANNELS = {
   VOICE_AUDIO_PLAYBACK_DONE: 'voice:audioPlaybackDone',
   VOICE_USED_EVENT: 'voice:usedEvent',
   VOICE_AUDIO_SUBMIT: 'voice:audioSubmit',
+  VOICE_PARTIAL_TRANSCRIBE: 'voice:partialTranscribe',
+  VOICE_PARTIAL_TEXT: 'voice:partialText',
   VOICE_SEGMENT_RECORD: 'voice:segmentRecord',
   FLOATING_TOGGLE: 'floating:toggle',
   FLOATING_SHOW: 'floating:show',
@@ -242,10 +244,19 @@ export interface SaathiApi {
     durationMs: number;
     rmsLevel: number;
     noiseFloor: number;
+    sessionId?: number;
   }) => Promise<{ ok: boolean; text: string; filteredReason?: string; profileId?: string; result?: string }>;
+  transcribePartialAudio: (req: {
+    audioBase64: string;
+    mimeType: string;
+    sessionId: number;
+  }) => Promise<{ ok: boolean; text: string }>;
+  onVoicePartialText: (
+    cb: (payload: { text: string; isFinal: boolean; sessionId?: number }) => void,
+  ) => () => void;
   reportAudioPlaybackDone: (requestId: string, rms: number) => void;
   onPlayAudio: (cb: (req: { requestId: string; wavBase64: string; meta: VoiceUsedInfo }) => void) => () => void;
-  onCaptureControl: (cb: (action: 'start' | 'stop' | 'calibrate', mode?: string) => void) => () => void;
+  onCaptureControl: (cb: (action: 'start' | 'stop' | 'cancel' | 'calibrate', mode?: string) => void) => () => void;
   emitAudioLevel: (level: number, source: 'mic' | 'tts') => void;
   recordAudioSegmentDiagnostic: (seg: Omit<AudioSegmentDiagnostic, 'id' | 'timestamp'>) => void;
   onVoiceUsed: (cb: (info: VoiceUsedInfo) => void) => () => void;

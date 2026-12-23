@@ -146,11 +146,28 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
       setRefreshProgress((prev) => ({ ...prev, [evt.providerId]: evt }));
     });
     const unsubCfg = api.onConfigUpdated((nextCfg) => setConfig(nextCfg));
+    const unsubPartial = api.onVoicePartialText(({ text }) => {
+      if (text) setCommandInput(text);
+    });
     return () => {
       unsubRefresh();
       unsubCfg();
+      unsubPartial();
     };
   }, [api]);
+
+  useEffect(() => {
+    if (
+      status.phase === 'idle' ||
+      status.phase === 'done' ||
+      status.phase === 'error' ||
+      status.phase === 'aborted' ||
+      status.phase === 'transcribing' ||
+      status.phase === 'thinking'
+    ) {
+      setMicActive(false);
+    }
+  }, [status.phase]);
 
   const refreshLogs = async () => {
     const [log, aud, tsk, lat] = await Promise.all([
@@ -413,7 +430,9 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                   type="text"
                   value={commandInput}
                   onChange={(e) => setCommandInput(e.target.value)}
-                  placeholder="Ask Saathi in Hindi, Hinglish, or English..."
+                  placeholder={
+                    micActive ? 'Listening… speak now' : 'Ask Saathi in Hindi, Hinglish, or English...'
+                  }
                   aria-label="Command input"
                 />
                 <button type="submit" className="btn-primary">
