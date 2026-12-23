@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BRAND } from '@shared/brand';
 import type { AgentStatusEvent } from '@shared/types';
 import { createBrowserFallbackApi } from './apiFallback';
+import { AudioHost } from './components/AudioHost';
 import { Dashboard } from './components/Dashboard';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingBar } from './components/FloatingBar';
@@ -29,6 +30,7 @@ export function App(): JSX.Element {
     message: 'Ready. Press Ctrl+Space or type a command.',
   });
   const isFloating = typeof window !== 'undefined' && window.location.hash === '#floating';
+  const isAudioHost = typeof window !== 'undefined' && window.location.hash === '#audio-host';
 
   useEffect(() => {
     if (!api) return undefined;
@@ -59,7 +61,9 @@ export function App(): JSX.Element {
           BROWSER PREVIEW - NOT CONNECTED
         </div>
       )}
-      {isFloating ? (
+      {isAudioHost ? (
+        <AudioHost api={api} />
+      ) : isFloating ? (
         <FloatingBar api={api} status={status} onStatusChange={setStatus} />
       ) : (
         <Dashboard api={api} status={status} onStatusChange={setStatus} />

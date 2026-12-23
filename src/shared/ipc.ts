@@ -4,6 +4,7 @@ import type {
   AgentProfileDescriptor,
   AgentStatusEvent,
   AttemptLogEntry,
+  AudioSegmentDiagnostic,
   BrowserStatusView,
   CapabilityDescriptor,
   CoderRequest,
@@ -30,6 +31,8 @@ import type {
   TaskJournalView,
   TaskSummary,
   WakeStatus,
+  WidgetDebugState,
+  VoiceUsedInfo,
   WriterDraftResultView,
 } from './types';
 
@@ -97,14 +100,31 @@ export const IPC_CHANNELS = {
   VOICE_TRANSCRIBE: 'voice:transcribe',
   VOICE_DICTATE: 'voice:dictate',
   VOICE_STOP: 'voice:stop',
+  VOICE_START_CAPTURE: 'voice:startCapture',
+  VOICE_STOP_CAPTURE: 'voice:stopCapture',
+  VOICE_AUDIO_LEVEL: 'voice:audioLevel',
+  VOICE_DIAGNOSTICS_GET: 'voice:diagnosticsGet',
+  VOICE_CALIBRATE_MIC: 'voice:calibrateMic',
+  VOICE_SPEAK_SAMPLE: 'voice:speakSample',
+  VOICE_PLAY_AUDIO: 'voice:playAudio',
+  VOICE_AUDIO_PLAYBACK_DONE: 'voice:audioPlaybackDone',
+  VOICE_USED_EVENT: 'voice:usedEvent',
+  VOICE_AUDIO_SUBMIT: 'voice:audioSubmit',
+  VOICE_SEGMENT_RECORD: 'voice:segmentRecord',
   FLOATING_TOGGLE: 'floating:toggle',
+  FLOATING_SHOW: 'floating:show',
   FLOATING_HIDE: 'floating:hide',
   DASHBOARD_OPEN: 'dashboard:open',
   WIDGET_MOVE_BY: 'widget:moveBy',
+  WIDGET_MOVE_TO: 'widget:moveTo',
   WIDGET_SNAP: 'widget:snap',
   WIDGET_SET_EXPANDED: 'widget:setExpanded',
+  WIDGET_SET_DRAWER: 'widget:setDrawer',
   WIDGET_EXPANDED_SYNC: 'widget:expandedSync',
   WIDGET_SHOW_MENU: 'widget:showMenu',
+  DEBUG_WIDGET_STATE: 'debug:widgetState',
+  DEBUG_EVENTS_GET: 'debug:eventsGet',
+  DEBUG_RECORD_EVENT: 'debug:recordEvent',
 } as const;
 
 export interface SecretStatusMap {
@@ -205,13 +225,43 @@ export interface SaathiApi {
     style: 'raw' | 'professional_english' | 'hindi' | 'short',
   ) => Promise<{ rawTranscript: string; finalText: string; providerId: string }>;
   stopVoice: () => Promise<void>;
+  startVoiceCapture: (mode?: 'tap' | 'hold' | 'handsfree') => Promise<void>;
+  stopVoiceCapture: () => Promise<void>;
+  onVoiceAudioLevel: (cb: (level: number, source: 'mic' | 'tts') => void) => () => void;
+  getVoiceDiagnostics: () => Promise<AudioSegmentDiagnostic[]>;
+  calibrateMic: () => Promise<{ ok: boolean; noiseFloor: number; advice: string }>;
+  speakSample: (req: {
+    text: string;
+    lang: 'hi' | 'hinglish' | 'en';
+    persona?: 'saathi-pro' | 'saathi-warm' | 'saathi-crisp';
+    ttsEngine?: 'auto' | 'gemini' | 'os';
+  }) => Promise<{ ok: boolean; wavBase64?: string; voiceUsed: VoiceUsedInfo }>;
+  submitAudioSegment: (req: {
+    audioBase64: string;
+    mimeType: string;
+    durationMs: number;
+    rmsLevel: number;
+    noiseFloor: number;
+  }) => Promise<{ ok: boolean; text: string; filteredReason?: string; profileId?: string; result?: string }>;
+  reportAudioPlaybackDone: (requestId: string, rms: number) => void;
+  onPlayAudio: (cb: (req: { requestId: string; wavBase64: string; meta: VoiceUsedInfo }) => void) => () => void;
+  onCaptureControl: (cb: (action: 'start' | 'stop' | 'calibrate', mode?: string) => void) => () => void;
+  emitAudioLevel: (level: number, source: 'mic' | 'tts') => void;
+  recordAudioSegmentDiagnostic: (seg: Omit<AudioSegmentDiagnostic, 'id' | 'timestamp'>) => void;
+  onVoiceUsed: (cb: (info: VoiceUsedInfo) => void) => () => void;
   toggleFloatingBar: () => Promise<void>;
+  showFloatingBar: () => Promise<void>;
   hideFloatingBar: () => Promise<void>;
   openDashboard: () => Promise<void>;
   moveWidgetBy: (dx: number, dy: number) => Promise<void>;
+  moveWidgetTo: (x: number, y: number) => Promise<{ x: number; y: number }>;
   snapWidget: () => Promise<{ x: number; y: number }>;
   setWidgetExpanded: (expanded: boolean) => Promise<void>;
+  setWidgetDrawer: (open: boolean) => Promise<void>;
   onWidgetExpandedSync: (cb: (expanded: boolean) => void) => () => void;
   showWidgetMenu: () => Promise<void>;
+  debugGetWidgetState: () => Promise<WidgetDebugState>;
+  debugGetEvents: () => Promise<Array<{ seq: number; name: string; detail?: Record<string, unknown>; timestamp: string }>>;
+  debugRecordEvent: (name: string, detail?: Record<string, unknown>) => void;
   onAgentStatus: (cb: (event: AgentStatusEvent) => void) => () => void;
 }

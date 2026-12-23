@@ -70,11 +70,11 @@ describe('Voice pipeline (VAD, STT, Wake chain, TTS)', () => {
       registry: new ModelRegistry(),
       getConfig: () => cfg,
     });
-    const speakNative = vi.fn(async () => undefined);
+    const speakNative = vi.fn(async () => ({ voice: 'Microsoft Ravi - English (India)' }));
     const backend: TtsBackend = { speakNative, stop: vi.fn() };
     const tts = new TtsService(router, backend);
     const res = await tts.speak('Namaste');
     expect(res.mode).toBe('os-native');
-    expect(speakNative).toHaveBeenCalledWith('Namaste', undefined);
+    expect(speakNative).toHaveBeenCalledWith('Namaste', 'Ravi', 'en');
   });
 });

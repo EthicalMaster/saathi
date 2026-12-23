@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS, type SaathiApi } from '../shared/ipc';
 import type { AppConfig } from '../shared/schemas';
-import type { AgentStatusEvent, ProviderRefreshProgressEvent } from '../shared/types';
+import type {
+  AgentStatusEvent,
+  AudioSegmentDiagnostic,
+  ProviderRefreshProgressEvent,
+  VoiceUsedInfo,
+} from '../shared/types';
 
 const api: SaathiApi = {
   ping: () => ipcRenderer.invoke(IPC_CHANNELS.APP_PING),
@@ -86,12 +91,73 @@ const api: SaathiApi = {
   runDictation: (audioBase64, mimeType, style) =>
     ipcRenderer.invoke(IPC_CHANNELS.VOICE_DICTATE, audioBase64, mimeType, style),
   stopVoice: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_STOP),
+  startVoiceCapture: (mode) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_START_CAPTURE, mode),
+  stopVoiceCapture: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_STOP_CAPTURE),
+  onVoiceAudioLevel: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, level: number, source: 'mic' | 'tts') => {
+      cb(level, source);
+    };
+    ipcRenderer.on(IPC_CHANNELS.VOICE_AUDIO_LEVEL, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.VOICE_AUDIO_LEVEL, listener);
+    };
+  },
+  getVoiceDiagnostics: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_DIAGNOSTICS_GET),
+  calibrateMic: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_CALIBRATE_MIC),
+  speakSample: (req) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_SPEAK_SAMPLE, req),
+  submitAudioSegment: (req) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_AUDIO_SUBMIT, req),
+  reportAudioPlaybackDone: (requestId, rms) => {
+    ipcRenderer.send(IPC_CHANNELS.VOICE_AUDIO_PLAYBACK_DONE, requestId, rms);
+  },
+  onPlayAudio: (cb) => {
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      req: { requestId: string; wavBase64: string; meta: VoiceUsedInfo },
+    ) => {
+      cb(req);
+    };
+    ipcRenderer.on(IPC_CHANNELS.VOICE_PLAY_AUDIO, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.VOICE_PLAY_AUDIO, listener);
+    };
+  },
+  onCaptureControl: (cb) => {
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      action: 'start' | 'stop' | 'calibrate',
+      mode?: string,
+    ) => {
+      cb(action, mode);
+    };
+    ipcRenderer.on(IPC_CHANNELS.VOICE_START_CAPTURE, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.VOICE_START_CAPTURE, listener);
+    };
+  },
+  emitAudioLevel: (level, source) => {
+    ipcRenderer.send(IPC_CHANNELS.VOICE_AUDIO_LEVEL, level, source);
+  },
+  recordAudioSegmentDiagnostic: (seg: Omit<AudioSegmentDiagnostic, 'id' | 'timestamp'>) => {
+    ipcRenderer.send(IPC_CHANNELS.VOICE_SEGMENT_RECORD, seg);
+  },
+  onVoiceUsed: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, info: VoiceUsedInfo) => {
+      cb(info);
+    };
+    ipcRenderer.on(IPC_CHANNELS.VOICE_USED_EVENT, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.VOICE_USED_EVENT, listener);
+    };
+  },
   toggleFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_TOGGLE),
+  showFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_SHOW),
   hideFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_HIDE),
   openDashboard: () => ipcRenderer.invoke(IPC_CHANNELS.DASHBOARD_OPEN),
   moveWidgetBy: (dx, dy) => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_MOVE_BY, dx, dy),
+  moveWidgetTo: (x, y) => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_MOVE_TO, x, y),
   snapWidget: () => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_SNAP),
   setWidgetExpanded: (expanded) => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_SET_EXPANDED, expanded),
+  setWidgetDrawer: (open) => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_SET_DRAWER, open),
   onWidgetExpandedSync: (cb) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: boolean) => {
       cb(payload);
@@ -102,6 +168,11 @@ const api: SaathiApi = {
     };
   },
   showWidgetMenu: () => ipcRenderer.invoke(IPC_CHANNELS.WIDGET_SHOW_MENU),
+  debugGetWidgetState: () => ipcRenderer.invoke(IPC_CHANNELS.DEBUG_WIDGET_STATE),
+  debugGetEvents: () => ipcRenderer.invoke(IPC_CHANNELS.DEBUG_EVENTS_GET),
+  debugRecordEvent: (name, detail) => {
+    ipcRenderer.send(IPC_CHANNELS.DEBUG_RECORD_EVENT, name, detail);
+  },
   onAgentStatus: (cb) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: AgentStatusEvent) => {
       cb(payload);

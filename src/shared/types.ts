@@ -464,6 +464,44 @@ export interface WriterDraftResultView {
   sendBlocked: true;
 }
 
+export interface AudioSegmentDiagnostic {
+  id: string;
+  timestamp: string;
+  durationMs: number;
+  rmsLevel: number;
+  noiseFloor: number;
+  speechDetected: boolean;
+  sttText: string;
+  filteredReason?: string;
+  profileId?: AgentProfileId;
+  result?: string;
+  lowMicWarning?: boolean;
+}
+
+export interface VoiceUsedInfo {
+  engine: 'gemini-tts' | 'kokoro' | 'windows-sapi' | 'web-speech' | 'cache' | 'none';
+  voice: string;
+  lang: 'hi' | 'hinglish' | 'en';
+  persona: string;
+  rms?: number;
+  latencyMs?: number;
+  savedWavPath?: string;
+  fallbackReason?: string;
+}
+
+export interface WidgetDebugState {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleFactor: number;
+  visible: boolean;
+  focusable: boolean;
+  expanded: boolean;
+  drawerOpen: boolean;
+  workArea: { x: number; y: number; width: number; height: number };
+}
+
 export interface WakeStatus {
   activeEngine: WakeMode;
   availableEngines: WakeMode[];

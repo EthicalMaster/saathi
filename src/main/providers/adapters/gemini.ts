@@ -431,8 +431,8 @@ export class GeminiAdapter implements ProviderAdapter {
     const { signal: reqSignal, cleanup } = this.withTimeout(opts?.signal);
     try {
       const key = this.requireKey();
-      const modelId = (opts?.model ?? 'gemini-2.5-flash-preview-tts').replace(/^models\//, '');
-      const voiceName = opts?.voice ?? 'Kore';
+      const modelId = (opts?.model ?? 'gemini-3.8-flash-lite-tts').replace(/^models\//, '');
+      const voiceName = opts?.voice ?? 'Charon';
       const url = `${this.baseUrl}/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
       const res = await this.fetchFn(url, {
         method: 'POST',
@@ -465,11 +465,16 @@ export class GeminiAdapter implements ProviderAdapter {
         });
       }
       const rawBuf = Buffer.from(inline.data, 'base64');
-      const mime = inline.mimeType ?? 'audio/L16;rate=24000';
-      const wav = mime.includes('L16') || mime.includes('pcm') ? pcm16ToWav(rawBuf, 24000, 1) : rawBuf;
+      const mime = (inline.mimeType ?? 'audio/wav').toLowerCase();
+      const isAlreadyWav =
+        mime.includes('wav') || rawBuf.subarray(0, 4).toString('ascii') === 'RIFF';
+      const wav =
+        !isAlreadyWav && (mime.includes('l16') || mime.includes('pcm'))
+          ? pcm16ToWav(rawBuf, 24000, 1)
+          : rawBuf;
       return {
         data: wav,
-        mimeType: mime.includes('L16') || mime.includes('pcm') ? 'audio/wav' : mime,
+        mimeType: isAlreadyWav || mime.includes('l16') || mime.includes('pcm') ? 'audio/wav' : mime,
         providerId: 'gemini',
         model: modelId,
       };

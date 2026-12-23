@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion, MotionConfig } from 'motion/react';
-import { Check, LayoutDashboard, Mic, MicOff, Minimize2, Square, Sparkles, X } from 'lucide-react';
+import {
+  AudioLines,
+  Check,
+  Mic,
+  MicOff,
+  Minimize2,
+  Send,
+  Square,
+  X,
+} from 'lucide-react';
 import { BRAND } from '@shared/brand';
 import type { SaathiApi } from '@shared/ipc';
 import type { AgentStatusEvent } from '@shared/types';
@@ -11,88 +19,165 @@ interface FloatingBarProps {
   onStatusChange: (evt: AgentStatusEvent) => void;
 }
 
-const PHASE_LABEL: Record<AgentStatusEvent['phase'], string> = {
-  idle: 'Ready',
-  listening: 'Listening',
-  transcribing: 'Transcribing',
-  observing: 'Observing',
-  thinking: 'Thinking',
-  acting: 'Acting',
-  verifying: 'Verifying',
-  awaiting_confirmation: 'Confirm',
-  speaking: 'Speaking',
-  done: 'Done',
-  error: 'Error',
-  aborted: 'Stopped',
-};
-
+/**
+ * Rebuilt floating widget (Phase 5 Stage 1):
+ * - Collapsed orb: exact 48x48 DIP, SVG concentric audio-reactive rings
+ * - Expanded bar: exact 380x56 DIP single row, explicit no-drag on every button
+ * - Optional drawer: on-demand only (never clutters idle state)
+ * - Dragging uses explicit screen pointer coords -> rAF-throttled `widget:moveTo(x,y)`
+ *   so DPI scaling never drifts window size.
+ */
 export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): JSX.Element {
   const [expanded, setExpanded] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [command, setCommand] = useState('');
   const [busy, setBusy] = useState(false);
-  const [driverMode, setDriverMode] = useState<'Real' | 'Mock'>('Mock');
-  const [voiceMode, setVoiceMode] = useState<'ptt' | 'wake' | 'auto'>('ptt');
+  const [listening, setListening] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [ttsLevel, setTtsLevel] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [transientTip, setTransientTip] = useState<string | null>(null);
 
-  const dragRef = useRef<{ active: boolean; moved: boolean; x: number; y: number }>({
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    offsetX: number;
+    offsetY: number;
+    rafId: number | null;
+    nextX: number;
+    nextY: number;
+    holdTimer: number | null;
+    holdTriggered: boolean;
+  }>({
     active: false,
     moved: false,
-    x: 0,
-    y: 0,
+    offsetX: 0,
+    offsetY: 0,
+    rafId: null,
+    nextX: 0,
+    nextY: 0,
+    holdTimer: null,
+    holdTriggered: false,
   });
 
   useEffect(() => {
     void api.getConfig().then((cfg) => {
-      setDriverMode(cfg.useMockDesktop ? 'Mock' : 'Real');
-      setVoiceMode(cfg.voice.mode);
       setMuted(cfg.voice.muted);
       setReduceMotion(cfg.reduceMotion);
     });
     const unsubCfg = api.onConfigUpdated((cfg) => {
-      setDriverMode(cfg.useMockDesktop ? 'Mock' : 'Real');
-      setVoiceMode(cfg.voice.mode);
       setMuted(cfg.voice.muted);
       setReduceMotion(cfg.reduceMotion);
     });
     const unsubExp = api.onWidgetExpandedSync((next) => {
       setExpanded(next);
+      if (!next) setDrawerOpen(false);
+    });
+    const unsubLevel = api.onVoiceAudioLevel((lvl, source) => {
+      if (source === 'mic') setMicLevel(lvl);
+      else setTtsLevel(lvl);
     });
     return () => {
       unsubCfg();
       unsubExp();
+      unsubLevel();
     };
   }, [api]);
 
-  const toggleExpand = async (next: boolean) => {
+  useEffect(() => {
+    if (status.phase === 'idle') return;
+    setTransientTip(status.phase);
+    const t = window.setTimeout(() => setTransientTip(null), 2000);
+    return () => window.clearTimeout(t);
+  }, [status.phase]);
+
+  const setExp = async (next: boolean) => {
     setExpanded(next);
+    if (!next) setDrawerOpen(false);
+    api.debugRecordEvent(next ? 'widget:expand' : 'widget:minimize');
     await api.setWidgetExpanded(next);
   };
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    dragRef.current = { active: true, moved: false, x: e.screenX, y: e.screenY };
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!dragRef.current.active) return;
-    const dx = e.screenX - dragRef.current.x;
-    const dy = e.screenY - dragRef.current.y;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragRef.current.moved = true;
-    dragRef.current.x = e.screenX;
-    dragRef.current.y = e.screenY;
-    if (dx !== 0 || dy !== 0) {
-      void api.moveWidgetBy(dx, dy);
+  const toggleListen = async (force?: boolean) => {
+    const next = force ?? !listening;
+    if (muted && next) {
+      onStatusChange({ phase: 'idle', message: 'Mic muted' });
+      return;
+    }
+    setListening(next);
+    if (next) {
+      api.debugRecordEvent('orb:tap', { action: 'start' });
+      onStatusChange({ phase: 'listening', message: 'Listening...' });
+      await api.startVoiceCapture('tap');
+    } else {
+      api.debugRecordEvent('orb:tap', { action: 'stop' });
+      onStatusChange({ phase: 'transcribing', message: 'Processing...' });
+      await api.stopVoiceCapture();
     }
   };
 
-  const onPointerUp = () => {
-    const wasMoved = dragRef.current.moved;
-    dragRef.current.active = false;
-    if (wasMoved) {
+  const onOrbPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 && e.button !== undefined) return;
+    const d = dragRef.current;
+    d.active = true;
+    d.moved = false;
+    d.holdTriggered = false;
+    d.offsetX = e.screenX - window.screenX;
+    d.offsetY = e.screenY - window.screenY;
+    d.holdTimer = window.setTimeout(() => {
+      if (!d.moved && d.active) {
+        d.holdTriggered = true;
+        api.debugRecordEvent('orb:holdStart');
+        void toggleListen(true);
+      }
+    }, 340);
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+
+  const onOrbPointerMove = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d.active) return;
+    const tx = Math.round(e.screenX - d.offsetX);
+    const ty = Math.round(e.screenY - d.offsetY);
+    if (Math.abs(tx - window.screenX) > 4 || Math.abs(ty - window.screenY) > 4) {
+      d.moved = true;
+      if (d.holdTimer !== null) {
+        window.clearTimeout(d.holdTimer);
+        d.holdTimer = null;
+      }
+    }
+    if (!d.moved) return;
+    d.nextX = tx;
+    d.nextY = ty;
+    if (d.rafId === null) {
+      d.rafId = requestAnimationFrame(() => {
+        d.rafId = null;
+        void api.moveWidgetTo(d.nextX, d.nextY);
+      });
+    }
+  };
+
+  const onOrbPointerUp = () => {
+    const d = dragRef.current;
+    if (!d.active) return;
+    d.active = false;
+    if (d.holdTimer !== null) {
+      window.clearTimeout(d.holdTimer);
+      d.holdTimer = null;
+    }
+    if (d.rafId !== null) {
+      cancelAnimationFrame(d.rafId);
+      d.rafId = null;
+    }
+    if (d.moved) {
+      api.debugRecordEvent('widget:dragEnd');
       void api.snapWidget();
-    } else if (!expanded) {
-      void toggleExpand(true);
+    } else if (d.holdTriggered) {
+      api.debugRecordEvent('orb:holdEnd');
+      void toggleListen(false);
+    } else {
+      void toggleListen();
     }
   };
 
@@ -101,18 +186,13 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
     const trimmed = command.trim();
     if (!trimmed || busy) return;
     setBusy(true);
+    api.debugRecordEvent('widget:submit', { len: trimmed.length });
     try {
-      onStatusChange({ phase: 'thinking', message: `Running: ${trimmed}`, driverMode });
-      const summary = await api.runCommand(trimmed);
+      onStatusChange({ phase: 'thinking', message: trimmed });
+      const res = await api.runCommand(trimmed);
       onStatusChange({
-        phase: summary.status === 'completed' ? 'done' : summary.status === 'aborted' ? 'aborted' : 'error',
-        message: `${summary.verdict}: ${summary.summary}`,
-        detail: `${summary.profileId ?? 'operator'} · ${summary.providerId ?? 'none'} / ${summary.modelId ?? 'none'} · ${summary.executionPath === 'fast' ? 'Fast' : summary.executionPath === 'plan' ? 'Plan' : 'Vision'} · ${summary.steps} step(s)`,
-        driverMode: summary.driverMode,
-        executionPath: summary.executionPath,
-        profileId: summary.profileId,
-        providerId: summary.providerId,
-        modelId: summary.modelId,
+        phase: res.status === 'completed' ? 'done' : res.status === 'aborted' ? 'aborted' : 'error',
+        message: res.summary,
       });
       setCommand('');
     } finally {
@@ -120,213 +200,221 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
     }
   };
 
-  const handleStopAll = async () => {
-    await api.stopVoice();
-    onStatusChange({ phase: 'aborted', message: 'Stopped voice, TTS, and active task.' });
+  const handleMinimize = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    await setExp(false);
+  };
+
+  const handleClose = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    api.debugRecordEvent('widget:close');
+    await api.hideFloatingBar();
+  };
+
+  const handleStop = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setListening(false);
     setBusy(false);
+    api.debugRecordEvent('widget:stop');
+    await api.stopVoice();
+    onStatusChange({ phase: 'aborted', message: 'Stopped' });
   };
 
-  const handleModeChange = async (next: 'ptt' | 'wake' | 'auto') => {
-    setVoiceMode(next);
-    const cfg = await api.getConfig();
-    await api.updateConfig({ voice: { ...cfg.voice, mode: next } });
-  };
-
-  const handleToggleMute = async () => {
+  const handleMute = async (e: React.MouseEvent) => {
+    e.stopPropagation();
     const next = !muted;
     setMuted(next);
+    api.debugRecordEvent('widget:mute', { muted: next });
     const cfg = await api.getConfig();
     await api.updateConfig({ voice: { ...cfg.voice, muted: next } });
   };
 
+  const reactiveLevel = status.phase === 'speaking' ? ttsLevel : listening || status.phase === 'listening' ? micLevel : 0;
+  const ringR1 = 19 + reactiveLevel * 3.5;
+  const ringR2 = 21 + reactiveLevel * 2.5;
+  const orbState =
+    listening || status.phase === 'listening'
+      ? 'listening'
+      : status.phase === 'speaking'
+        ? 'speaking'
+        : status.phase === 'thinking' || status.phase === 'observing' || status.phase === 'acting' || status.phase === 'transcribing'
+          ? 'thinking'
+          : status.phase === 'done'
+            ? 'done'
+            : status.phase === 'error'
+              ? 'error'
+              : 'idle';
+
   if (!expanded) {
     return (
-      <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
-        <div className="orb-root" data-reduce-motion={reduceMotion ? 'true' : 'false'}>
-          <motion.button
-            type="button"
-            className={`orb-button orb-phase-${status.phase}`}
-            aria-label={`${BRAND.name} floating orb (${PHASE_LABEL[status.phase]}). Drag to move, click to open, right-click for menu.`}
-            title={`${BRAND.name} · ${PHASE_LABEL[status.phase]} · Drag to move · Right-click for menu`}
-            whileHover={{ scale: 1.07 }}
-            whileTap={{ scale: 0.94 }}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              void api.showWidgetMenu();
-            }}
-          >
-            <span className="orb-ring" aria-hidden="true" />
-            {status.phase === 'listening' ? (
-              <span className="orb-waveform" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
-            ) : status.phase === 'done' ? (
-              <Check size={22} />
-            ) : status.phase === 'error' || status.phase === 'aborted' ? (
-              <Square size={18} />
-            ) : (
-              <Sparkles size={22} />
+      <div
+        className="w-orb-root"
+        data-reduce-motion={reduceMotion ? 'true' : 'false'}
+        title={`${BRAND.name} (${transientTip ?? 'Tap to speak · Double-click to expand · Drag to move'})`}
+      >
+        <button
+          type="button"
+          className={`w-orb-btn w-orb-${orbState}`}
+          aria-label={`${BRAND.name} orb (${orbState})`}
+          onPointerDown={onOrbPointerDown}
+          onPointerMove={onOrbPointerMove}
+          onPointerUp={onOrbPointerUp}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            api.debugRecordEvent('orb:doubleClick');
+            void setExp(true);
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            api.debugRecordEvent('widget:menu');
+            void api.showWidgetMenu();
+          }}
+        >
+          <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+            <defs>
+              <radialGradient id="saathiOrbGrad" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stopColor="#818cf8" />
+                <stop offset="55%" stopColor="#5b6cf9" />
+                <stop offset="100%" stopColor="#312e81" />
+              </radialGradient>
+            </defs>
+            <circle
+              className="w-orb-ring"
+              cx="24"
+              cy="24"
+              r={ringR2}
+              fill="none"
+              stroke={orbState === 'error' ? '#d97706' : orbState === 'listening' ? '#2fbf71' : '#818cf8'}
+              strokeWidth="1.2"
+              strokeOpacity={orbState === 'idle' ? 0.32 : 0.72}
+            />
+            {orbState === 'thinking' && (
+              <circle
+                className="w-orb-arc"
+                cx="24"
+                cy="24"
+                r="21"
+                fill="none"
+                stroke="#e0e7ff"
+                strokeWidth="2"
+                strokeDasharray="28 104"
+                strokeLinecap="round"
+              />
             )}
-          </motion.button>
-        </div>
-      </MotionConfig>
+            <circle cx="24" cy="24" r={Math.min(18, ringR1 * 0.88)} fill="url(#saathiOrbGrad)" />
+          </svg>
+          <span className="w-orb-icon" aria-hidden="true">
+            {muted ? (
+              <MicOff size={16} />
+            ) : orbState === 'done' ? (
+              <Check size={16} />
+            ) : (
+              <Mic size={16} />
+            )}
+          </span>
+        </button>
+      </div>
     );
   }
 
   return (
-    <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
-      <motion.div
-        className="floating-bar"
-        data-reduce-motion={reduceMotion ? 'true' : 'false'}
-        role="region"
-        aria-label={`${BRAND.name} quick command bar`}
-        initial={{ opacity: 0, scale: 0.92 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-      >
-        <div
-          className="floating-header"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            void api.showWidgetMenu();
-          }}
+    <div
+      className="w-bar-root"
+      data-reduce-motion={reduceMotion ? 'true' : 'false'}
+      role="region"
+      aria-label={`${BRAND.name} quick bar`}
+    >
+      <div className="w-bar-row">
+        <button
+          type="button"
+          className={`w-icon-btn w-no-drag w-mic-pill w-orb-${orbState}`}
+          aria-label={listening ? 'Stop listening' : 'Start listening'}
+          title={listening ? 'Stop listening' : 'Tap to speak'}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => void toggleListen()}
         >
-          <span className="brand-dot" aria-hidden="true" />
-          <strong>{BRAND.name}</strong>
-          <span className={`badge ${driverMode === 'Real' ? 'badge-completed' : ''}`}>
-            {status.driverMode ?? driverMode}
-          </span>
-          <span className={`status-pill status-${status.phase}`}>
-            {PHASE_LABEL[status.phase]}
-          </span>
-          <div className="floating-actions">
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => void api.openDashboard()}
-              title="Open dashboard"
-              aria-label="Open dashboard"
-            >
-              <LayoutDashboard size={15} />
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => void toggleExpand(false)}
-              title="Collapse to orb"
-              aria-label="Collapse to orb"
-            >
-              <Minimize2 size={15} />
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => void api.hideFloatingBar()}
-              aria-label="Hide floating bar"
-            >
-              <X size={15} />
-            </button>
-          </div>
-        </div>
+          {muted ? <MicOff size={15} /> : <AudioLines size={15} />}
+        </button>
 
-        <div className="row-between">
-          <div className="segmented" role="group" aria-label="Voice mode">
-            {(['ptt', 'wake', 'auto'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                className={voiceMode === m ? 'active' : ''}
-                onClick={() => void handleModeChange(m)}
-              >
-                {m === 'ptt' ? 'PTT' : m === 'wake' ? 'Wake' : 'Auto'}
-              </button>
-            ))}
-          </div>
-          <div className="btn-group">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => void handleToggleMute()}
-              aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
-              title={muted ? 'Unmute mic' : 'Mute mic'}
-            >
-              {muted ? <MicOff size={15} /> : <Mic size={15} />}
-            </button>
-            <button
-              type="button"
-              className="btn-danger"
-              onClick={() => void handleStopAll()}
-              aria-label="Stop voice and task"
-              title="Stop voice, TTS, and active task (Esc)"
-            >
-              <Square size={14} /> Stop
-            </button>
-          </div>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="floating-form">
+        <form className="w-bar-form w-no-drag" onSubmit={(e) => void handleSubmit(e)}>
           <input
             type="text"
             value={command}
             onChange={(e) => setCommand(e.target.value)}
-            placeholder="Ask Saathi (EN / HI / Hinglish)..."
+            onPointerDown={(e) => e.stopPropagation()}
+            placeholder="Ask Saathi..."
             aria-label="Command input"
-            autoFocus
           />
-          <button type="submit" className="btn-primary" disabled={!command.trim() || busy}>
-            Run
+          <button
+            type="submit"
+            className="w-icon-btn w-no-drag"
+            disabled={!command.trim() || busy}
+            aria-label="Send command"
+            title="Send"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <Send size={14} />
           </button>
         </form>
 
-        <div className="floating-status-card" aria-live="polite">
-          <p className="status-message">{status.message}</p>
-          {status.detail && <code className="status-detail">{status.detail}</code>}
-          {status.phase === 'error' && (
-            <div className="confirm-row">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => void api.copyDiagnostics()}
-              >
-                Report problem
-              </button>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => void api.openDashboard()}
-              >
-                Open Dashboard
-              </button>
-            </div>
-          )}
-          {status.phase === 'awaiting_confirmation' && status.confirmationId && (
-            <div className="confirm-row">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => void api.respondConfirmation(status.confirmationId!, true)}
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={() => void api.respondConfirmation(status.confirmationId!, false)}
-              >
-                Deny
-              </button>
-            </div>
-          )}
+        <button
+          type="button"
+          className="w-icon-btn w-no-drag"
+          aria-label="Stop voice and task"
+          title="Stop (Esc)"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => void handleStop(e)}
+        >
+          <Square size={12} />
+        </button>
+
+        <button
+          type="button"
+          className="w-icon-btn w-no-drag"
+          aria-label={muted ? 'Unmute mic' : 'Mute mic'}
+          title={muted ? 'Unmute' : 'Mute'}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => void handleMute(e)}
+        >
+          {muted ? <MicOff size={14} /> : <Mic size={14} />}
+        </button>
+
+        <button
+          type="button"
+          className="w-icon-btn w-no-drag widget-drag-handle"
+          aria-label="Minimize to orb"
+          title="Minimize to orb"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => void handleMinimize(e)}
+        >
+          <Minimize2 size={14} />
+        </button>
+
+        <button
+          type="button"
+          className="w-icon-btn w-no-drag"
+          aria-label="Close widget to tray"
+          title="Hide to tray (Ctrl+Space restores)"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => void handleClose(e)}
+        >
+          <X size={14} />
+        </button>
+      </div>
+
+      {drawerOpen && (
+        <div className="w-drawer">
+          <span>{status.message}</span>
+          <button
+            type="button"
+            className="w-link-btn w-no-drag"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => void api.openDashboard()}
+          >
+            Why didn&apos;t it respond?
+          </button>
         </div>
-      </motion.div>
-    </MotionConfig>
+      )}
+    </div>
   );
 }

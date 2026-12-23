@@ -28,6 +28,8 @@
     "eval:understand": "node --import tsx scripts/eval-understand.ts",
     "eval:tasks": "node --import tsx scripts/eval-tasks.ts",
     "bench:latency": "node --import tsx scripts/bench-latency.ts",
+    "lint:density": "node scripts/density-lint.mjs",
+    "rig:human": "node scripts/human-rig.mjs",
     "audit:secrets": "node scripts/audit-secrets.mjs",
     "package:win": "npm run build && electron-builder --win",
     "package:win:unsigned": "npm run build && electron-builder --win --config.win.signAndEditExecutable=false",

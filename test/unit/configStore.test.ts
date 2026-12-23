@@ -46,7 +46,7 @@ describe('ConfigStore', () => {
     fs.writeFileSync(store.filePath, JSON.stringify({ theme: 'neon-invalid' }), 'utf8');
     const res = store.load();
     expect(res.recoveredFromCorruption).toBe(true);
-    expect(res.config.theme).toBe('aurora');
+    expect(res.config.theme).toBe('auto');
   });
 
   it('updates atomically and round-trips export/import', () => {

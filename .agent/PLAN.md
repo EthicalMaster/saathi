@@ -1,64 +1,50 @@
-# Saathi Phase 4 Plan (Stages 1 -> 8 -> FINAL)
+# Saathi Phase 5 Plan (Stages 0 -> 5 -> FINAL)
 
-Status marks: `[ ]` todo, `[x]` done, `[~]` partial (human/hardware QA or deferred).
+Status marks: `[x]` done (verified), `[~]` partial (human ears/eyes/hardware sign-off).
 
-## STAGE 1: Providers (Anthropic, DeepSeek, easy extras, cost guard)
-- [x] 1.1 Anthropic adapter (Messages API, `x-api-key`, `anthropic-version`, tool use, vision base64, streaming, `/v1/models` pagination, `cache_control`, 429/529 `retry-after`, schema sanitizer, contract tests)
-- [x] 1.2 DeepSeek adapter (OpenAI-compat preset `https://api.deepseek.com`, model discovery, probe tool-calling, text-only unless probed vision, two-stage & Coder escalation)
-- [x] 1.3 Connections page: Anthropic & DeepSeek cards, dynamic "Add provider" (OpenAI-compat name/baseUrl/key/headers) + presets
-- [x] 1.4 Cost guard for paid providers (daily/monthly spend caps, editable price table, per-task est. cost on card, hard stop friendly reply, Paid badge, free-first chains + paid escalation, wired into `ProviderRouter` + `SPEND_GET` IPC)
-- [x] 1.5 Probe/Auto-configure include new providers + `docs/PROVIDERS.md` key links & billing caveat
-- [x] 1.6 Tests (contract fixtures for Anthropic & DeepSeek, schema sanitizer, cost-cap in router, live tests skip without keys)
+## STAGE 0: Test like a human
+- [x] 0.1 Real-input rig (`scripts/human-rig.mjs` + env-gated `SAATHI_DEBUG_RIG=1` telemetry)
+- [x] 0.2 Scale matrix (`real` 1.25x, `1.0x`, `1.25x`, `1.5x`, `2.0x`): 50 drags each, `maxDrift=0`, zero work-area escapes, CSV saved
+- [x] 0.3 Voice rig (`#audio-host` Web Audio playback + `AnalyserNode` RMS + saved WAVs in `.agent/e2e/audio/` + `src/main/testing/wer.ts`)
+- [x] 0.4 Density & size lint (`scripts/density-lint.mjs`): PASS 3/3 at 100%, 125%, 150%
 
-## STAGE 2: Memory & context continuity
-- [x] 2.1 Four memory tiers (working, episodic last 50 persisted w/ compression, semantic user model, procedural A6 skill library w/ ranking & demotion)
-- [x] 2.2 Token-capped context builder (~800 tokens / 3200 chars, keyword + recency, stable prompt prefix for caching)
-- [x] 2.3 Task continuity detector (CONTINUE / RELATED / NEW + goal stack + interruption/resume)
-- [x] 2.4 Voice commands for memory ("yaad rakho", "bhool jao", "pichla kaam kya tha?", "kal maine kya kiya?")
-- [x] 2.5 Memory page (view/edit/delete tiers, export JSON, forget everything; Phase F opt-in separate)
-- [x] 2.6 Tests (40 multi-turn conversation scripts, restart persistence, zero-planning-call skill reuse)
+## STAGE 1: Floating widget — rebuilt from scratch
+- [x] 1.1 Fixed DIP geometry (`48×48` orb, `380×56` bar, `380×220` drawer max), locked min/max, explicit `setBounds`, `display-metrics-changed` handler
+- [x] 1.2 Drag from orb/handle via rAF-throttled `widget:moveTo(x,y)`, explicit `no-drag` + `stopPropagation` on buttons, snap & clamp
+- [x] 1.3 Working controls: Minimize, Close to tray, `Ctrl+Space` restore, right-click menu, Stop, Mute
+- [x] 1.4 Orb owns voice trigger (works with Dashboard closed via `#audio-host`), tap/hold/double-click gestures
+- [x] 1.5 SVG concentric audio-reactive orb rings + reduced-motion static glow
+- [x] 1.6 Verified across 5-scale drag matrix (`maxDrift=0`)
 
-## STAGE 3: Speed
-- [x] 3.1 Latency budget & breakdown per task (STT, understand, plan, tool, verify) + Logs p50/p95 card
-- [x] 3.2 Instant canned acknowledgement phrases ("Theek hai", "Ek second", "Kar raha hoon")
-- [x] 3.3 Do less per request (skip model on rules, parallel init, cache/debounce)
-- [x] 3.4 Cascade routing + optional hedged interactive requests (off by default for paid)
-- [x] 3.5 Pre-warm context & latency tracker wired into WorkspaceHub
-- [x] 3.6 `npm run bench:latency` passing (`ack=0.03 ms`, `total p50=918 ms`, `p95=1086 ms`)
+## STAGE 2: Voice input that actually works
+- [x] 2.1 Single hidden `#audio-host` window + explicit `setPermissionRequestHandler` & `setPermissionCheckHandler` for `'media'`
+- [x] 2.2 Three plain modes: **Tap**, **Hold** (`Ctrl+Alt+Space`), **Hands-free** (default Tap when offline wake model absent w/ plain hint)
+- [x] 2.3 "Why didn't it respond?" diagnostic panel (last 10 segments)
+- [x] 2.4 3 s noise-floor calibration & low-mic calm warning (`"Low volume — mic bahut dheema hai"`)
+- [x] 2.5 Whisper round-trip transcripts verified across HI/Hinglish/EN (`WER=0` HI, `0.2` EN, Hinglish spoken cleanly in Hindi script)
+- [x] 2.6 Verified by `e2e-phase5.mjs` & `phase5VoiceAndWidget.test.ts`
 
-## STAGE 4: Intelligence upgrades
-- [x] 4.1 Plan-Act-Reflect with Critic service (max 2 rounds/checkpoint, evidence check)
-- [x] 4.2 Confidence scoring & escalation threshold
-- [x] 4.3 Skill library reuse wired into WorkspaceHub orchestrator
-- [x] 4.4 Two config-only specialist profiles: `writer` (draft-only, never auto-sends) & `office` (real `.xlsx` creator w/ formulas & read-back verify)
-- [~] 4.5 User adaptation surfaced on Memory page (full automated habit learning ongoing)
-- [x] 4.6 Evals: `eval:understand` (64/64 routing) + `eval:tasks` (30 mocked tasks across all 6 profiles), reported in `docs/EVAL_NOTES.md`
+## STAGE 3: Voice output that sounds professional
+- [x] 3.1 Personas: *Saathi Pro* (`Charon`), *Saathi Warm* (`Kore`), *Saathi Crisp* (`Puck`)
+- [x] 3.2 Live-probed **Gemini 3.8 Flash Lite TTS** (native `audio/wav`) -> disk cache (`2–3 ms` hit) -> Windows Indian voice last resort (`hi-IN`/`en-IN`, never `en-GB`/`en-US`); Kokoro vs Piper documented in **D013**
+- [x] 3.3 Language-aware style prompts + per-language saved overrides + `"Spoken by:"` label + `voiceUsed` logging
+- [x] 3.4 Speech shaping (<=2 sentences, strips paths/URLs/markdown/symbols)
+- [x] 3.5 Simplified Voice Lab (persona, side-by-side HI/Hinglish/EN samples, "Make it sound natural")
+- [~] 3.6 Subjective naturalness/timbre judgement (requires human ears — WAVs saved in `.agent/e2e/audio/`)
 
-## STAGE 5: No raw errors (resilience & friendly replies)
-- [x] 5.1 Zero stack traces / HTTP codes / JSON blobs / `Error:` / `undefined` / `[object Object]` on UI or TTS
-- [x] 5.2 Failure taxonomy (17 classes) w/ ordered recovery steps
-- [x] 5.3 Reply engine: rotated pre-written reply bank (6+ varied phrasings/class/lang: EN, HI, Hinglish) + offline fallback
-- [x] 5.4 Calm quota/slowness status & live `QuotaPanel`
-- [x] 5.5 Calm status banners w/ action buttons (`Report problem`, `Open Dashboard`)
-- [x] 5.6 Self-healing startup checks (config recovery, Electron binary repair, preload guard)
-- [x] 5.7 Chaos test suite covering 15 injected failure modes x 3 languages (EN/HI/Hinglish)
+## STAGE 4: Minimal, calm dashboard
+- [x] 4.1 Two static HTML mockups (`docs/design/mockup-a.html`, `mockup-b.html`), Mockup A picked in `DECISIONS.md`
+- [x] 4.2 Simple mode: 5 labeled nav items (`Home`, `Activity`, `Voice`, `Connections`, `Settings`)
+- [x] 4.3 Home: calm ~780px centered layout, greeting, command bar + mic, single status chip, last 3 tasks + timeline side sheet
+- [x] 4.4 Connections: compact provider rows + single **Auto-configure** button + `Show details`
+- [x] 4.5 Voice: single calm card + `Show details — Why didn't it respond?`
+- [x] 4.6 One Indigo `#5b6cf9` visual system, flat 1px surfaces, gradient only on orb, `14px` base / `12px` min, `>=32px` targets, Aurora/Paper/Midnight skins (default `auto`)
+- [x] 4.7 Subtle transitions + reduced motion
+- [x] 4.8 3-round design review (`media/design-review/phase5/round1..3/`) at 100% & 150%
+- [x] 4.9 `npm run lint:density` passing 3/3
 
-## STAGE 6: Natural Indian voice & microphone experience
-- [x] 6.1 Language-aware voice selection policy (hi-IN, Hinglish via Gemini TTS/en-IN/hi-IN Devanagari, en-IN default, never silent British fallback)
-- [x] 6.2 Gemini TTS adapter (`responseModalities: ['AUDIO']`, PCM16->WAV) + speech text normalizer + canned audio cache
-- [x] 6.3 Voice Lab page (audition HI/Hinglish/EN, per-language voice/speed/pitch, "Make it sound natural" auto-pick, Windows Speech hint)
-- [x] 6.4 Redesigned large 88px mic button (idle/listening/processing/speaking/muted/unavailable, live level ring, device picker, Stop)
-- [x] 6.5 Tests (voice policy, normalizer, canned cache, Gemini TTS WAV)
-
-## STAGE 7: New theme, floating toggle & widget (with design review loop)
-- [x] 7.1 Three themes: Aurora (dark default), Paper (light), Midnight (AMOLED) + Auto; saffron->magenta->indigo accent gradient; Inter + Noto Sans Devanagari; reduced motion
-- [x] 7.2 Upgraded ~56px floating orb widget (drag/snap/clamp/per-monitor memory, spring expand/collapse, motion states, right-click native menu, live config/expand sync)
-- [x] 7.3 Dashboard rebuilt on new tokens (animated sidebar, Voice Lab, Memory Tiers, Spend Ledger, Latency Grid, Writer & Office tools, Command Palette, responsive)
-- [x] 7.4 Design review loop (3 rounds capturing screenshots in `media/design-review/` & fixing findings)
-- [x] 7.5 Quality gates (bundle ~168 KB gz << 400 KB budget, zero console errors, reduced-motion CSS)
-
-## STAGE 8: Final Audit
-- [x] 8.1 Fresh `npm ci`, `npm run verify`, `eval:understand`, `eval:tasks`, `bench:latency`, chaos tests, `test:live`, `smoke:real` (where possible), secrets audit, `git ls-files .env` empty, README/docs/media refreshed
+## STAGE 5: Regression & audit
+- [x] 5.1 `verify` (`41/41` files, `227/227` tests), `bench:latency`, `eval:understand`, `eval:tasks`, `audit:secrets`, `docs/VOICE.md`, `README.md`, `docs/MANUAL_QA.md`
 
 ## FINAL: Live End-to-End Test (2 consecutive passes)
-- [x] F1 Run scenarios a-m visibly via Playwright `_electron.launch` + real driver; fix as you go; log `.agent/e2e/FIXES.md` & `.agent/e2e/REPORT.md`; 2 consecutive passes; recreate `.agent/DONE`
+- [x] F1 Two consecutive `10/10` passes (`p5-run1`, `p5-run2`) with real Gemini 3.8 TTS WAVs saved, real Web Audio RMS, zero DIP drift, zero console/CSP errors; `.agent/DONE` recreated

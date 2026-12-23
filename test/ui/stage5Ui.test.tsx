@@ -4,9 +4,10 @@ import { createBrowserFallbackApi } from '../../src/renderer/apiFallback';
 import { Dashboard } from '../../src/renderer/components/Dashboard';
 import { FloatingBar } from '../../src/renderer/components/FloatingBar';
 
-describe('Stage 5 UI/UX Overhaul', () => {
-  it('Floating orb collapses to orb button, expands to compact command bar with voice modes & Stop button', async () => {
+describe('Phase 5 Orb & Minimal Dashboard UI', () => {
+  it('Orb click starts voice capture, double-click expands bar with Stop/Mute/Minimize/Close', async () => {
     const api = createBrowserFallbackApi();
+    const startCapSpy = vi.spyOn(api, 'startVoiceCapture');
     const stopSpy = vi.spyOn(api, 'stopVoice');
     const expandSpy = vi.spyOn(api, 'setWidgetExpanded');
 
@@ -18,22 +19,27 @@ describe('Stage 5 UI/UX Overhaul', () => {
       />,
     );
 
-    const orb = screen.getByRole('button', { name: /floating orb/i });
-    expect(orb).toBeInTheDocument();
+    const orb = screen.getByRole('button', { name: /Saathi orb/i });
+    // Single click starts tap-to-talk via single hidden audio host
+    fireEvent.pointerDown(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.pointerUp(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    await waitFor(() => {
+      expect(startCapSpy).toHaveBeenCalledWith('tap');
+    });
 
-    // Pointer click (without drag) expands widget
-    fireEvent.pointerDown(orb, { pointerId: 1, screenX: 100, screenY: 100 });
-    fireEvent.pointerUp(orb, { pointerId: 1, screenX: 100, screenY: 100 });
-
+    // Double-click expands to 380x56 single-row bar
+    fireEvent.doubleClick(orb);
     await waitFor(() => {
       expect(expandSpy).toHaveBeenCalledWith(true);
     });
-    expect(screen.getByRole('button', { name: 'Auto' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'PTT' })).toBeInTheDocument();
 
-    const stopBtn = screen.getByRole('button', { name: /Stop voice and task/i });
-    fireEvent.click(stopBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop voice and task' }));
     expect(stopSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize to orb' }));
+    await waitFor(() => {
+      expect(expandSpy).toHaveBeenCalledWith(false);
+    });
   });
 
   it('Dashboard applies data-reduce-motion="true" when reduceMotion config is enabled', async () => {
@@ -51,6 +57,5 @@ describe('Stage 5 UI/UX Overhaul', () => {
     await waitFor(() => {
       expect(container.querySelector('[data-reduce-motion="true"]')).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: /Collapse sidebar/i })).toBeInTheDocument();
   });
 });

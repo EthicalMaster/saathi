@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Saathi Mockup B — Top-Nav Spotlight Layout</title>
+  <style>
+    :root { --bg:#f7f7f9; --surface:#ffffff; --border:rgba(15,23,42,.08); --text:#11131a; --muted:#5c6375; --accent:#4f46e5; }
+    * { box-sizing:border-box; } body { margin:0; font:14px/1.5 Inter,'Segoe UI',sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between; padding:14px 32px; background:var(--surface); border-bottom:1px solid var(--border); }
+    nav { display:flex; gap:18px; } nav a { color:var(--muted); text-decoration:none; font-size:14px; } nav a.active { color:var(--text); font-weight:600; }
+    main { max-width:720px; margin:72px auto; padding:0 24px; text-align:center; }
+    h1 { font-size:28px; letter-spacing:-0.02em; margin-bottom:20px; }
+    .spotlight { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:10px 12px; display:flex; gap:8px; box-shadow:0 8px 28px rgba(0,0,0,.05); }
+    .spotlight input { flex:1; border:none; outline:none; font-size:15px; }
+    .spotlight button { background:var(--accent); color:#fff; border:none; border-radius:8px; height:36px; padding:0 16px; }
+    .recent { text-align:left; margin-top:28px; color:var(--muted); font-size:13px; }
+  </style>
+</head>
+<body>
+  <header><strong>Saathi</strong><nav><a class="active" href="#">Home</a><a href="#">Activity</a><a href="#">Voice</a><a href="#">Connections</a><a href="#">Settings</a></nav><span>Ready</span></header>
+  <main>
+    <h1>How can I help?</h1>
+    <div class="spotlight"><input placeholder="Type or tap the mic..." /><button>Run</button></div>
+    <div class="recent">• Open Notepad — Done · 2m ago<br/>• Volume up — Done · 8m ago</div>
+  </main>
+</body>
+</html>

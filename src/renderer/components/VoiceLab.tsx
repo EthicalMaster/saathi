@@ -1,55 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mic, MicOff, Sparkles, Square, Volume2 } from 'lucide-react';
 import type { SaathiApi } from '@shared/ipc';
 import type { AppConfig } from '@shared/schemas';
-import type { WakeStatus } from '@shared/types';
+import type { AudioSegmentDiagnostic, VoiceUsedInfo, WakeStatus } from '@shared/types';
 
-export type MicVisualState =
-  | 'idle'
-  | 'listening'
-  | 'processing'
-  | 'speaking'
-  | 'muted'
-  | 'unavailable';
+const PERSONAS = [
+  { id: 'saathi-pro', label: 'Saathi Pro', desc: 'Calm, composed, confident (male)' },
+  { id: 'saathi-warm', label: 'Saathi Warm', desc: 'Warm, approachable, natural (female)' },
+  { id: 'saathi-crisp', label: 'Saathi Crisp', desc: 'Brisk, clear, concise' },
+] as const;
 
-interface VoiceOption {
-  name: string;
-  lang: string;
-  isNatural: boolean;
-}
-
-const SAMPLE_PHRASES = {
+const SAMPLES = {
   hi: 'नमस्ते, मैं साथी हूँ। आज मैं आपकी क्या मदद करूँ?',
   hinglish: 'Theek hai, main Saathi hoon. Bataiye aaj kya karna hai?',
-  en: 'Hello, I am Saathi. How can I help you today?',
+  en: 'Good evening, I am Saathi. How can I help you today?',
 } as const;
-
-function pickBestVoice(lang: 'hi' | 'en' | 'hinglish', voices: VoiceOption[]): {
-  voice: VoiceOption | null;
-  usedIndian: boolean;
-  hint?: string;
-} {
-  const rank = (v: VoiceOption, target: 'hi-IN' | 'en-IN'): number => {
-    const l = v.lang.toLowerCase();
-    const isNeural = v.isNatural ? 20 : 0;
-    if (l === target.toLowerCase()) return 100 + isNeural;
-    if (l.startsWith('hi-in') || l.startsWith('en-in')) return 75 + isNeural;
-    if (l.startsWith('hi')) return 50 + isNeural;
-    if (l.startsWith('en-gb') || l.startsWith('en-us')) return 5 + isNeural;
-    return 1;
-  };
-  const preferred = lang === 'hi' ? 'hi-IN' : 'en-IN';
-  const sorted = [...voices].sort((a, b) => rank(b, preferred) - rank(a, preferred));
-  const top = sorted[0] ?? null;
-  const usedIndian = Boolean(top && (top.lang.toLowerCase().includes('in') || top.lang.toLowerCase().startsWith('hi')));
-  return {
-    voice: top,
-    usedIndian,
-    hint: usedIndian
-      ? undefined
-      : 'No Indian (hi-IN / en-IN) voice installed yet. Open Windows Settings -> Time & language -> Speech -> Add voices -> English (India) / Hindi.',
-  };
-}
 
 export function VoiceLab({
   api,
@@ -64,272 +29,278 @@ export function VoiceLab({
   onConfigUpdate: (cfg: AppConfig) => void;
   onNotify: (msg: string) => void;
 }): JSX.Element {
-  const [micState, setMicState] = useState<MicVisualState>(config.voice.muted ? 'muted' : 'idle');
-  const [level, setLevel] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [listening, setListening] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<AudioSegmentDiagnostic[]>([]);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState('');
-  const [voices, setVoices] = useState<VoiceOption[]>([]);
-  const [micResult, setMicResult] = useState('');
-  const [selectedLangVoices, setSelectedLangVoices] = useState<Record<'hi' | 'hinglish' | 'en', string>>({
-    hi: '',
-    hinglish: '',
-    en: '',
-  });
-  const [pitch, setPitch] = useState(1.0);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
+  const [lastSpoken, setLastSpoken] = useState<Partial<Record<'hi' | 'hinglish' | 'en', VoiceUsedInfo>>>({});
+  const [testingLang, setTestingLang] = useState<string | null>(null);
 
   useEffect(() => {
-    if (config.voice.muted) setMicState('muted');
-    else if (micState === 'muted') setMicState('idle');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.voice.muted]);
-
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
-      setMicState('unavailable');
-      return;
-    }
-    void navigator.mediaDevices
-      .enumerateDevices()
-      .then((list) => setDevices(list.filter((d) => d.kind === 'audioinput')))
-      .catch(() => setDevices([]));
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const load = () => {
-      const list = window.speechSynthesis.getVoices().map((v) => ({
-        name: v.name,
-        lang: v.lang,
-        isNatural: /natural|neural|online/i.test(v.name),
-      }));
-      setVoices(list);
-      setSelectedLangVoices((prev) => ({
-        hi: prev.hi || pickBestVoice('hi', list).voice?.name || '',
-        hinglish: prev.hinglish || pickBestVoice('hinglish', list).voice?.name || '',
-        en: prev.en || pickBestVoice('en', list).voice?.name || '',
-      }));
-    };
-    load();
-    window.speechSynthesis.addEventListener?.('voiceschanged', load);
-    return () => {
-      window.speechSynthesis.removeEventListener?.('voiceschanged', load);
-    };
-  }, []);
-
-  const stopCapture = () => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
-    }
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    void audioCtxRef.current?.close();
-    audioCtxRef.current = null;
-    setLevel(0);
-  };
-
-  useEffect(() => () => stopCapture(), []);
-
-  const startMicCapture = async (durationMs?: number) => {
-    if (config.voice.muted) {
-      onNotify('Microphone is muted. Unmute first to talk.');
-      return;
-    }
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setMicState('unavailable');
-      setMicResult('Microphone is unavailable on this device. You can keep typing anytime.');
-      return;
-    }
-    try {
-      setMicState('listening');
-      setMicResult('Listening… speak clearly in Hindi, English, or Hinglish.');
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : true,
-      });
-      streamRef.current = stream;
-
-      if (typeof AudioContext !== 'undefined') {
-        const ctx = new AudioContext();
-        audioCtxRef.current = ctx;
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 256;
-        const src = ctx.createMediaStreamSource(stream);
-        src.connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        const tick = () => {
-          analyser.getByteFrequencyData(data);
-          const avg = data.reduce((a, b) => a + b, 0) / Math.max(1, data.length);
-          setLevel(Math.min(1, avg / 90));
-          rafRef.current = requestAnimationFrame(tick);
-        };
-        rafRef.current = requestAnimationFrame(tick);
-      }
-
-      const recorder = new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      const chunks: BlobPart[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
-      };
-      recorder.onstop = () => {
-        void (async () => {
-          setMicState('processing');
-          const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-          const buf = new Uint8Array(await blob.arrayBuffer());
-          let bin = '';
-          for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i] ?? 0);
-          const res = await api.transcribeAudio(btoa(bin), blob.type || 'audio/webm');
-          setMicResult(
-            res.text
-              ? `Heard (${res.language ?? 'auto'}, ${res.latencyMs ?? 0}ms): "${res.text}"`
-              : 'Didn’t catch speech — try moving closer to the mic.',
-          );
-          setMicState('idle');
-        })();
-      };
-      recorder.start();
-      if (durationMs) {
-        window.setTimeout(() => stopCapture(), durationMs);
-      }
-    } catch {
-      setMicState('unavailable');
-      setMicResult('Mic permission was blocked or no microphone found. Check Windows Privacy settings.');
-    }
-  };
-
-  const handleToggleMic = () => {
-    if (micState === 'listening') {
-      stopCapture();
-    } else if (micState === 'idle') {
-      void startMicCapture();
-    }
-  };
-
-  const handleAudition = (lang: 'hi' | 'hinglish' | 'en') => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      onNotify('Browser speech synthesis unavailable.');
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(SAMPLE_PHRASES[lang]);
-    utter.rate = config.voice.ttsRate;
-    utter.pitch = pitch;
-    const chosenName = selectedLangVoices[lang];
-    const matched = window.speechSynthesis.getVoices().find((v) => v.name === chosenName);
-    if (matched) utter.voice = matched;
-    utter.lang = matched?.lang ?? (lang === 'hi' ? 'hi-IN' : 'en-IN');
-    utter.onstart = () => setMicState('speaking');
-    utter.onend = () => setMicState(config.voice.muted ? 'muted' : 'idle');
-    utter.onerror = () => setMicState(config.voice.muted ? 'muted' : 'idle');
-    window.speechSynthesis.speak(utter);
-  };
-
-  const handleAutoPickNatural = () => {
-    const hi = pickBestVoice('hi', voices);
-    const hinglish = pickBestVoice('hinglish', voices);
-    const en = pickBestVoice('en', voices);
-    setSelectedLangVoices({
-      hi: hi.voice?.name ?? '',
-      hinglish: hinglish.voice?.name ?? '',
-      en: en.voice?.name ?? '',
+    const unsubLvl = api.onVoiceAudioLevel((lvl, src) => {
+      if (src === 'mic') setMicLevel(lvl);
     });
-    if (hinglish.voice?.name) {
-      void api
-        .updateConfig({ voice: { ...config.voice, ttsVoiceName: hinglish.voice.name } })
-        .then(onConfigUpdate);
+    const unsubUsed = api.onVoiceUsed((info) => {
+      setLastSpoken((prev) => ({ ...prev, [info.lang]: info }));
+    });
+    void api.getVoiceDiagnostics().then(setDiagnostics);
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+      void navigator.mediaDevices
+        .enumerateDevices()
+        .then((list) => setDevices(list.filter((d) => d.kind === 'audioinput')))
+        .catch(() => setDevices([]));
     }
-    onNotify(
-      hinglish.usedIndian
-        ? `Picked Indian voice: ${hinglish.voice?.name}`
-        : 'No Indian voice found — see the Windows Speech hint below.',
-    );
+    return () => {
+      unsubLvl();
+      unsubUsed();
+    };
+  }, [api]);
+
+  const setInteractionMode = (next: 'tap' | 'hold' | 'handsfree') => {
+    const legacyMode = next === 'handsfree' ? 'auto' : 'ptt';
+    void api
+      .updateConfig({
+        voice: { ...config.voice, interactionMode: next, mode: legacyMode },
+      })
+      .then(onConfigUpdate);
   };
 
-  const indianCheck = pickBestVoice('hinglish', voices);
+  const handleToggleMic = async () => {
+    if (config.voice.muted) {
+      onNotify('Microphone is muted.');
+      return;
+    }
+    const next = !listening;
+    setListening(next);
+    if (next) await api.startVoiceCapture(config.voice.interactionMode);
+    else {
+      await api.stopVoiceCapture();
+      window.setTimeout(() => void api.getVoiceDiagnostics().then(setDiagnostics), 600);
+    }
+  };
+
+  const handleAudition = async (lang: 'hi' | 'hinglish' | 'en') => {
+    setTestingLang(lang);
+    try {
+      const res = await api.speakSample({
+        text: SAMPLES[lang],
+        lang,
+        persona: config.voice.persona,
+        ttsEngine: config.voice.ttsEngine,
+      });
+      setLastSpoken((prev) => ({ ...prev, [lang]: res.voiceUsed }));
+      onNotify(
+        res.ok
+          ? `Spoken by ${res.voiceUsed.engine} (${res.voiceUsed.voice})`
+          : 'Could not synthesize sample right now.',
+      );
+    } finally {
+      setTestingLang(null);
+    }
+  };
+
+  const handleMakeNatural = () => {
+    void api
+      .updateConfig({
+        voice: {
+          ...config.voice,
+          persona: 'saathi-pro',
+          ttsEngine: 'auto',
+          ttsModel: 'gemini-3.8-flash-lite-tts',
+        },
+      })
+      .then((next) => {
+        onConfigUpdate(next);
+        onNotify('Auto-selected Gemini 3.8 Flash Lite TTS with Indian voice fallback.');
+      });
+  };
 
   return (
     <section className="page-stack">
-      <div className="card">
+      <div className="card stack">
         <div className="card-header">
           <div>
-            <h3>Microphone &amp; Voice Controls</h3>
+            <h3>Voice</h3>
             <p className="muted">
-              Active wake engine: <strong>{wakeStatus?.activeEngine ?? 'typed'}</strong>
-              {wakeStatus?.reason ? ` — ${wakeStatus.reason}` : ''}
+              Mode: <strong>{config.voice.interactionMode === 'handsfree' ? 'Hands-free' : config.voice.interactionMode === 'hold' ? 'Hold' : 'Tap'}</strong> · Persona:{' '}
+              <strong>{PERSONAS.find((p) => p.id === config.voice.persona)?.label ?? 'Saathi Pro'}</strong>
+              {wakeStatus?.activeEngine !== 'vosk' ? ' · Hands-free wake model optional' : ''}
             </p>
           </div>
-          <span className={`badge badge-${micState === 'listening' ? 'completed' : micState === 'unavailable' ? 'paused_quota' : 'normal'}`}>
-            State: {micState}
-          </span>
+          <button type="button" className="btn-primary" onClick={handleMakeNatural}>
+            <Sparkles size={14} /> Make it sound natural
+          </button>
         </div>
 
-        <div className="mic-hero">
+        <div className="row-between">
+          <div className="segmented" role="group" aria-label="Voice mode">
+            {(
+              [
+                ['tap', 'Tap'],
+                ['hold', 'Hold'],
+                ['handsfree', 'Hands-free'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={config.voice.interactionMode === id ? 'active' : ''}
+                onClick={() => setInteractionMode(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="btn-group">
+            <button
+              type="button"
+              className={listening ? 'btn-primary' : 'btn-secondary'}
+              onClick={() => void handleToggleMic()}
+            >
+              {config.voice.muted ? <MicOff size={14} /> : <Mic size={14} />}
+              {listening ? 'Stop mic' : 'Test mic'}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                void api
+                  .updateConfig({ voice: { ...config.voice, muted: !config.voice.muted } })
+                  .then(onConfigUpdate);
+              }}
+            >
+              {config.voice.muted ? 'Unmute' : 'Mute'}
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={() => {
+                setListening(false);
+                void api.stopVoice();
+              }}
+            >
+              <Square size={12} /> Stop
+            </button>
+          </div>
+        </div>
+
+        <div className="mic-meter" aria-label="Microphone level">
+          <div className="mic-meter-fill" style={{ width: `${Math.round(micLevel * 100)}%` }} />
+        </div>
+
+        <div className="field-row">
+          <label htmlFor="persona-select">Persona</label>
+          <select
+            id="persona-select"
+            value={config.voice.persona}
+            onChange={(e) => {
+              void api
+                .updateConfig({
+                  voice: {
+                    ...config.voice,
+                    persona: e.target.value as AppConfig['voice']['persona'],
+                  },
+                })
+                .then(onConfigUpdate);
+            }}
+          >
+            {PERSONAS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label} — {p.desc}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="voice-sample-grid">
+          {(['hi', 'hinglish', 'en'] as const).map((lang) => {
+            const used = lastSpoken[lang];
+            return (
+              <div key={lang} className="card-subtle stack">
+                <div className="row-between">
+                  <strong>{lang === 'hi' ? 'Hindi' : lang === 'hinglish' ? 'Hinglish' : 'English'}</strong>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={testingLang !== null}
+                    onClick={() => void handleAudition(lang)}
+                  >
+                    <Volume2 size={14} /> {testingLang === lang ? 'Playing…' : 'Hear'}
+                  </button>
+                </div>
+                <p className="muted small">&ldquo;{SAMPLES[lang]}&rdquo;</p>
+                {used && (
+                  <p className="muted small">
+                    Spoken by: <strong>{used.engine}</strong> / {used.voice}
+                    {used.latencyMs ? ` · ${used.latencyMs}ms` : ''}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="row-between">
           <button
             type="button"
-            className={`mic-orb-btn mic-state-${micState}`}
-            style={{ ['--mic-level' as string]: `${Math.round(level * 22)}px` }}
-            aria-label={`Microphone (${micState}). Click to ${micState === 'listening' ? 'stop' : 'listen'}.`}
-            onClick={handleToggleMic}
+            className="btn-ghost"
+            onClick={() => {
+              const next = !showDetails;
+              setShowDetails(next);
+              if (next) void api.getVoiceDiagnostics().then(setDiagnostics);
+            }}
           >
-            <span className="mic-level-ring" aria-hidden="true" />
-            {micState === 'muted' || micState === 'unavailable' ? (
-              <MicOff size={32} />
-            ) : (
-              <Mic size={32} />
-            )}
+            {showDetails ? 'Hide details' : 'Show details — Why didn’t it respond?'}
           </button>
-          <div className="mic-hero-info">
-            <div className="btn-group">
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled={micState === 'listening' || micState === 'processing'}
-                onClick={() => void startMicCapture(3000)}
-              >
-                Test 3s Waveform
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => {
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => {
+              void api.calibrateMic().then((r) => onNotify(r.advice));
+            }}
+          >
+            Calibrate noise (3s)
+          </button>
+        </div>
+
+        {showDetails && (
+          <div className="stack card-subtle">
+            <div className="field-row">
+              <label htmlFor="tts-engine-select">Speech engine</label>
+              <select
+                id="tts-engine-select"
+                value={config.voice.ttsEngine}
+                onChange={(e) => {
                   void api
-                    .updateConfig({ voice: { ...config.voice, muted: !config.voice.muted } })
+                    .updateConfig({
+                      voice: {
+                        ...config.voice,
+                        ttsEngine: e.target.value as AppConfig['voice']['ttsEngine'],
+                      },
+                    })
                     .then(onConfigUpdate);
                 }}
               >
-                {config.voice.muted ? 'Unmute Mic' : 'Mute Mic'}
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={() => {
-                  stopCapture();
-                  window.speechSynthesis?.cancel();
-                  void api.stopVoice();
-                  setMicState(config.voice.muted ? 'muted' : 'idle');
-                  onNotify('Stopped voice, TTS, and active task.');
-                }}
-              >
-                <Square size={14} /> Stop
-              </button>
+                <option value="auto">Auto (Gemini 3.8 TTS → Windows Indian voices)</option>
+                <option value="gemini">Gemini TTS only</option>
+                <option value="os">Windows Indian voices only (offline)</option>
+              </select>
             </div>
-            <p className="muted small">
-              {micResult || 'Tap the orb to listen (say "ruko" / "stop" / "chup" anytime to interrupt).'}
-            </p>
             {devices.length > 0 && (
-              <label className="small muted">
-                Input device:{' '}
+              <div className="field-row">
+                <label htmlFor="mic-device-select">Input device</label>
                 <select
-                  value={selectedDeviceId}
-                  onChange={(e) => setSelectedDeviceId(e.target.value)}
-                  aria-label="Microphone device"
+                  id="mic-device-select"
+                  value={config.voice.micDeviceId ?? ''}
+                  onChange={(e) => {
+                    void api
+                      .updateConfig({
+                        voice: { ...config.voice, micDeviceId: e.target.value || undefined },
+                      })
+                      .then(onConfigUpdate);
+                  }}
                 >
                   <option value="">System default</option>
                   {devices.map((d, i) => (
@@ -338,144 +309,40 @@ export function VoiceLab({
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
+            )}
+
+            <h4>Why didn&apos;t it respond? (last {diagnostics.length} segments)</h4>
+            {diagnostics.length === 0 ? (
+              <p className="muted small">
+                No audio segments captured yet. Tap the orb or &ldquo;Test mic&rdquo; to inspect VAD, level, and STT results.
+              </p>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Dur / RMS</th>
+                    <th>Speech?</th>
+                    <th>Text / Filter reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {diagnostics.map((d) => (
+                    <tr key={d.id}>
+                      <td>{new Date(d.timestamp).toLocaleTimeString()}</td>
+                      <td>
+                        {d.durationMs}ms / {d.rmsLevel.toFixed(3)}
+                      </td>
+                      <td>{d.speechDetected ? 'Yes' : 'No'}</td>
+                      <td>{d.filteredReason || d.sttText || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
-        </div>
-
-        <label className="field-row">
-          <span>Voice mode</span>
-          <select
-            value={config.voice.mode}
-            onChange={(e) => {
-              void api
-                .updateConfig({
-                  voice: { ...config.voice, mode: e.target.value as AppConfig['voice']['mode'] },
-                })
-                .then(onConfigUpdate);
-            }}
-          >
-            <option value="ptt">Push-to-talk ({config.hotkeys.pushToTalk})</option>
-            <option value="wake">Wake word (&ldquo;Hey Saathi&rdquo;)</option>
-            <option value="auto">Auto (continuous w/ echo gate &amp; hallucination filter)</option>
-          </select>
-        </label>
-        <label className="field-row">
-          <span>Preferred language</span>
-          <select
-            value={config.voice.preferredLanguage}
-            onChange={(e) => {
-              void api
-                .updateConfig({
-                  voice: {
-                    ...config.voice,
-                    preferredLanguage: e.target.value as AppConfig['voice']['preferredLanguage'],
-                  },
-                })
-                .then(onConfigUpdate);
-            }}
-          >
-            <option value="auto">Auto (Hindi / English / Hinglish)</option>
-            <option value="hinglish">Hinglish (Roman)</option>
-            <option value="hi">Hindi (Devanagari)</option>
-            <option value="en">English (India default)</option>
-          </select>
-        </label>
-      </div>
-
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <h3>Voice Lab (Natural Indian Voices)</h3>
-            <p className="muted small">
-              Never silently defaults to British voices. Prefers Gemini TTS / neural hi-IN &amp; en-IN voices.
-            </p>
-          </div>
-          <button type="button" className="btn-primary" onClick={handleAutoPickNatural}>
-            <Sparkles size={15} /> Make it sound natural
-          </button>
-        </div>
-
-        {!indianCheck.usedIndian && indianCheck.hint && (
-          <div className="calm-banner" role="note">
-            <span>{indianCheck.hint}</span>
-          </div>
         )}
-
-        <div className="voice-lab-grid">
-          {(['hi', 'hinglish', 'en'] as const).map((lang) => (
-            <div key={lang} className="card-subtle stack">
-              <div className="row-between">
-                <strong>
-                  {lang === 'hi' ? 'Hindi' : lang === 'hinglish' ? 'Hinglish' : 'English'}
-                </strong>
-                <button type="button" className="btn-secondary" onClick={() => handleAudition(lang)}>
-                  <Volume2 size={14} /> Audition
-                </button>
-              </div>
-              <p className="muted small">&ldquo;{SAMPLE_PHRASES[lang]}&rdquo;</p>
-              <select
-                value={selectedLangVoices[lang]}
-                aria-label={`Voice for ${lang}`}
-                onChange={(e) => {
-                  const name = e.target.value;
-                  setSelectedLangVoices((prev) => ({ ...prev, [lang]: name }));
-                  if (lang === 'hinglish') {
-                    void api
-                      .updateConfig({ voice: { ...config.voice, ttsVoiceName: name } })
-                      .then(onConfigUpdate);
-                  }
-                }}
-              >
-                <option value="">Auto (best Indian voice)</option>
-                {voices.map((v) => (
-                  <option key={`${v.name}-${v.lang}`} value={v.name}>
-                    {v.name} ({v.lang})
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
-        </div>
-
-        <label className="field-row">
-          <span>Speech speed ({config.voice.ttsRate.toFixed(1)}x)</span>
-          <input
-            type="range"
-            min={0.6}
-            max={1.8}
-            step={0.1}
-            value={config.voice.ttsRate}
-            onChange={(e) => {
-              void api
-                .updateConfig({ voice: { ...config.voice, ttsRate: Number(e.target.value) } })
-                .then(onConfigUpdate);
-            }}
-          />
-        </label>
-        <label className="field-row">
-          <span>Speech pitch ({pitch.toFixed(1)})</span>
-          <input
-            type="range"
-            min={0.7}
-            max={1.4}
-            step={0.1}
-            value={pitch}
-            onChange={(e) => setPitch(Number(e.target.value))}
-          />
-        </label>
-        <label className="field-row">
-          <span>Spoken replies (TTS, max 2 sentences)</span>
-          <input
-            type="checkbox"
-            checked={config.voice.ttsEnabled}
-            onChange={(e) => {
-              void api
-                .updateConfig({ voice: { ...config.voice, ttsEnabled: e.target.checked } })
-                .then(onConfigUpdate);
-            }}
-          />
-        </label>
       </div>
     </section>
   );

@@ -95,6 +95,17 @@ export const SafetyConfigSchema = z.object({
 
 export const VoiceConfigSchema = z.object({
   mode: z.enum(['ptt', 'wake', 'auto']).default('ptt'),
+  interactionMode: z.enum(['tap', 'hold', 'handsfree']).default('tap'),
+  persona: z.enum(['saathi-pro', 'saathi-warm', 'saathi-crisp']).default('saathi-pro'),
+  ttsEngine: z.enum(['auto', 'gemini', 'os']).default('auto'),
+  ttsModel: z.string().default('gemini-3.8-flash-lite-tts'),
+  perLanguageVoices: z
+    .object({
+      hi: z.string().optional(),
+      hinglish: z.string().optional(),
+      en: z.string().optional(),
+    })
+    .default({}),
   wakeEnabled: z.boolean().default(true),
   wakePhrases: z.array(z.string()).default([...BRAND.wakePhrases]),
   preferredLanguage: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),
@@ -105,6 +116,7 @@ export const VoiceConfigSchema = z.object({
   ttsRate: z.number().min(0.5).max(2.0).default(1.0),
   vadThreshold: z.number().min(0.001).max(0.5).default(0.015),
   vadSilenceMs: z.number().int().min(200).max(4000).default(900),
+  noiseFloor: z.number().min(0).max(0.2).default(0.006),
 });
 
 export const BudgetConfigSchema = z.object({
@@ -126,7 +138,8 @@ export const HotkeysConfigSchema = z.object({
 
 export const AppConfigSchema = z.object({
   schemaVersion: z.number().int().positive().default(1),
-  theme: z.enum(['aurora', 'paper', 'midnight', 'dark', 'light', 'auto']).default('aurora'),
+  theme: z.enum(['aurora', 'paper', 'midnight', 'dark', 'light', 'auto']).default('auto'),
+  advancedMode: z.boolean().default(false),
   reduceMotion: z.boolean().default(false),
   onboardingCompleted: z.boolean().default(false),
   language: z.enum(['auto', 'en', 'hi', 'hinglish']).default('auto'),

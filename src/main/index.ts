@@ -18,6 +18,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { BRAND } from '../shared/brand';
 import { IPC_CHANNELS } from '../shared/ipc';
+import { clampWidgetBounds, WIDGET_GEOMETRY } from '../shared/widgetGeometry';
 import {
   AppConfigSchema,
   ChainEntrySchema,
@@ -28,9 +29,11 @@ import {
 } from '../shared/schemas';
 import type {
   AgentStatusEvent,
+  AudioSegmentDiagnostic,
   ProbeResult,
   ProviderId,
   ProviderRefreshProgressEvent,
+  VoiceUsedInfo,
 } from '../shared/types';
 import { AgentSessionManager } from './agent/session';
 import { loadDotEnv } from './config/env';
@@ -57,6 +60,8 @@ import { ProviderRouter } from './providers/router';
 import type { ProviderAdapter } from './providers/types';
 import { buildContentSecurityPolicy } from './security/csp';
 import { WorkspaceHub } from './services/workspaceHub';
+import { DebugRigLog, isDebugRigEnabled } from './testing/debugRig';
+import { filterWhisperHallucination, isVoiceStopPhrase } from './voice/autoVoice';
 import { runDictation } from './voice/dictation';
 import { SttService } from './voice/stt';
 import { TtsService } from './voice/tts';
@@ -70,7 +75,65 @@ const { logger } = createLogger();
 
 let mainWindow: BrowserWindow | null = null;
 let floatingWindow: BrowserWindow | null = null;
+let audioHostWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let floatingMode: 'orb' | 'bar' | 'drawer' = 'orb';
+let floatingPos = { x: 0, y: 0 };
+const debugRig = new DebugRigLog();
+const audioDiagnostics: AudioSegmentDiagnostic[] = [];
+const pendingPlaybacks = new Map<string, (rms: number) => void>();
+
+function getModeSize(mode: 'orb' | 'bar' | 'drawer'): { width: number; height: number } {
+  if (mode === 'orb') return { width: WIDGET_GEOMETRY.orb.width, height: WIDGET_GEOMETRY.orb.height };
+  if (mode === 'bar') return { width: WIDGET_GEOMETRY.bar.width, height: WIDGET_GEOMETRY.bar.height };
+  return { width: WIDGET_GEOMETRY.drawer.width, height: WIDGET_GEOMETRY.drawer.maxHeight };
+}
+
+function applyFloatingBounds(
+  win: BrowserWindow,
+  mode: 'orb' | 'bar' | 'drawer',
+  desiredX: number,
+  desiredY: number,
+): { x: number; y: number; width: number; height: number } {
+  const { width, height } = getModeSize(mode);
+  const display = screen.getDisplayNearestPoint({ x: Math.round(desiredX), y: Math.round(desiredY) });
+  const clamped = clampWidgetBounds(desiredX, desiredY, width, height, display.workArea, 0);
+  win.setMinimumSize(width, height);
+  win.setMaximumSize(width, height);
+  win.setBounds(clamped, false);
+  floatingMode = mode;
+  floatingPos = { x: clamped.x, y: clamped.y };
+  return clamped;
+}
+
+function createAudioHostWindow(): BrowserWindow {
+  const preloadPath = resolvePreloadPath();
+  const win = new BrowserWindow({
+    width: 240,
+    height: 120,
+    show: false,
+    skipTaskbar: true,
+    focusable: false,
+    webPreferences: {
+      preload: preloadPath,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  attachDiagnostics(win, 'audio-host');
+  const devUrl = process.env['VITE_DEV_SERVER_URL'];
+  if (devUrl) {
+    void win.loadURL(`${devUrl}#audio-host`);
+  } else {
+    void win.loadFile(path.join(__dirname, '../../dist/index.html'), { hash: 'audio-host' });
+  }
+  win.on('closed', () => {
+    audioHostWindow = null;
+  });
+  return win;
+}
 
 function createElectronCapturer(): ScreenCapturer {
   return {
@@ -214,23 +277,31 @@ function createDashboardWindow(): BrowserWindow {
 function createFloatingWindow(configStore?: ConfigStore): BrowserWindow {
   const preloadPath = resolvePreloadPath();
   const primary = screen.getPrimaryDisplay();
-  const width = 80;
-  const height = 80;
+  const width = WIDGET_GEOMETRY.orb.width;
+  const height = WIDGET_GEOMETRY.orb.height;
   const saved = configStore?.get().widgetPosition[String(primary.id)];
   const defaultX = Math.round(primary.workArea.x + primary.workArea.width - width - 20);
   const defaultY = Math.round(primary.workArea.y + primary.workArea.height - height - 80);
-  const x = saved
-    ? Math.max(primary.workArea.x + 8, Math.min(primary.workArea.x + primary.workArea.width - width - 8, saved.x))
-    : defaultX;
-  const y = saved
-    ? Math.max(primary.workArea.y + 8, Math.min(primary.workArea.y + primary.workArea.height - height - 8, saved.y))
-    : defaultY;
+  const clamped = clampWidgetBounds(
+    saved?.x ?? defaultX,
+    saved?.y ?? defaultY,
+    width,
+    height,
+    primary.workArea,
+    WIDGET_GEOMETRY.edgeMargin,
+  );
+  floatingMode = 'orb';
+  floatingPos = { x: clamped.x, y: clamped.y };
 
   const win = new BrowserWindow({
     width,
     height,
-    x,
-    y,
+    minWidth: width,
+    minHeight: height,
+    maxWidth: width,
+    maxHeight: height,
+    x: clamped.x,
+    y: clamped.y,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -278,6 +349,12 @@ async function bootstrap(): Promise<void> {
         'Content-Security-Policy': [cspHeader],
       },
     });
+  });
+
+  // Grant microphone/media permissions cleanly to every Saathi window (Phase 5 Stage 2.1)
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === 'media');
   });
 
   const userDataDir = app.getPath('userData');
@@ -410,7 +487,50 @@ async function bootstrap(): Promise<void> {
   const realDriver = new RealDesktopDriver(createElectronCapturer());
   const getDriver = () => (configStore.get().useMockDesktop ? mockDriver : realDriver);
 
-  const tts = new TtsService(router);
+  const playWavViaAudioHost = (wav: Buffer, meta: VoiceUsedInfo): Promise<{ rms: number }> => {
+    if (!audioHostWindow || audioHostWindow.isDestroyed()) {
+      return Promise.resolve({ rms: 0 });
+    }
+    const requestId = `play_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    return new Promise<{ rms: number }>((resolve) => {
+      const timer = setTimeout(() => {
+        pendingPlaybacks.delete(requestId);
+        resolve({ rms: 0 });
+      }, 20000);
+      pendingPlaybacks.set(requestId, (rms) => {
+        clearTimeout(timer);
+        resolve({ rms });
+      });
+      audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_PLAY_AUDIO, {
+        requestId,
+        wavBase64: wav.toString('base64'),
+        meta,
+      });
+    });
+  };
+
+  const broadcastVoiceUsed = (info: VoiceUsedInfo): void => {
+    if (isDebugRigEnabled()) debugRig.recordVoiceUsed(info);
+    mainWindow?.webContents.send(IPC_CHANNELS.VOICE_USED_EVENT, info);
+    floatingWindow?.webContents.send(IPC_CHANNELS.VOICE_USED_EVENT, info);
+  };
+
+  const tts = new TtsService(router, undefined, {
+    cacheDir: userDataDir,
+    saveAudioDir: () => process.env['SAATHI_SAVE_AUDIO_DIR'],
+    playWav: playWavViaAudioHost,
+    onVoiceUsed: broadcastVoiceUsed,
+    synthesizeGemini: async (prompt, opts) => {
+      const gemini = adapters.get('gemini');
+      if (!gemini?.speak) throw new Error('Gemini adapter missing speak()');
+      const out = await gemini.speak(prompt, {
+        voice: opts.voice,
+        model: opts.model,
+        signal: opts.signal,
+      });
+      return { data: Buffer.from(out.data), mimeType: out.mimeType, model: out.model };
+    },
+  });
   const stt = new SttService(router);
 
   const sessions = new AgentSessionManager({
@@ -420,9 +540,14 @@ async function bootstrap(): Promise<void> {
     onStatus: (evt) => {
       broadcastStatus(evt);
       if ((evt.phase === 'done' || evt.phase === 'error') && configStore.get().voice.ttsEnabled) {
+        const vCfg = configStore.get().voice;
         void tts.speak(evt.message, {
-          voiceHint: configStore.get().voice.ttsVoiceName,
-          language: configStore.get().language,
+          voiceHint: vCfg.ttsVoiceName,
+          perLanguageVoices: vCfg.perLanguageVoices,
+          persona: vCfg.persona,
+          ttsEngine: vCfg.ttsEngine,
+          ttsModel: vCfg.ttsModel,
+          language: vCfg.preferredLanguage === 'auto' ? undefined : vCfg.preferredLanguage,
         });
       }
     },
@@ -814,49 +939,250 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(IPC_CHANNELS.VOICE_STOP, () => {
     tts.stop();
     sessions.stop();
+    audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'stop');
+  });
+  ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, (_e, mode: unknown) => {
+    if (!audioHostWindow || audioHostWindow.isDestroyed()) audioHostWindow = createAudioHostWindow();
+    audioHostWindow.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'start', typeof mode === 'string' ? mode : 'tap');
+  });
+  ipcMain.handle(IPC_CHANNELS.VOICE_STOP_CAPTURE, () => {
+    audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'stop');
+  });
+  ipcMain.on(IPC_CHANNELS.VOICE_AUDIO_LEVEL, (_e, level: unknown, source: unknown) => {
+    const lvl = typeof level === 'number' ? Math.max(0, Math.min(1, level)) : 0;
+    const src = source === 'tts' ? 'tts' : 'mic';
+    floatingWindow?.webContents.send(IPC_CHANNELS.VOICE_AUDIO_LEVEL, lvl, src);
+    mainWindow?.webContents.send(IPC_CHANNELS.VOICE_AUDIO_LEVEL, lvl, src);
+  });
+  ipcMain.on(IPC_CHANNELS.VOICE_AUDIO_PLAYBACK_DONE, (_e, requestId: unknown, rms: unknown) => {
+    if (typeof requestId === 'string') {
+      const done = pendingPlaybacks.get(requestId);
+      if (done) {
+        pendingPlaybacks.delete(requestId);
+        done(typeof rms === 'number' ? rms : 0);
+      }
+    }
+  });
+  ipcMain.on(IPC_CHANNELS.VOICE_SEGMENT_RECORD, (_e, seg: unknown) => {
+    if (!seg || typeof seg !== 'object') return;
+    const rec = seg as Omit<AudioSegmentDiagnostic, 'id' | 'timestamp'>;
+    audioDiagnostics.unshift({
+      ...rec,
+      id: `seg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      timestamp: new Date().toISOString(),
+    });
+    if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+  });
+  ipcMain.handle(IPC_CHANNELS.VOICE_DIAGNOSTICS_GET, () => [...audioDiagnostics]);
+  ipcMain.handle(IPC_CHANNELS.VOICE_CALIBRATE_MIC, () => {
+    if (!audioHostWindow || audioHostWindow.isDestroyed()) audioHostWindow = createAudioHostWindow();
+    audioHostWindow.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'calibrate');
+    return {
+      ok: true,
+      noiseFloor: configStore.get().voice.noiseFloor,
+      advice: 'Calibrating noise floor for 3 seconds. Keep room quiet.',
+    };
+  });
+  ipcMain.handle(IPC_CHANNELS.VOICE_SPEAK_SAMPLE, async (_e, rawReq: unknown) => {
+    const req = z
+      .object({
+        text: z.string().min(1),
+        lang: z.enum(['hi', 'hinglish', 'en']),
+        persona: z.enum(['saathi-pro', 'saathi-warm', 'saathi-crisp']).optional(),
+        ttsEngine: z.enum(['auto', 'gemini', 'os']).optional(),
+      })
+      .parse(rawReq);
+    const vCfg = configStore.get().voice;
+    const res = await tts.speak(req.text, {
+      language: req.lang,
+      persona: req.persona ?? vCfg.persona,
+      ttsEngine: req.ttsEngine ?? vCfg.ttsEngine,
+      ttsModel: vCfg.ttsModel,
+      perLanguageVoices: vCfg.perLanguageVoices,
+      saveLabel: `sample_${req.lang}_${req.persona ?? vCfg.persona}`,
+    });
+    return {
+      ok: res.mode !== 'skipped',
+      wavBase64: res.wavBuffer?.toString('base64'),
+      voiceUsed: res.voiceUsed,
+    };
+  });
+  ipcMain.handle(IPC_CHANNELS.VOICE_AUDIO_SUBMIT, async (_e, rawReq: unknown) => {
+    const req = z
+      .object({
+        audioBase64: z.string(),
+        mimeType: z.string().default('audio/webm'),
+        durationMs: z.number().min(0),
+        rmsLevel: z.number().min(0),
+        noiseFloor: z.number().min(0),
+      })
+      .parse(rawReq);
+    const lowMic = req.rmsLevel < Math.max(0.008, req.noiseFloor * 1.1);
+    const speechDetected = !lowMic && req.durationMs >= 350;
+    if (!speechDetected) {
+      const reason = lowMic ? 'Low volume — mic bahut dheema hai' : 'Too short (<350ms blip)';
+      audioDiagnostics.unshift({
+        id: `seg_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        durationMs: req.durationMs,
+        rmsLevel: req.rmsLevel,
+        noiseFloor: req.noiseFloor,
+        speechDetected: false,
+        sttText: '',
+        filteredReason: reason,
+        lowMicWarning: lowMic,
+      });
+      if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+      broadcastStatus({ phase: 'idle', message: reason });
+      return { ok: false, text: '', filteredReason: reason };
+    }
+
+    const sttRes = await stt.transcribe(
+      { data: Buffer.from(req.audioBase64, 'base64'), mimeType: req.mimeType, filename: 'orb.webm' },
+      { language: configStore.get().voice.preferredLanguage },
+    );
+    const text = sttRes.transcript?.text?.trim() ?? '';
+    if (isVoiceStopPhrase(text)) {
+      tts.stop();
+      sessions.stop();
+      broadcastStatus({ phase: 'aborted', message: 'Stopped' });
+      return { ok: true, text, filteredReason: 'stop-word' };
+    }
+    const check = filterWhisperHallucination({ text, durationMs: req.durationMs });
+    if (!check.keep) {
+      audioDiagnostics.unshift({
+        id: `seg_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        durationMs: req.durationMs,
+        rmsLevel: req.rmsLevel,
+        noiseFloor: req.noiseFloor,
+        speechDetected: true,
+        sttText: text,
+        filteredReason: check.reason,
+      });
+      if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+      return { ok: false, text, filteredReason: check.reason };
+    }
+
+    const summary = await hub.orchestrateCommand(text);
+    audioDiagnostics.unshift({
+      id: `seg_${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      durationMs: req.durationMs,
+      rmsLevel: req.rmsLevel,
+      noiseFloor: req.noiseFloor,
+      speechDetected: true,
+      sttText: text,
+      profileId: summary.profileId,
+      result: summary.summary,
+    });
+    if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+    broadcastStatus({
+      phase: summary.status === 'completed' ? 'done' : 'error',
+      message: summary.summary,
+    });
+    return {
+      ok: summary.status === 'completed',
+      text,
+      profileId: summary.profileId,
+      result: summary.summary,
+    };
   });
   ipcMain.handle(IPC_CHANNELS.FLOATING_TOGGLE, () => toggleFloating());
-  ipcMain.handle(IPC_CHANNELS.FLOATING_HIDE, () => floatingWindow?.hide());
+  ipcMain.handle(IPC_CHANNELS.FLOATING_SHOW, () => {
+    if (!floatingWindow) floatingWindow = createFloatingWindow(configStore);
+    floatingWindow.showInactive();
+  });
+  ipcMain.handle(IPC_CHANNELS.FLOATING_HIDE, () => {
+    if (isDebugRigEnabled()) debugRig.recordEvent('widget:hidden');
+    floatingWindow?.hide();
+  });
+  ipcMain.handle(IPC_CHANNELS.WIDGET_MOVE_TO, (_e, rawX: unknown, rawY: unknown) => {
+    if (!floatingWindow) return { x: 0, y: 0 };
+    const x = z.number().parse(rawX);
+    const y = z.number().parse(rawY);
+    const b = applyFloatingBounds(floatingWindow, floatingMode, x, y);
+    return { x: b.x, y: b.y };
+  });
   ipcMain.handle(IPC_CHANNELS.WIDGET_MOVE_BY, (_e, dx: unknown, dy: unknown) => {
     if (!floatingWindow) return;
-    const [x, y] = floatingWindow.getPosition();
-    floatingWindow.setPosition(
-      Math.round((x ?? 0) + z.number().parse(dx)),
-      Math.round((y ?? 0) + z.number().parse(dy)),
+    applyFloatingBounds(
+      floatingWindow,
+      floatingMode,
+      floatingPos.x + z.number().parse(dx),
+      floatingPos.y + z.number().parse(dy),
     );
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_SNAP, () => {
     if (!floatingWindow) return { x: 0, y: 0 };
-    const [wx = 0, wy = 0] = floatingWindow.getPosition();
-    const [ww = 56, wh = 56] = floatingWindow.getSize();
-    const display = screen.getDisplayNearestPoint({ x: wx, y: wy });
+    const { width } = getModeSize(floatingMode);
+    const display = screen.getDisplayNearestPoint({ x: floatingPos.x, y: floatingPos.y });
     const wa = display.workArea;
-    const clampedY = Math.max(wa.y + 12, Math.min(wa.y + wa.height - wh - 12, wy));
     const midX = wa.x + wa.width / 2;
-    const snapX = wx + ww / 2 < midX ? wa.x + 12 : wa.x + wa.width - ww - 12;
-    floatingWindow.setPosition(Math.round(snapX), Math.round(clampedY));
+    const snapX =
+      floatingPos.x + width / 2 < midX
+        ? wa.x + WIDGET_GEOMETRY.edgeMargin
+        : wa.x + wa.width - width - WIDGET_GEOMETRY.edgeMargin;
+    const b = applyFloatingBounds(floatingWindow, floatingMode, snapX, floatingPos.y);
     configStore.update({
       widgetPosition: {
         ...configStore.get().widgetPosition,
-        [String(display.id)]: { x: Math.round(snapX), y: Math.round(clampedY) },
+        [String(display.id)]: { x: b.x, y: b.y },
       },
     });
-    return { x: Math.round(snapX), y: Math.round(clampedY) };
+    return { x: b.x, y: b.y };
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_SET_EXPANDED, (_e, expanded: unknown) => {
     if (!floatingWindow) return;
     const isExp = z.boolean().parse(expanded);
-    const [wx = 0, wy = 0] = floatingWindow.getPosition();
-    const display = screen.getDisplayNearestPoint({ x: wx, y: wy });
-    const wa = display.workArea;
-    const w = isExp ? 420 : 80;
-    const h = isExp ? 232 : 80;
-    const nx = Math.max(wa.x + 8, Math.min(wa.x + wa.width - w - 8, wx));
-    const ny = Math.max(wa.y + 8, Math.min(wa.y + wa.height - h - 8, wy));
-    floatingWindow.setBounds({ x: Math.round(nx), y: Math.round(ny), width: w, height: h });
+    const nextMode = isExp ? 'bar' : 'orb';
+    applyFloatingBounds(floatingWindow, nextMode, floatingPos.x, floatingPos.y);
     floatingWindow.setFocusable(isExp);
     floatingWindow.webContents.send(IPC_CHANNELS.WIDGET_EXPANDED_SYNC, isExp);
-    if (isExp) floatingWindow.focus();
+    if (isDebugRigEnabled()) debugRig.recordEvent(isExp ? 'widget:expand' : 'widget:collapse');
+  });
+  ipcMain.handle(IPC_CHANNELS.WIDGET_SET_DRAWER, (_e, open: unknown) => {
+    if (!floatingWindow) return;
+    const isOpen = z.boolean().parse(open);
+    applyFloatingBounds(floatingWindow, isOpen ? 'drawer' : 'bar', floatingPos.x, floatingPos.y);
+  });
+  ipcMain.handle(IPC_CHANNELS.DEBUG_WIDGET_STATE, () => {
+    if (!isDebugRigEnabled() || !floatingWindow) {
+      return {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        scaleFactor: 1,
+        visible: false,
+        focusable: false,
+        expanded: false,
+        drawerOpen: false,
+        workArea: { x: 0, y: 0, width: 0, height: 0 },
+      };
+    }
+    const display = screen.getDisplayNearestPoint({ x: floatingPos.x, y: floatingPos.y });
+    const size = getModeSize(floatingMode);
+    return {
+      x: floatingPos.x,
+      y: floatingPos.y,
+      width: size.width,
+      height: size.height,
+      scaleFactor: display.scaleFactor,
+      visible: floatingWindow.isVisible(),
+      focusable: floatingWindow.isFocusable(),
+      expanded: floatingMode !== 'orb',
+      drawerOpen: floatingMode === 'drawer',
+      workArea: display.workArea,
+    };
+  });
+  ipcMain.handle(IPC_CHANNELS.DEBUG_EVENTS_GET, () =>
+    isDebugRigEnabled() ? debugRig.getEvents() : [],
+  );
+  ipcMain.on(IPC_CHANNELS.DEBUG_RECORD_EVENT, (_e, name: unknown, detail: unknown) => {
+    if (isDebugRigEnabled() && typeof name === 'string') {
+      debugRig.recordEvent(name, typeof detail === 'object' && detail ? (detail as Record<string, unknown>) : undefined);
+    }
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_SHOW_MENU, () => {
     if (!floatingWindow) return;
@@ -961,8 +1287,14 @@ async function bootstrap(): Promise<void> {
     // Tray icon creation may fail on headless environments
   }
 
+  audioHostWindow = createAudioHostWindow();
   mainWindow = createDashboardWindow();
   floatingWindow = createFloatingWindow(configStore);
+  screen.on('display-metrics-changed', () => {
+    if (floatingWindow && !floatingWindow.isDestroyed()) {
+      applyFloatingBounds(floatingWindow, floatingMode, floatingPos.x, floatingPos.y);
+    }
+  });
 
   // First-run non-blocking auto Refresh -> Probe -> Auto-configure when at least one real key exists
   if (hasRealProviderKey() && !configStore.get().chainsAutoConfigured) {

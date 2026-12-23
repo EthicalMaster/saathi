@@ -1,18 +1,15 @@
-# Saathi Phase 4 — DONE
+# Saathi Phase 5 — DONE
 
-Completed **Stages 1 → 8 → FINAL** (2 consecutive live Windows E2E passes: `14/14` each, `consoleErrors=0`, `cspWarnings=0`).
+Completed **Stages 0 → 5 → FINAL** (2 consecutive human-style live E2E passes: `10/10` each, `consoleErrors=0`, `cspWarnings=0`).
 
-## Summary of Results
-- **Fresh `npm ci` + `npm run ensure:electron`**: PASS (auto-repaired `electron.exe` per B001).
-- **`npm run verify`**: PASS (`typecheck` 0 errors, `lint` 0 warnings, `build` renderer **168.88 KB gzipped** vs 400 KB budget, Vitest **39/39 test files, 220/220 tests PASS**).
-- **`npm run bench:latency`**: PASS (`ack=0.03 ms`, `total p50=918 ms`, `p95=1086 ms`).
-- **`npm run eval:understand`**: **64/64 (100.0%)** profile routing, **63/64 (98.4%)** target app, **63/64 (98.4%)** language.
-- **`npm run eval:tasks`**: **30/30 (100.0%)** exact route+verify across all 6 profiles (`operator`, `coder`, `researcher`, `navigator`, `writer`, `office`).
-- **`npm run test:live`**: Skipped cleanly (`0` exit) when shell env keys absent.
-- **`npm run audit:secrets`**: PASS (`git ls-files .env` empty).
-- **3-Round Design Review Loop (`media/design-review/round1..3/`)**: Fixed dark/light `<select>` contrast, thin scrollbars, WCAG AA button contrast, aligned Voice Lab cards, unclipped `80×80` orb window, and `232px` expanded floating command bar. Round 2 & 3 audits: `0` console errors, `0` overflow, `0` sub-40px targets.
-- **2x Live E2E Passes (`scripts/e2e-live.mjs`)**:
-  - `p4-run1b`: **14/14 PASS** (64s, kill switch `2 ms`, IDLE hash `a83f63e1bf7fead5`, 4 live providers OK, `635` models, `20/20` probes).
-  - `p4-run2`: **14/14 PASS** (47s, kill switch `4 ms`, IDLE hash `a83f63e1bf7fead5`, 4 live providers OK, `635` models, `20/20` probes).
+## Summary of Measured Results
+- **Scale Matrix (`npm run rig:human`)**: **5/5 PASS** across `real (1.25x)`, `1.0x`, `1.25x`, `1.5x`, `2.0x` (250 total drags, `48×48` exact DIP, **`maxDrift=0`**, zero work-area escapes).
+- **Density Lint (`npm run lint:density`)**: **3/3 PASS** at `100%`, `125%`, `150%` (`5` labeled nav items, `2` Home cards above fold, `14px` base / `12px` min, zero `<32px` targets, zero overflow).
+- **`npm run verify`**: PASS (`typecheck` 0 errors, `lint` 0 warnings, renderer **161.49 KB gzipped**, Vitest **41/41 test files, 227/227 tests PASS**).
+- **`npm run bench:latency` / `eval:understand` / `eval:tasks` / `audit:secrets`**: All PASS (`ack=0.06ms`, `understand 64/64` routing, `eval:tasks 30/30` across 6 profiles, zero secrets).
+- **3-Round Design Review (`media/design-review/phase5/round1..3/`)**: Zero console errors at 100% & 150%; crisp Minimal Indigo 5-item system + `48×48` orb / `380×56` bar.
+- **2x Live E2E (`scripts/e2e-phase5.mjs`)**:
+  - `p5-run1`: **10/10 PASS** (live Gemini 3.8 Flash Lite TTS `Charon` WAVs saved to `.agent/e2e/audio/`, `rms=0.4958/0.2858/0.2382`, verbatim Groq Whisper transcripts: HI `"नमस्ते, मैं साथी हूँ."` WER `0.00`, Hinglish `"ठीक है, नोटपैड खोल रहा हूँ."`, EN `"Good evening. I am Sally."` WER `0.20`, `killMs=4ms`).
+  - `p5-run2`: **10/10 PASS** (instant disk cache hits: `3ms` / `3ms` / `2ms`, `killMs=5ms`).
 
-See `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 29–35) for the manual hardware/audio/key checks.
+Subjective sound/motion/real-room mic sign-off items are listed in `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 36–41).
