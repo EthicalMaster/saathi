@@ -373,6 +373,35 @@ export const ToolCallInputSchema = z.discriminatedUnion('name', [
       label: z.string().optional(),
     }),
   }),
+  z.object({
+    name: z.literal('list_files'),
+    args: z.object({ dir: z.string().min(1) }),
+  }),
+  z.object({
+    name: z.literal('read_text_file'),
+    args: z.object({
+      filePath: z.string().min(1),
+      maxChars: z.number().int().min(100).max(20000).default(6000),
+    }),
+  }),
+  z.object({
+    name: z.literal('write_text_file'),
+    args: z.object({
+      filePath: z.string().min(1),
+      content: z.string(),
+    }),
+  }),
+  z.object({
+    name: z.literal('search_files'),
+    args: z.object({
+      dir: z.string().min(1),
+      query: z.string().min(1),
+    }),
+  }),
+  z.object({
+    name: z.literal('need_vision'),
+    args: z.object({ reason: z.string().default('Visual layout needed') }),
+  }),
   z.object({ name: z.literal('lock_screen'), args: z.object({}).default({}) }),
   z.object({ name: z.literal('sleep_pc'), args: z.object({}).default({}) }),
   z.object({

@@ -286,11 +286,23 @@ export function buildAutoChains(
         ? visionToolsChain
         : textToolsChain.length > 0
           ? textToolsChain
-          : (existingChains['vision+tools'] ?? []),
-    vision: visionChain.length > 0 ? visionChain : (existingChains.vision ?? []),
-    'text+tools': textToolsChain.length > 0 ? textToolsChain : (existingChains['text+tools'] ?? []),
-    text: textToolsChain.length > 0 ? textToolsChain : (existingChains.text ?? []),
-    stt: sttChain.length > 0 ? sttChain : (existingChains.stt ?? []),
-    tts: existingChains.tts ?? [],
+          : (existingChains['vision+tools'] ?? []).filter((e) => e.providerId !== 'mock'),
+    vision:
+      visionChain.length > 0
+        ? visionChain
+        : (existingChains.vision ?? []).filter((e) => e.providerId !== 'mock'),
+    'text+tools':
+      textToolsChain.length > 0
+        ? textToolsChain
+        : (existingChains['text+tools'] ?? []).filter((e) => e.providerId !== 'mock'),
+    text:
+      textToolsChain.length > 0
+        ? textToolsChain
+        : (existingChains.text ?? []).filter((e) => e.providerId !== 'mock'),
+    stt:
+      sttChain.length > 0
+        ? sttChain
+        : (existingChains.stt ?? []).filter((e) => e.providerId !== 'mock'),
+    tts: (existingChains.tts ?? []).filter((e) => e.providerId !== 'mock'),
   };
 }

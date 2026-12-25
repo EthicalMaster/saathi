@@ -290,6 +290,59 @@ export const AGENT_TOOLS: ToolDefinition[] = [
   { name: 'lock_screen', description: 'Lock the Windows workstation.', parameters: { type: 'object', properties: {} } },
   { name: 'sleep_pc', description: 'Put the PC to sleep.', parameters: { type: 'object', properties: {} } },
   {
+    name: 'list_files',
+    description: 'List files and folders inside an approved directory (fast, no screenshots).',
+    parameters: {
+      type: 'object',
+      properties: { dir: { type: 'string' } },
+      required: ['dir'],
+    },
+  },
+  {
+    name: 'read_text_file',
+    description: 'Read UTF-8 text from a file inside an approved folder (never open Notepad just to read).',
+    parameters: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string' },
+        maxChars: { type: 'integer', minimum: 100, maximum: 20000 },
+      },
+      required: ['filePath'],
+    },
+  },
+  {
+    name: 'write_text_file',
+    description: 'Write UTF-8 text directly to a file inside an approved folder (exact, no typing errors).',
+    parameters: {
+      type: 'object',
+      properties: {
+        filePath: { type: 'string' },
+        content: { type: 'string' },
+      },
+      required: ['filePath', 'content'],
+    },
+  },
+  {
+    name: 'search_files',
+    description: 'Search filenames and small text files inside an approved directory.',
+    parameters: {
+      type: 'object',
+      properties: {
+        dir: { type: 'string' },
+        query: { type: 'string' },
+      },
+      required: ['dir', 'query'],
+    },
+  },
+  {
+    name: 'need_vision',
+    description: 'Escalate to screenshot/vision control ONLY when direct tools, shortcuts, window list, and file tools genuinely cannot complete the task.',
+    parameters: {
+      type: 'object',
+      properties: { reason: { type: 'string' } },
+    },
+  },
+  {
     name: 'finish',
     description: 'Complete the task and report a concise final summary in the user language.',
     parameters: {
@@ -302,3 +355,12 @@ export const AGENT_TOOLS: ToolDefinition[] = [
     },
   },
 ];
+
+const VISION_ONLY_TOOLS = new Set(['screenshot', 'click', 'move', 'drag']);
+
+/**
+ * Semantic non-vision toolset for the fast Tier-1 `text+tools` harness (0 screenshots).
+ */
+export const TEXT_HARNESS_TOOLS: ToolDefinition[] = AGENT_TOOLS.filter(
+  (t) => !VISION_ONLY_TOOLS.has(t.name),
+);

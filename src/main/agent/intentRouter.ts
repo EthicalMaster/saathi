@@ -158,6 +158,20 @@ export function matchRuleIntent(rawCommand: string): IntentMatch | null {
   const chatMatch = matchChatIntent(cmd, rawCommand);
   if (chatMatch) return chatMatch;
 
+  // --- Safety preference acknowledgements (0 ms, 0 tokens, never touch desktop) ---
+  if (/^(?:always\s+ask\s+before|never\s+(?:send|delete|pay|buy|book|submit)|hamesha\s+pooch(?:na|o)\s+pehle)/i.test(lower)) {
+    const hi = HINGLISH_RE.test(lower) || DEVANAGARI_RE.test(rawCommand);
+    return {
+      kind: 'chat',
+      intentName: 'safety_rule_ack',
+      tool: { name: 'finish', args: { summary: 'Already enforced — I always ask before sending messages, paying, booking, submitting, or deleting.', success: true } },
+      reply: hi
+        ? 'Bilkul — message bhejne, payment, booking, submit ya delete se pehle main hamesha poochunga.'
+        : 'Already enforced — I always ask before sending messages, paying, booking, submitting, or deleting.',
+      source: 'rules',
+    };
+  }
+
   // --- Self-app UI intents (never launch external OS app "dashboard") ---
   if (/^(?:open\s+(?:zyp\s+)?dashboard|show\s+(?:zyp\s+)?dashboard|zyp\s+dashboard|dashboard\s+kholo|dashboard\s+dikhao|डैशबोर्ड\s+खोलो)$/i.test(lower)) {
     return {
