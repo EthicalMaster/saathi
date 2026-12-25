@@ -123,23 +123,41 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
             Math.min(0.04, Math.max(noiseFloorRef.current * 1.8, (cfg.voice.vadThreshold ?? 0.015) * 0.7)),
           );
           let lastSpeechAt = Date.now();
+          let attackStartAt: number | null = null;
           const startedAt = Date.now();
           const tick = () => {
             if (!streamRef.current || mySessionId !== sessionIdRef.current) return;
             analyser.getByteTimeDomainData(buf);
             let sum = 0;
+            let crossings = 0;
+            let prev = (buf[0]! - 128) / 128;
             for (let i = 0; i < buf.length; i++) {
               const v = (buf[i]! - 128) / 128;
               sum += v * v;
+              if (i > 0 && ((prev >= 0 && v < 0) || (prev < 0 && v >= 0))) crossings += 1;
+              prev = v;
             }
             const rms = Math.sqrt(sum / buf.length);
+            const zcr = crossings / Math.max(1, buf.length - 1);
             if (rms > peakRmsRef.current) peakRmsRef.current = rms;
-            if (rms >= speechThresh) {
-              speechSeenRef.current = true;
-              lastSpeechAt = Date.now();
-            }
-            api.emitAudioLevel(Math.min(1, rms * 10), 'mic');
             const now = Date.now();
+            // Reject high-ZCR keyboard clacks/clicks & require >=120ms sustained voiced attack
+            const speechLike =
+              rms >= speechThresh && zcr <= 0.42 && !(rms < speechThresh * 1.8 && zcr < 0.012);
+            if (speechLike) {
+              if (!speechSeenRef.current) {
+                if (attackStartAt === null) attackStartAt = now;
+                if (now - attackStartAt >= 120) {
+                  speechSeenRef.current = true;
+                  lastSpeechAt = now;
+                }
+              } else {
+                lastSpeechAt = now;
+              }
+            } else {
+              attackStartAt = null;
+            }
+            api.emitAudioLevel(speechLike ? Math.min(1, rms * 10) : Math.min(0.18, rms * 3), 'mic');
             // Auto-stop cleanly after end-of-speech silence (~1.1s), 7s pure silence, or 12s safety cap
             if (
               (speechSeenRef.current && now - lastSpeechAt >= 1100 && now - startedAt >= 700) ||

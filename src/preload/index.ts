@@ -162,6 +162,8 @@ const api: SaathiApi = {
       ipcRenderer.removeListener(IPC_CHANNELS.VOICE_USED_EVENT, listener);
     };
   },
+  saveVoiceTestClip: (req) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TESTSET_SAVE, req),
+  listVoiceTestClips: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TESTSET_LIST),
   toggleFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_TOGGLE),
   showFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_SHOW),
   hideFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_HIDE),

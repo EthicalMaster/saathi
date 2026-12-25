@@ -35,3 +35,4 @@ debug-captures/
 models/
 .agent/e2e/**/*.png
 .agent/e2e/**/*.wav
+voice-testset/

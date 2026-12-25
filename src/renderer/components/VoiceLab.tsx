@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Sparkles, Square, Volume2 } from 'lucide-react';
 import type { SaathiApi } from '@shared/ipc';
 import type { AppConfig } from '@shared/schemas';
 import type { AudioSegmentDiagnostic, VoiceUsedInfo, WakeStatus } from '@shared/types';
+import { VOICE_TEST_COMMANDS } from '@shared/voiceTestSet';
 
 const PERSONAS = [
   { id: 'saathi-pro', label: 'Saathi Pro', desc: 'Calm, composed, confident (male)' },
@@ -36,6 +37,9 @@ export function VoiceLab({
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [lastSpoken, setLastSpoken] = useState<Partial<Record<'hi' | 'hinglish' | 'en', VoiceUsedInfo>>>({});
   const [testingLang, setTestingLang] = useState<string | null>(null);
+  const [recordedIds, setRecordedIds] = useState<string[]>([]);
+  const [recordingClipId, setRecordingClipId] = useState<string | null>(null);
+  const clipRecRef = useRef<MediaRecorder | null>(null);
 
   useEffect(() => {
     const unsubLvl = api.onVoiceAudioLevel((lvl, src) => {
@@ -45,6 +49,7 @@ export function VoiceLab({
       setLastSpoken((prev) => ({ ...prev, [info.lang]: info }));
     });
     void api.getVoiceDiagnostics().then(setDiagnostics);
+    void api.listVoiceTestClips().then(setRecordedIds);
     if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
       void navigator.mediaDevices
         .enumerateDevices()
@@ -77,6 +82,49 @@ export function VoiceLab({
     else {
       await api.stopVoiceCapture();
       window.setTimeout(() => void api.getVoiceDiagnostics().then(setDiagnostics), 600);
+    }
+  };
+
+  const handleToggleClipRecord = async (clipId: string) => {
+    if (recordingClipId === clipId && clipRecRef.current) {
+      clipRecRef.current.stop();
+      setRecordingClipId(null);
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      onNotify('Microphone unavailable.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      clipRecRef.current = rec;
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunks.push(ev.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        void (async () => {
+          const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 8192) {
+            bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+          }
+          const saved = await api.saveVoiceTestClip({
+            id: clipId,
+            audioBase64: btoa(bin),
+            mimeType: blob.type || 'audio/webm',
+          });
+          setRecordedIds(saved.recordedIds);
+          onNotify(`Saved ${clipId} (${saved.recordedIds.length}/30 local only).`);
+        })();
+      };
+      setRecordingClipId(clipId);
+      rec.start();
+    } catch {
+      onNotify('Microphone permission denied.');
     }
   };
 
@@ -341,6 +389,43 @@ export function VoiceLab({
                 </tbody>
               </table>
             )}
+
+            <h4>My voice test set ({recordedIds.length}/30 recorded locally, gitignored)</h4>
+            <p className="muted small">
+              Read these 30 commands in your own voice so <code>npm run eval:voice</code> can benchmark STT accuracy on your mic.
+            </p>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Command</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {VOICE_TEST_COMMANDS.map((c) => {
+                    const done = recordedIds.includes(c.id);
+                    const active = recordingClipId === c.id;
+                    return (
+                      <tr key={c.id}>
+                        <td><code>{c.id}</code></td>
+                        <td>{c.text}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className={active ? 'btn-danger' : 'btn-secondary'}
+                            onClick={() => void handleToggleClipRecord(c.id)}
+                          >
+                            {active ? 'Stop' : done ? 'Re-record' : 'Record'}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

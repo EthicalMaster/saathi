@@ -13,7 +13,7 @@ export class SttService {
 
   async transcribe(
     audio: AudioInput,
-    options: { language?: AgentLanguage; signal?: AbortSignal } = {},
+    options: { language?: AgentLanguage; prompt?: string; signal?: AbortSignal } = {},
   ): Promise<SttResult> {
     if (audio.data.byteLength === 0) {
       return {
@@ -26,6 +26,7 @@ export class SttService {
     try {
       const transcript = await this.router.transcribe(audio, {
         language: options.language ?? 'auto',
+        prompt: options.prompt,
         signal: options.signal,
       });
       if (!transcript.text.trim()) {

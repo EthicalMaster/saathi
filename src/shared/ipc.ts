@@ -113,6 +113,8 @@ export const IPC_CHANNELS = {
   VOICE_PARTIAL_TRANSCRIBE: 'voice:partialTranscribe',
   VOICE_PARTIAL_TEXT: 'voice:partialText',
   VOICE_SEGMENT_RECORD: 'voice:segmentRecord',
+  VOICE_TESTSET_SAVE: 'voice:testSetSave',
+  VOICE_TESTSET_LIST: 'voice:testSetList',
   FLOATING_TOGGLE: 'floating:toggle',
   FLOATING_SHOW: 'floating:show',
   FLOATING_HIDE: 'floating:hide',
@@ -260,6 +262,8 @@ export interface SaathiApi {
   emitAudioLevel: (level: number, source: 'mic' | 'tts') => void;
   recordAudioSegmentDiagnostic: (seg: Omit<AudioSegmentDiagnostic, 'id' | 'timestamp'>) => void;
   onVoiceUsed: (cb: (info: VoiceUsedInfo) => void) => () => void;
+  saveVoiceTestClip: (req: { id: string; audioBase64: string; mimeType: string }) => Promise<{ ok: boolean; recordedIds: string[] }>;
+  listVoiceTestClips: () => Promise<string[]>;
   toggleFloatingBar: () => Promise<void>;
   showFloatingBar: () => Promise<void>;
   hideFloatingBar: () => Promise<void>;

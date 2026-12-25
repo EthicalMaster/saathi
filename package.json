@@ -27,6 +27,7 @@
     "smoke:real": "node --import tsx scripts/smoke-real.ts",
     "eval:understand": "node --import tsx scripts/eval-understand.ts",
     "eval:tasks": "node --import tsx scripts/eval-tasks.ts",
+    "eval:voice": "node --import tsx scripts/eval-voice.ts",
     "bench:latency": "node --import tsx scripts/bench-latency.ts",
     "lint:density": "node scripts/density-lint.mjs",
     "rig:human": "node scripts/human-rig.mjs",

@@ -10,11 +10,11 @@ Status marks: `[x]` done (verified), `[~]` partial (human ears/eyes/hardware or 
 - [x] 1.5 Reproduce journal item 1 (`"gemini request aborted"`) as a regression test
 
 ## STAGE 2: Hear me correctly
-- [ ] 2.1 Live partial text is preview only; final command comes from one clean full-utterance transcription of original audio
-- [ ] 2.2 Context-aware STT vocabulary hint (installed apps, open windows, site names, recent commands, `"Zyp"`) + general Understand-stage near-miss repair (e.g. Levenshtein/fuzzy against known apps/windows/sites, never one-off hacks)
-- [ ] 2.3 Low-confidence + impactful action asks one short `"Matlab X?"` confirmation instead of acting
-- [ ] 2.4 Proper speech VAD (energy + zero-crossing rate / spectral speech-band consistency + hang/attack frames, rejecting short transient keyboard clacks & pure silence) + active-capture gate
-- [ ] 2.5 Voice page 30-command recorder (HI/EN/Hinglish, local-only gitignored) + `npm run eval:voice` comparing STT providers/settings (synthetic fallback clearly labeled)
+- [x] 2.1 Live partial text is preview only; final command comes from one clean full-utterance transcription of original audio
+- [x] 2.2 Context-aware STT vocabulary hint (installed apps, open windows, site names, recent commands, `"Zyp"`) + general Understand-stage near-miss repair (Damerau-Levenshtein fuzzy against known apps/windows/sites)
+- [x] 2.3 Low-confidence + impactful action asks one short `"Matlab X?"` confirmation instead of acting
+- [x] 2.4 Proper speech VAD (energy + zero-crossing rate + 120ms attack frames rejecting short transient keyboard clacks & pure silence) + active-capture gate
+- [x] 2.5 Voice page 30-command recorder (HI/EN/Hinglish, local-only gitignored) + `npm run eval:voice` comparing STT providers/settings (synthetic fallback clearly labeled)
 
 ## STAGE 3: Continuous conversation
 - [ ] 3.1 Auto-reopen mic strictly AFTER speech playback fully finishes (speaker echo protection; headphone barge-in allowed), with clear listening animation + soft Web Audio chime

@@ -1,8 +1,8 @@
 {
-  "currentTask": "Stage 2: Context-aware STT, VAD, and voice eval",
+  "currentTask": "Stage 3: Continuous conversation, wake/sleep, and input pause",
   "attempts": {},
   "lastVerify": "pass",
-  "iteration": 24,
-  "completedCount": 5,
-  "updated": "2026-12-25T14:38:30+05:30"
+  "iteration": 25,
+  "completedCount": 10,
+  "updated": "2026-12-25T15:56:00+05:30"
 }

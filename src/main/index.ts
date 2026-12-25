@@ -63,6 +63,15 @@ import { WorkspaceHub } from './services/workspaceHub';
 import { DebugRigLog, isDebugRigEnabled } from './testing/debugRig';
 import { isInternalCancel, presentFailure, presentUserMessage } from './services/presentation';
 import { filterWhisperHallucination, isVoiceStopPhrase } from './voice/autoVoice';
+import {
+  assessTranscriptConfidence,
+  buildClarifyQuestion,
+  buildSttVocabularyPrompt,
+  isAffirmativeReply,
+  isImpactfulActionText,
+  isNegativeReply,
+  repairTranscriptWithContext,
+} from './voice/contextCorrect';
 import { runDictation } from './voice/dictation';
 import { SttService } from './voice/stt';
 import { TtsService } from './voice/tts';
@@ -91,6 +100,7 @@ let currentAgentPhase: AgentStatusEvent['phase'] = 'idle';
 let killSwitchHotkey = 'Escape';
 let killSwitchRegistered = false;
 let onKillSwitchPressed: (() => void) | null = null;
+let pendingVoiceClarification: { suggested: string; expiresAt: number } | null = null;
 
 const ACTIVE_AGENT_PHASES = new Set<AgentStatusEvent['phase']>([
   'listening',
@@ -1114,6 +1124,28 @@ async function bootstrap(): Promise<void> {
     }
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_DIAGNOSTICS_GET, () => [...audioDiagnostics]);
+  const testSetDir = path.join(userDataDir, 'voice-testset');
+  const listRecordedTestIds = (): string[] => {
+    if (!fs.existsSync(testSetDir)) return [];
+    return fs
+      .readdirSync(testSetDir)
+      .filter((f) => /\.(wav|webm)$/i.test(f))
+      .map((f) => f.replace(/\.(wav|webm)$/i, ''));
+  };
+  ipcMain.handle(IPC_CHANNELS.VOICE_TESTSET_LIST, () => listRecordedTestIds());
+  ipcMain.handle(IPC_CHANNELS.VOICE_TESTSET_SAVE, (_e, rawReq: unknown) => {
+    const req = z
+      .object({
+        id: z.string().regex(/^[a-z0-9_]+$/i),
+        audioBase64: z.string().min(10),
+        mimeType: z.string().default('audio/webm'),
+      })
+      .parse(rawReq);
+    fs.mkdirSync(testSetDir, { recursive: true });
+    const ext = req.mimeType.includes('wav') ? '.wav' : '.webm';
+    fs.writeFileSync(path.join(testSetDir, `${req.id}${ext}`), Buffer.from(req.audioBase64, 'base64'));
+    return { ok: true, recordedIds: listRecordedTestIds() };
+  });
   ipcMain.handle(IPC_CHANNELS.VOICE_CALIBRATE_MIC, () => {
     if (!audioHostWindow || audioHostWindow.isDestroyed()) audioHostWindow = createAudioHostWindow();
     audioHostWindow.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'calibrate');
@@ -1257,20 +1289,33 @@ async function bootstrap(): Promise<void> {
 
     broadcastStatus({ phase: 'transcribing', message: 'Processing speech…' });
     const preferredLang = configStore.get().voice.preferredLanguage;
+    const recentCommands = sessions.getRecentTasks().slice(0, 5).map((t) => t.command);
+    const openTitles = await getDriver()
+      .listWindows()
+      .then((ws) => ws.map((w) => w.title))
+      .catch(() => [] as string[]);
+    const sttCtx = {
+      brandName: BRAND.name,
+      openWindows: openTitles,
+      recentCommands,
+      siteNames: ['Google', 'YouTube', 'Gmail', 'Drive', 'Docs', 'WhatsApp', 'LinkedIn', 'GitHub', 'Amazon', 'Flipkart', 'IRCTC', 'DigiLocker', 'Passport Seva', 'Income Tax'],
+    };
+    const sttPrompt = buildSttVocabularyPrompt(sttCtx);
     const sttRes = await stt.transcribe(
       { data: Buffer.from(req.audioBase64, 'base64'), mimeType: req.mimeType, filename: 'orb.webm' },
-      { language: preferredLang },
+      { language: preferredLang, prompt: sttPrompt },
     );
-    const text = sttRes.transcript?.text?.trim() ?? '';
-    if (isVoiceStopPhrase(text)) {
+    const rawText = sttRes.transcript?.text?.trim() ?? '';
+    if (isVoiceStopPhrase(rawText)) {
+      pendingVoiceClarification = null;
       tts.stop();
       sessions.stop();
       broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
       broadcastStatus({ phase: 'aborted', message: 'Stopped' });
-      return { ok: true, text, filteredReason: 'stop-word' };
+      return { ok: true, text: rawText, filteredReason: 'stop-word' };
     }
     const check = filterWhisperHallucination({
-      text,
+      text: rawText,
       durationMs: req.durationMs,
       noSpeechProb: sttRes.transcript?.noSpeechProb,
       avgLogProb: sttRes.transcript?.avgLogProb,
@@ -1285,13 +1330,51 @@ async function bootstrap(): Promise<void> {
         rmsLevel: req.rmsLevel,
         noiseFloor: req.noiseFloor,
         speechDetected: true,
-        sttText: text,
+        sttText: rawText,
         filteredReason: check.reason,
       });
       if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
       broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
       broadcastStatus({ phase: 'idle', message: `Didn't catch clear speech (${check.reason})` });
-      return { ok: false, text, filteredReason: check.reason };
+      return { ok: false, text: rawText, filteredReason: check.reason };
+    }
+
+    // Handle reply to a pending "Matlab X?" clarification before routing anew
+    if (pendingVoiceClarification && Date.now() < pendingVoiceClarification.expiresAt) {
+      if (isAffirmativeReply(rawText)) {
+        const confirmed = pendingVoiceClarification.suggested;
+        pendingVoiceClarification = null;
+        broadcastPartialText({ text: confirmed, isFinal: true, sessionId: req.sessionId });
+        const summary = await hub.orchestrateCommand(confirmed);
+        broadcastStatus({
+          phase: summary.status === 'completed' ? 'done' : 'error',
+          message: summary.summary,
+        });
+        return { ok: summary.status === 'completed', text: confirmed, profileId: summary.profileId, result: summary.summary };
+      }
+      if (isNegativeReply(rawText)) {
+        pendingVoiceClarification = null;
+        const msg = preferredLang === 'hi' ? 'ठीक है, रद्द कर दिया।' : preferredLang === 'en' ? 'Okay, skipped.' : 'Theek hai, cancel kar diya.';
+        broadcastStatus({ phase: 'done', message: msg });
+        return { ok: true, text: rawText, result: msg };
+      }
+      pendingVoiceClarification = null;
+    }
+
+    const repaired = repairTranscriptWithContext(rawText, sttCtx);
+    const text = repaired.text;
+    const conf = assessTranscriptConfidence({
+      noSpeechProb: sttRes.transcript?.noSpeechProb,
+      avgLogProb: sttRes.transcript?.avgLogProb,
+      repairs: repaired.repairs,
+    });
+    if (conf === 'low' && isImpactfulActionText(text)) {
+      const langKey = preferredLang === 'hi' ? 'hi' : preferredLang === 'en' ? 'en' : 'hinglish';
+      const question = buildClarifyQuestion(text, langKey);
+      pendingVoiceClarification = { suggested: text, expiresAt: Date.now() + 25_000 };
+      broadcastPartialText({ text, isFinal: true, sessionId: req.sessionId });
+      broadcastStatus({ phase: 'done', message: question });
+      return { ok: true, text, result: question };
     }
 
     broadcastPartialText({ text, isFinal: true, sessionId: req.sessionId });

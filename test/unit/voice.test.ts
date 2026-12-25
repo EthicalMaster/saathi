@@ -20,7 +20,7 @@ function makeFrame(amplitude: number, len = 160): Float32Array {
 
 describe('Voice pipeline (VAD, STT, Wake chain, TTS)', () => {
   it('EnergyVad detects speech_start, barge_in, and speech_end', () => {
-    const vad = new EnergyVad({ threshold: 0.05, silenceMs: 200, minSpeechMs: 100 });
+    const vad = new EnergyVad({ threshold: 0.05, silenceMs: 200, minSpeechMs: 100, minAttackMs: 0 });
     expect(vad.processFrame(makeFrame(0.0), 50).type).toBe('silence');
     expect(vad.processFrame(makeFrame(0.2), 50, true).type).toBe('barge_in');
     expect(vad.processFrame(makeFrame(0.2), 60).type).toBe('speech_start');

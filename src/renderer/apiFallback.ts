@@ -393,6 +393,8 @@ export function createBrowserFallbackApi(): SaathiApi {
     emitAudioLevel: () => undefined,
     recordAudioSegmentDiagnostic: () => undefined,
     onVoiceUsed: () => () => undefined,
+    saveVoiceTestClip: async () => ({ ok: false, recordedIds: [] }),
+    listVoiceTestClips: async () => [],
     toggleFloatingBar: async () => undefined,
     showFloatingBar: async () => undefined,
     hideFloatingBar: async () => undefined,
