@@ -402,6 +402,48 @@ export const ToolCallInputSchema = z.discriminatedUnion('name', [
     name: z.literal('need_vision'),
     args: z.object({ reason: z.string().default('Visual layout needed') }),
   }),
+  z.object({
+    name: z.literal('think'),
+    args: z.object({
+      goal: z.string().min(1),
+      observedFacts: z.string().min(1),
+      conditionCheck: z.string().min(1),
+      chosenPath: z.string().min(1),
+      fallbackIfFalse: z.string().default('Stop honestly and explain why.'),
+    }),
+  }),
+  z.object({
+    name: z.literal('browser_attach_or_open'),
+    args: z.object({
+      mode: z.enum(['cdp_or_profile', 'cdp', 'profile']).default('cdp_or_profile'),
+      cdpUrl: z.string().default('http://127.0.0.1:9222'),
+    }),
+  }),
+  z.object({ name: z.literal('browser_list_tabs'), args: z.object({}).default({}) }),
+  z.object({
+    name: z.literal('browser_switch_tab'),
+    args: z.object({ index: z.number().int().min(0) }),
+  }),
+  z.object({
+    name: z.literal('browser_read_dom'),
+    args: z.object({ maxElements: z.number().int().min(5).max(60).default(35) }),
+  }),
+  z.object({
+    name: z.literal('browser_click_dom'),
+    args: z.object({
+      text: z.string().optional(),
+      role: z.string().optional(),
+      index: z.number().int().min(0).optional(),
+    }),
+  }),
+  z.object({
+    name: z.literal('browser_type_dom'),
+    args: z.object({
+      target: z.string().min(1),
+      text: z.string(),
+      pressEnter: z.boolean().default(false),
+    }),
+  }),
   z.object({ name: z.literal('lock_screen'), args: z.object({}).default({}) }),
   z.object({ name: z.literal('sleep_pc'), args: z.object({}).default({}) }),
   z.object({

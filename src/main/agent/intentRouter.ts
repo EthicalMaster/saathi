@@ -242,7 +242,12 @@ export function matchRuleIntent(rawCommand: string): IntentMatch | null {
     cmd.match(/^(?:open\s+(?:chrome|edge|browser)\s+and\s+)?(?:search|google|look up)\s+(?:for\s+)?(.+?)(?:\s+on\s+(google|bing|duckduckgo))?$/i) ??
     cmd.match(/^(?:chrome|edge|browser)\s+(?:mein|me)\s+(.+?)\s+(?:search|dhundho)(?:\s+karo)?$/i) ??
     cmd.match(/^(?:google|bing|duckduckgo)\s+(?:par|pe|mein|me)\s+(.+?)\s*(?:search|dhundho)(?:\s+karo)?$/i);
-  if (webMatch?.[1] && !/\bon\s+youtube\b/i.test(cmd) && !CLOSE_VERB_HINT_RE.test(lower)) {
+  if (
+    webMatch?.[1] &&
+    !/\bon\s+youtube\b/i.test(cmd) &&
+    !/\b(?:in|on|inside|option\s+of|of)\s+(?:whatsapp|vscode|vs\s*code|spotify|notepad|explorer|files?|folder|settings|discord|telegram|slack|outlook|gmail|drive|docs|notion|this\s+app|this\s+page)\b/i.test(cmd) &&
+    !CLOSE_VERB_HINT_RE.test(lower)
+  ) {
     const query = webMatch[1].trim();
     const engRaw = webMatch[2]?.toLowerCase();
     const engine: 'google' | 'bing' | 'duckduckgo' =

@@ -77,6 +77,9 @@ describe('Shortest-path multi-tool harness upgrade', () => {
     cfg.chains['text'] = [{ providerId: 'groq', modelId: 'stub-fast' }];
 
     const driver = new MockDesktopDriver();
+    vi.spyOn(driver, 'listWindows').mockResolvedValue([
+      { id: 'w1', title: 'WhatsApp', processName: 'whatsapp', isActive: false },
+    ]);
     const shotSpy = vi.spyOn(driver, 'screenshot');
     const focusSpy = vi.spyOn(driver, 'focusWindow').mockResolvedValue({ ok: true, message: 'Focused WhatsApp' });
     const keySpy = vi.spyOn(driver, 'key').mockResolvedValue({ ok: true, message: 'Pressed Ctrl+F' });
@@ -131,6 +134,9 @@ describe('Shortest-path multi-tool harness upgrade', () => {
     cfg.chains['text'] = [{ providerId: 'groq', modelId: 'stub-fast' }];
 
     const driver = new MockDesktopDriver();
+    vi.spyOn(driver, 'listWindows').mockResolvedValue([
+      { id: 'w1', title: 'WhatsApp', processName: 'whatsapp', isActive: false },
+    ]);
     const shotSpy = vi.spyOn(driver, 'screenshot');
     const router = new ProviderRouter({
       adapters: new Map([

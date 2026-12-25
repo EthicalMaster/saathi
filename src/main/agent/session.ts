@@ -9,6 +9,7 @@ import type { AppConfig, ToolCallInput } from '../../shared/schemas';
 import { AgentLoop } from './loop';
 import type { ProviderRouter } from '../providers/router';
 import type { DesktopDriver } from '../desktop/driver';
+import type { ZypBrowserLayer } from '../browser/playwrightLayer';
 
 export class AgentSessionManager {
   private readonly loop: AgentLoop;
@@ -23,6 +24,7 @@ export class AgentSessionManager {
     router: ProviderRouter;
     driver?: DesktopDriver;
     getDriver?: () => DesktopDriver;
+    browser?: ZypBrowserLayer;
     getConfig: () => AppConfig;
     onStatus?: (event: AgentStatusEvent) => void;
     onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
@@ -35,6 +37,7 @@ export class AgentSessionManager {
       router: options.router,
       driver: options.driver,
       getDriver: options.getDriver,
+      browser: options.browser,
       getConfig: options.getConfig,
       onStatus: options.onStatus,
       onUiAction: options.onUiAction,

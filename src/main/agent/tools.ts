@@ -335,6 +335,81 @@ export const AGENT_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: 'think',
+    description:
+      'Verify preconditions logically before acting (zero side effects). Check observed facts, IF the condition actually holds, the shortest safe path, and the fallback if false.',
+    parameters: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string' },
+        observedFacts: { type: 'string' },
+        conditionCheck: { type: 'string' },
+        chosenPath: { type: 'string' },
+        fallbackIfFalse: { type: 'string' },
+      },
+      required: ['goal', 'observedFacts', 'conditionCheck', 'chosenPath'],
+    },
+  },
+  {
+    name: 'browser_attach_or_open',
+    description:
+      'Attach to open Chrome/Edge over loopback CDP (127.0.0.1:9222) or open Zyp browser profile for accurate DOM control (no pixel guessing).',
+    parameters: {
+      type: 'object',
+      properties: {
+        mode: { type: 'string', enum: ['cdp_or_profile', 'cdp', 'profile'] },
+        cdpUrl: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'browser_list_tabs',
+    description: 'List all tabs (index, title, URL) in the attached/open browser.',
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'browser_switch_tab',
+    description: 'Switch active browser tab by index from browser_list_tabs.',
+    parameters: {
+      type: 'object',
+      properties: { index: { type: 'integer', minimum: 0 } },
+      required: ['index'],
+    },
+  },
+  {
+    name: 'browser_read_dom',
+    description: 'Read current page URL, title, and interactive DOM elements (index, role, label, password/sensitive flags).',
+    parameters: {
+      type: 'object',
+      properties: { maxElements: { type: 'integer', minimum: 5, maximum: 60 } },
+    },
+  },
+  {
+    name: 'browser_click_dom',
+    description: 'Click a verified interactive DOM element by index, text, or role. Refuses CAPTCHA/OTP/disabled/sensitive targets; confirms risky send/pay/submit/delete.',
+    parameters: {
+      type: 'object',
+      properties: {
+        index: { type: 'integer', minimum: 0 },
+        text: { type: 'string' },
+        role: { type: 'string' },
+      },
+    },
+  },
+  {
+    name: 'browser_type_dom',
+    description: 'Fill a verified non-password DOM input/searchbox by label or placeholder (hard-blocks password/OTP/card inputs).',
+    parameters: {
+      type: 'object',
+      properties: {
+        target: { type: 'string' },
+        text: { type: 'string' },
+        pressEnter: { type: 'boolean' },
+      },
+      required: ['target', 'text'],
+    },
+  },
+  {
     name: 'need_vision',
     description: 'Escalate to screenshot/vision control ONLY when direct tools, shortcuts, window list, and file tools genuinely cannot complete the task.',
     parameters: {

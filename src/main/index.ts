@@ -37,6 +37,7 @@ import type {
   VoiceUsedInfo,
 } from '../shared/types';
 import { AgentSessionManager } from './agent/session';
+import { ZypBrowserLayer } from './browser/playwrightLayer';
 import { loadDotEnv } from './config/env';
 import {
   createSafeStorageVerifier,
@@ -732,9 +733,14 @@ async function bootstrap(): Promise<void> {
   const replyHistory = new ReplyHistory();
   const chatTurns: ConversationTurn[] = [];
 
+  const browserLayer = new ZypBrowserLayer(userDataDir);
+  app.on('will-quit', () => {
+    void browserLayer.close();
+  });
   const sessions = new AgentSessionManager({
     router,
     getDriver,
+    browser: browserLayer,
     getConfig: () => configStore.get(),
     generateChatReply: async (userText, language, signal) => {
       const reply = await generateGroundedChatReply({

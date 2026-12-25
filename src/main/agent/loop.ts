@@ -13,6 +13,7 @@ import type {
 import { shouldUsePaste, writeBufferIdempotent } from '../coder/bufferWriter';
 import { loadPlaybookForWindow } from '../coder/playbooks';
 import { buildSearchUrl, buildYouTubeSearchUrl, executeBrowserShortcut } from '../desktop/browser';
+import type { ZypBrowserLayer } from '../browser/playwrightLayer';
 import type { DesktopDriver } from '../desktop/driver';
 import { defaultTimerManager } from '../desktop/system';
 import type { ChatMessage } from '../providers/types';
@@ -26,6 +27,7 @@ import {
   detectPromptInjection,
   detectUserLanguage,
 } from './prompts';
+import { evaluateToolPrecondition } from './reasoning';
 import { classifyRisk } from './risk';
 import { AGENT_TOOLS, TEXT_HARNESS_TOOLS } from './tools';
 import { LoopDetector, verifyActionOutcome } from './verifier';
@@ -46,6 +48,7 @@ export interface AgentLoopDependencies {
   router: ProviderRouter;
   driver?: DesktopDriver;
   getDriver?: () => DesktopDriver;
+  browser?: ZypBrowserLayer;
   getConfig: () => AppConfig;
   /** Disable fast-path intent router (e.g. for tests verifying vision loop directly). */
   disableFastPath?: boolean;
@@ -416,14 +419,15 @@ export class AgentLoop {
 
         let escalateToVision = false;
         let fastSteps = 0;
-        for (let turn = 1; turn <= 3 && !escalateToVision; turn++) {
+        let fastWindows = tier1Windows;
+        for (let turn = 1; turn <= 5 && !escalateToVision; turn++) {
           checkAbort();
           this.emit({
             phase: 'thinking',
-            message: turn === 1 ? 'Finding shortest path…' : `Working (fast step ${turn})…`,
+            message: turn === 1 ? 'Checking conditions & shortest path…' : `Working (step ${turn})…`,
             taskId,
             step: fastSteps,
-            maxSteps: 3,
+            maxSteps: 5,
             driverMode,
           });
           let fastRes;
@@ -459,6 +463,8 @@ export class AgentLoop {
           const batch = fastRes.toolCalls.slice(0, 8);
           fastMessages.push({ role: 'assistant', content: fastRes.text, toolCalls: batch });
           let batchAbortedOrFailed = false;
+          let previousFocusFailed = false;
+          const answeredIds = new Set<string>();
 
           for (const call of batch) {
             checkAbort();
@@ -470,12 +476,25 @@ export class AgentLoop {
                 toolName: call.name,
                 content: `Invalid tool arguments: ${parsed.error.message}`,
               });
+              answeredIds.add(call.id);
               batchAbortedOrFailed = true;
               continue;
             }
             const t = parsed.data;
+            if (t.name === 'think') {
+              recordStep('think', true, `${t.args.conditionCheck} -> ${t.args.chosenPath}`);
+              fastMessages.push({
+                role: 'tool',
+                toolCallId: call.id,
+                toolName: 'think',
+                content: `Reasoning logged. Condition: ${t.args.conditionCheck}. Proceed ONLY if condition holds; otherwise fallback: ${t.args.fallbackIfFalse}.`,
+              });
+              answeredIds.add(call.id);
+              continue;
+            }
             if (t.name === 'need_vision') {
               escalateToVision = true;
+              answeredIds.add(call.id);
               break;
             }
             if (t.name === 'finish') {
@@ -489,7 +508,7 @@ export class AgentLoop {
                 message: cleanSummary,
                 taskId,
                 step: fastSteps,
-                maxSteps: 3,
+                maxSteps: 5,
                 driverMode,
                 executionPath: 'fast',
                 providerId: lastProviderId,
@@ -504,9 +523,31 @@ export class AgentLoop {
                 completedSteps,
                 goal: command,
               });
-              this.emit({ phase: 'error', message: shown.message, nextStep: shown.nextStep, taskId, step: fastSteps, maxSteps: 3, driverMode });
+              this.emit({ phase: 'error', message: shown.message, nextStep: shown.nextStep, taskId, step: fastSteps, maxSteps: 5, driverMode });
               return makeSummary('failed', shown.message, `Failed (${driverMode})`, Math.max(1, fastSteps));
             }
+
+            // Deterministic 0-token conditional precondition guard (prevents irrational blind execution)
+            const pre = evaluateToolPrecondition(t, {
+              userCommand: command,
+              openWindows: fastWindows,
+              browserConnected: Boolean(this.deps.browser?.isConnected()),
+              previousFocusFailed,
+            });
+            if (!pre.ok) {
+              recordStep(t.name, false, pre.reason ?? 'Precondition failed');
+              fastMessages.push({
+                role: 'tool',
+                toolCallId: call.id,
+                toolName: t.name,
+                content: `PRECONDITION_NOT_MET: ${pre.reason}`,
+              });
+              answeredIds.add(call.id);
+              if (t.name === 'focus_window') previousFocusFailed = true;
+              batchAbortedOrFailed = true;
+              break;
+            }
+
             const focusedField = await driver.getFocusedField();
             const risk = classifyRisk(t, cfg.safety, {
               focusedField,
@@ -516,12 +557,13 @@ export class AgentLoop {
             if (risk.blocked) {
               this.recordAudit({ taskId, tool: t.name, summary: `Blocked: ${risk.reason}`, riskLevel: risk.level, approved: false, resultOk: false });
               fastMessages.push({ role: 'tool', toolCallId: call.id, toolName: t.name, content: `BLOCKED: ${risk.reason}` });
+              answeredIds.add(call.id);
               batchAbortedOrFailed = true;
               continue;
             }
             if (risk.requiresConfirmation) {
               const confirmationId = `cfm_${++confirmSeq}`;
-              this.emit({ phase: 'awaiting_confirmation', message: `Confirmation required: ${risk.reason}`, taskId, step: fastSteps, maxSteps: 3, confirmationId, risk });
+              this.emit({ phase: 'awaiting_confirmation', message: `Confirmation required: ${risk.reason}`, taskId, step: fastSteps, maxSteps: 5, confirmationId, risk });
               const approved = this.deps.onConfirm ? await this.deps.onConfirm(confirmationId, t, risk) : false;
               checkAbort();
               if (!approved) {
@@ -561,20 +603,38 @@ export class AgentLoop {
               resultOk: execRes.ok,
             });
             recordStep(t.name, execRes.ok, t.name === 'type' ? `Typed ${t.args.text.length} chars` : execRes.message);
-            if (execRes.ok) completedSteps.push(t.name === 'type' ? 'typed text' : t.name.replace(/_/g, ' '));
+            if (execRes.ok) {
+              completedSteps.push(t.name === 'type' ? 'typed text' : t.name.replace(/_/g, ' '));
+              if (t.name === 'close_window' || t.name === 'close_app' || t.name === 'open_app') {
+                fastWindows = await driver.listWindows().catch(() => fastWindows);
+              }
+            } else if (t.name === 'focus_window') {
+              previousFocusFailed = true;
+            }
             fastMessages.push({
               role: 'tool',
               toolCallId: call.id,
               toolName: t.name,
               content: execRes.ok ? execRes.message : `FAILED: ${execRes.message}`,
             });
+            answeredIds.add(call.id);
             if (!execRes.ok) {
               batchAbortedOrFailed = true;
               break;
             }
           }
+          for (const call of batch) {
+            if (!answeredIds.has(call.id)) {
+              fastMessages.push({
+                role: 'tool',
+                toolCallId: call.id,
+                toolName: call.name,
+                content: 'Skipped because a prior step in this batch stopped or failed its condition.',
+              });
+            }
+          }
           if (escalateToVision) break;
-          if (batchAbortedOrFailed && turn === 3) {
+          if (batchAbortedOrFailed && turn === 5) {
             escalateToVision = true;
           }
         }
@@ -1114,6 +1174,56 @@ export class AgentLoop {
             path.join(os.homedir(), 'Downloads'),
           ];
     switch (tool.name) {
+      case 'think':
+        return { ok: true, message: `Reasoning recorded: ${tool.args.conditionCheck}` };
+      case 'browser_attach_or_open': {
+        if (!this.deps.browser) {
+          return { ok: false, message: 'Browser DOM controller is not configured.' };
+        }
+        return this.deps.browser.openOrAttach(tool.args.mode, tool.args.cdpUrl);
+      }
+      case 'browser_list_tabs': {
+        if (!this.deps.browser) return { ok: false, message: 'Browser DOM controller is not configured.' };
+        const tabs = await this.deps.browser.tabList();
+        return {
+          ok: true,
+          message: tabs.map((tb) => `[${tb.index}] "${tb.title}" — ${tb.url}`).join('\n') || '(no tabs)',
+        };
+      }
+      case 'browser_switch_tab': {
+        if (!this.deps.browser) return { ok: false, message: 'Browser DOM controller is not configured.' };
+        await this.deps.browser.switchTab(tool.args.index);
+        return { ok: true, message: `Switched to tab ${tool.args.index}.` };
+      }
+      case 'browser_read_dom': {
+        if (!this.deps.browser) return { ok: false, message: 'Browser DOM controller is not configured.' };
+        const snap = await this.deps.browser.readPage({ maxChars: 1200 });
+        const els = await this.deps.browser.getInteractiveElements(tool.args.maxElements);
+        const gate = await this.deps.browser.hasCaptchaOrOtpGate().catch(() => null);
+        const elLines = els
+          .map((e) => `[${e.index}:${e.role}] "${e.label}"${e.isSensitive ? ' (SENSITIVE)' : ''}${e.disabled ? ' (disabled)' : ''}`)
+          .join('\n');
+        return {
+          ok: true,
+          message: [
+            `URL: ${snap.url}`,
+            `Title: ${snap.title}`,
+            gate ? `GATE: ${gate}` : '',
+            `Interactive Elements:\n${elLines || '(none)'}`,
+            `Text preview (untrusted data): ${snap.text.slice(0, 500)}`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        };
+      }
+      case 'browser_click_dom': {
+        if (!this.deps.browser) return { ok: false, message: 'Browser DOM controller is not configured.' };
+        return this.deps.browser.clickElement(tool.args);
+      }
+      case 'browser_type_dom': {
+        if (!this.deps.browser) return { ok: false, message: 'Browser DOM controller is not configured.' };
+        return this.deps.browser.typeInElement(tool.args);
+      }
       case 'need_vision':
         return { ok: true, message: 'Escalating to vision.' };
       case 'list_files': {
