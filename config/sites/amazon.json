@@ -1,0 +1,50 @@
+{
+  "id": "amazon",
+  "name": "Amazon India",
+  "domains": [
+    "amazon.in",
+    "www.amazon.in"
+  ],
+  "purpose": "Product search and price comparison (never checkout or pay automatically).",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Search",
+      "path": "/s",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Search products",
+    "Compare listings read-only"
+  ],
+  "controls": [
+    {
+      "role": "searchbox",
+      "label": "Search Amazon.in"
+    },
+    {
+      "role": "button",
+      "label": "Go"
+    }
+  ],
+  "requiresLogin": false,
+  "riskyActions": [
+    "Add to cart",
+    "Proceed to buy",
+    "Place order",
+    "Payment",
+    "Change address"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 202"
+}

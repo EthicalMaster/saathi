@@ -1,0 +1,60 @@
+{
+  "id": "youtube",
+  "name": "YouTube",
+  "domains": [
+    "youtube.com",
+    "www.youtube.com",
+    "youtu.be"
+  ],
+  "purpose": "Video search and playback.",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Search Results",
+      "path": "/results",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Watch",
+      "path": "/watch",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Search video",
+    "Play video",
+    "Pause/resume playback"
+  ],
+  "controls": [
+    {
+      "role": "combobox",
+      "label": "Search"
+    },
+    {
+      "role": "button",
+      "label": "Search"
+    },
+    {
+      "role": "button",
+      "label": "Play / Pause"
+    }
+  ],
+  "requiresLogin": false,
+  "riskyActions": [
+    "Comment",
+    "Subscribe",
+    "Purchase membership",
+    "Upload video"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — YouTube"
+}

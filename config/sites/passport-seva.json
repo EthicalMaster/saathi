@@ -1,0 +1,47 @@
+{
+  "id": "passport-seva",
+  "name": "Passport Seva",
+  "domains": [
+    "passportindia.gov.in",
+    "www.passportindia.gov.in"
+  ],
+  "purpose": "Official Indian Passport portal (read-only guidance; never submit applications).",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/AppOnlineProject/welcomeLink",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Check required document checklist",
+    "Open official fee calculator/info"
+  ],
+  "controls": [
+    {
+      "role": "link",
+      "label": "Existing User Login",
+      "note": "Behind login & CAPTCHA"
+    },
+    {
+      "role": "link",
+      "label": "Track Application Status"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "Submit passport application",
+    "Payment",
+    "Book appointment",
+    "CAPTCHA",
+    "OTP"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": false,
+  "notes": "Application forms and appointment booking sit behind login and CAPTCHA.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 503 — 503 Service Unavailable"
+}

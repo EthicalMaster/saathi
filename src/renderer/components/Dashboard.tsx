@@ -32,6 +32,7 @@ import {
   AgentsPanel,
   CapabilitiesPanel,
   CoderPanel,
+  LearningPanel,
   MemoryPanel,
   NavigatorPanel,
   QuotaPanel,
@@ -118,6 +119,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
   const [selfCheck, setSelfCheck] = useState<SelfCheckResult | null>(null);
   const [micActive, setMicActive] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [feedbackDraft, setFeedbackDraft] = useState('');
 
   const notify = (msg: string) => sonnerToast(msg);
 
@@ -890,6 +892,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
 
               {(showSettingsDetails || config.advancedMode) && (
                 <>
+                  <LearningPanel api={api} />
                   <QuotaPanel api={api} />
                   <WorkspacesPanel api={api} />
                   <CapabilitiesPanel api={api} />
@@ -921,6 +924,47 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
               {selectedTask.latencyBreakdown && (
                 <p className="muted small">Latency: {selectedTask.latencyBreakdown.totalMs} ms</p>
               )}
+              <div className="stack card-subtle">
+                <span className="muted small">Was this helpful?</span>
+                <div className="btn-group">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      void api
+                        .recordTaskFeedback({ taskId: selectedTask.id, command: selectedTask.command, rating: 'up' })
+                        .then(() => notify('Thanks — noted as helpful.'));
+                    }}
+                  >
+                    Thumbs up
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => {
+                      void api
+                        .recordTaskFeedback({
+                          taskId: selectedTask.id,
+                          command: selectedTask.command,
+                          rating: 'down',
+                          correction: feedbackDraft.trim() || undefined,
+                        })
+                        .then(() => {
+                          setFeedbackDraft('');
+                          notify('Saved feedback.');
+                        });
+                    }}
+                  >
+                    Thumbs down
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="What I meant (optional)..."
+                  value={feedbackDraft}
+                  onChange={(e) => setFeedbackDraft(e.target.value)}
+                />
+              </div>
             </aside>
           </div>
         )}

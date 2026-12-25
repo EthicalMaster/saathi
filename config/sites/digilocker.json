@@ -1,0 +1,51 @@
+{
+  "id": "digilocker",
+  "name": "DigiLocker",
+  "domains": [
+    "digilocker.gov.in",
+    "www.digilocker.gov.in"
+  ],
+  "purpose": "Official Government of India digital document wallet (read-only guidance; never auto-submit).",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Sign In",
+      "path": "/web/home",
+      "verifiedPublic": false
+    }
+  ],
+  "commonTasks": [
+    "Open official portal",
+    "Explain document steps read-only"
+  ],
+  "controls": [
+    {
+      "role": "link",
+      "label": "Sign In",
+      "note": "User handles Aadhaar/OTP login manually"
+    },
+    {
+      "role": "link",
+      "label": "Sign Up"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "Aadhaar OTP entry",
+    "Share documents",
+    "Delete document",
+    "Sign consent"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "notes": "Issued documents and consent screens sit behind OTP login.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — DigiLocker | Access, Share &amp; Verify Digital Do"
+}

@@ -115,6 +115,12 @@ export const IPC_CHANNELS = {
   VOICE_SEGMENT_RECORD: 'voice:segmentRecord',
   VOICE_TESTSET_SAVE: 'voice:testSetSave',
   VOICE_TESTSET_LIST: 'voice:testSetList',
+  FEEDBACK_RECORD: 'feedback:record',
+  FEEDBACK_LIST: 'feedback:list',
+  LEARNING_GET: 'learning:get',
+  LEARNING_HABIT_UPDATE: 'learning:habitUpdate',
+  LEARNING_HABIT_DELETE: 'learning:habitDelete',
+  LEARNING_RESET: 'learning:reset',
   FLOATING_TOGGLE: 'floating:toggle',
   FLOATING_SHOW: 'floating:show',
   FLOATING_HIDE: 'floating:hide',
@@ -264,6 +270,11 @@ export interface SaathiApi {
   onVoiceUsed: (cb: (info: VoiceUsedInfo) => void) => () => void;
   saveVoiceTestClip: (req: { id: string; audioBase64: string; mimeType: string }) => Promise<{ ok: boolean; recordedIds: string[] }>;
   listVoiceTestClips: () => Promise<string[]>;
+  recordTaskFeedback: (req: { taskId: string; command: string; rating: 'up' | 'down'; correction?: string }) => Promise<{ ok: boolean }>;
+  getLearningSnapshot: () => Promise<{ sites: Array<{ id: string; name: string; trust: string; requiresLogin: boolean; verifiedPublic: boolean }>; habits: Array<{ id: string; triggerPhrase: string; preferredAction: string; evidenceCount: number; weight: number; status: string }>; feedbackCount: number }>;
+  updateHabit: (req: { id: string; triggerPhrase?: string; preferredAction?: string }) => Promise<{ ok: boolean }>;
+  deleteHabit: (id: string) => Promise<{ ok: boolean }>;
+  resetLearning: () => Promise<{ ok: boolean }>;
   toggleFloatingBar: () => Promise<void>;
   showFloatingBar: () => Promise<void>;
   hideFloatingBar: () => Promise<void>;

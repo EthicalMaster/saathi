@@ -1,0 +1,49 @@
+{
+  "id": "whatsapp-web",
+  "name": "WhatsApp Web",
+  "domains": [
+    "web.whatsapp.com"
+  ],
+  "purpose": "Web messaging (draft only; sending always requires user confirmation).",
+  "keyPages": [
+    {
+      "name": "Chats",
+      "path": "/",
+      "verifiedPublic": false
+    }
+  ],
+  "commonTasks": [
+    "Open WhatsApp Web",
+    "Draft message text (never auto-send)"
+  ],
+  "controls": [
+    {
+      "role": "textbox",
+      "label": "Search or start a new chat"
+    },
+    {
+      "role": "textbox",
+      "label": "Type a message"
+    },
+    {
+      "role": "button",
+      "label": "Send",
+      "note": "Always requires explicit user confirmation"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "Send message",
+    "Delete chat",
+    "Share media",
+    "Call contact"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "notes": "Behind QR code login; chat controls unverified without user session.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200"
+}

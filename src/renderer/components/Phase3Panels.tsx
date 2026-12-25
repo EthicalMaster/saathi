@@ -767,3 +767,99 @@ export function CoderPanel({ api }: { api: SaathiApi }): JSX.Element {
     </section>
   );
 }
+
+type LearningSnap = {
+  sites: Array<{ id: string; name: string; trust: string; requiresLogin: boolean; verifiedPublic: boolean }>;
+  habits: Array<{ id: string; triggerPhrase: string; preferredAction: string; evidenceCount: number; weight: number; status: string }>;
+  feedbackCount: number;
+};
+
+export function LearningPanel({ api }: { api: SaathiApi }): JSX.Element {
+  const [snap, setSnap] = useState<LearningSnap | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editAction, setEditAction] = useState('');
+  const refresh = () => {
+    void api.getLearningSnapshot().then(setSnap);
+  };
+  useEffect(refresh, [api]);
+
+  return (
+    <section className="card stack">
+      <div className="row-between">
+        <h3>Learned items</h3>
+        <div className="btn-group">
+          <button type="button" className="btn-ghost" onClick={refresh}>Refresh</button>
+          <button
+            type="button"
+            className="btn-danger"
+            onClick={() => void api.resetLearning().then(refresh)}
+          >
+            Reset learned
+          </button>
+        </div>
+      </div>
+      {!snap ? (
+        <p className="muted small">Loading…</p>
+      ) : (
+        <>
+          <p className="muted small">
+            Sites: {snap.sites.length} · Habits: {snap.habits.length} · Feedback notes: {snap.feedbackCount}
+          </p>
+          {snap.habits.length > 0 && (
+            <ul className="simple-task-list">
+              {snap.habits.map((h) => (
+                <li key={h.id} className="row-between card-subtle small">
+                  {editingId === h.id ? (
+                    <div className="inline-form">
+                      <span>{h.triggerPhrase} →</span>
+                      <input value={editAction} onChange={(e) => setEditAction(e.target.value)} />
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() =>
+                          void api.updateHabit({ id: h.id, preferredAction: editAction }).then(() => {
+                            setEditingId(null);
+                            refresh();
+                          })
+                        }
+                      >
+                        Save
+                      </button>
+                    </div>
+                  ) : (
+                    <span>
+                      <strong>{h.triggerPhrase}</strong> → {h.preferredAction} ({h.status}, n={h.evidenceCount})
+                    </span>
+                  )}
+                  <span className="btn-group">
+                    {editingId !== h.id && (
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        onClick={() => {
+                          setEditingId(h.id);
+                          setEditAction(h.preferredAction);
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button type="button" className="btn-ghost" onClick={() => void api.deleteHabit(h.id).then(refresh)}>
+                      Delete
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="muted small">
+            Site cards:{' '}
+            {snap.sites
+              .map((s) => `${s.name} (${s.trust}${s.verifiedPublic ? ', public ok' : ', unverified'})`)
+              .join(' · ')}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

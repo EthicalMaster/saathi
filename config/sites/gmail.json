@@ -1,0 +1,54 @@
+{
+  "id": "gmail",
+  "name": "Gmail",
+  "domains": [
+    "mail.google.com"
+  ],
+  "purpose": "Email reading, drafting, and organization (draft-only; never auto-send).",
+  "keyPages": [
+    {
+      "name": "Inbox",
+      "path": "/mail/u/0/#inbox",
+      "verifiedPublic": false
+    },
+    {
+      "name": "Drafts",
+      "path": "/mail/u/0/#drafts",
+      "verifiedPublic": false
+    }
+  ],
+  "commonTasks": [
+    "Open inbox",
+    "Draft reply (user sends manually)"
+  ],
+  "controls": [
+    {
+      "role": "button",
+      "label": "Compose"
+    },
+    {
+      "role": "textbox",
+      "label": "Search mail"
+    },
+    {
+      "role": "button",
+      "label": "Send",
+      "note": "Always requires explicit user confirmation"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "Send email",
+    "Delete email",
+    "Empty trash",
+    "Change security settings"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": false,
+  "notes": "Behind Google login; mailbox layout unverified without user session.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "unreachable (TypeError)"
+}

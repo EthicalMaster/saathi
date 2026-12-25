@@ -64,6 +64,9 @@ import { WorkspaceHub } from './services/workspaceHub';
 import { DebugRigLog, isDebugRigEnabled } from './testing/debugRig';
 import { isInternalCancel, presentFailure, presentUserMessage } from './services/presentation';
 import { generateGroundedChatReply, ReplyHistory, type ConversationTurn } from './services/assistantReply';
+import { FeedbackStore } from './learning/feedback';
+import { HabitStore } from './learning/habitStore';
+import { SiteCardStore } from './learning/siteCards';
 import { filterWhisperHallucination, isVoiceStopPhrase } from './voice/autoVoice';
 import {
   assessTranscriptConfidence,
@@ -1224,6 +1227,70 @@ async function bootstrap(): Promise<void> {
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_DIAGNOSTICS_GET, () => [...audioDiagnostics]);
   const testSetDir = path.join(userDataDir, 'voice-testset');
+  const siteCards = new SiteCardStore({ dataDir: userDataDir });
+  siteCards.load();
+  const feedbackStore = new FeedbackStore(userDataDir);
+  const habitStore = new HabitStore(userDataDir);
+  habitStore.decayUnused();
+
+  ipcMain.handle(IPC_CHANNELS.FEEDBACK_RECORD, (_e, rawReq: unknown) => {
+    const req = z
+      .object({
+        taskId: z.string().min(1),
+        command: z.string().min(1),
+        rating: z.enum(['up', 'down']),
+        correction: z.string().optional(),
+      })
+      .parse(rawReq);
+    feedbackStore.record({ ...req, source: 'ui' });
+    if (req.rating === 'down' && req.correction?.trim()) {
+      habitStore.observe(req.command, req.correction.trim());
+    }
+    return { ok: true };
+  });
+  ipcMain.handle(IPC_CHANNELS.FEEDBACK_LIST, () => feedbackStore.list());
+  ipcMain.handle(IPC_CHANNELS.LEARNING_GET, () => ({
+    sites: siteCards.list().map((c) => ({
+      id: c.id,
+      name: c.name,
+      trust: c.trust,
+      requiresLogin: c.requiresLogin,
+      verifiedPublic: c.verifiedPublic,
+    })),
+    habits: habitStore.list().map((h) => ({
+      id: h.id,
+      triggerPhrase: h.triggerPhrase,
+      preferredAction: h.preferredAction,
+      evidenceCount: h.evidenceCount,
+      weight: h.weight,
+      status: h.status,
+    })),
+    feedbackCount: feedbackStore.list().length,
+  }));
+  ipcMain.handle(IPC_CHANNELS.LEARNING_HABIT_UPDATE, (_e, rawReq: unknown) => {
+    const req = z
+      .object({
+        id: z.string().min(1),
+        triggerPhrase: z.string().optional(),
+        preferredAction: z.string().optional(),
+      })
+      .parse(rawReq);
+    const updated = habitStore.update(req.id, {
+      triggerPhrase: req.triggerPhrase,
+      preferredAction: req.preferredAction,
+    });
+    return { ok: Boolean(updated) };
+  });
+  ipcMain.handle(IPC_CHANNELS.LEARNING_HABIT_DELETE, (_e, rawId: unknown) => {
+    const id = z.string().min(1).parse(rawId);
+    return { ok: habitStore.delete(id) };
+  });
+  ipcMain.handle(IPC_CHANNELS.LEARNING_RESET, () => {
+    siteCards.resetLearned();
+    habitStore.resetAll();
+    feedbackStore.clear();
+    return { ok: true };
+  });
   const listRecordedTestIds = (): string[] => {
     if (!fs.existsSync(testSetDir)) return [];
     return fs

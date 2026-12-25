@@ -1,0 +1,60 @@
+{
+  "id": "linkedin",
+  "name": "LinkedIn",
+  "domains": [
+    "linkedin.com",
+    "www.linkedin.com"
+  ],
+  "purpose": "Professional network, jobs, and career profiles.",
+  "keyPages": [
+    {
+      "name": "Public Landing",
+      "path": "/",
+      "verifiedPublic": false
+    },
+    {
+      "name": "Jobs",
+      "path": "/jobs/",
+      "verifiedPublic": false
+    },
+    {
+      "name": "Feed",
+      "path": "/feed/",
+      "verifiedPublic": false
+    }
+  ],
+  "commonTasks": [
+    "Open Jobs page",
+    "Read public company/job info"
+  ],
+  "controls": [
+    {
+      "role": "link",
+      "label": "Jobs"
+    },
+    {
+      "role": "link",
+      "label": "Sign in"
+    },
+    {
+      "role": "combobox",
+      "label": "Search",
+      "note": "Behind login"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "Send message",
+    "Post update",
+    "Submit job application",
+    "Send connection request"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": false,
+  "notes": "Feed, messaging, and Easy Apply sit behind login.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — Checking your browser - reCAPTCHA (not bypassed; login required for feed/jobs)"
+}

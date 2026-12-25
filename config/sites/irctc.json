@@ -1,0 +1,46 @@
+{
+  "id": "irctc",
+  "name": "IRCTC",
+  "domains": [
+    "irctc.co.in",
+    "www.irctc.co.in"
+  ],
+  "purpose": "Indian Railways information only. Automated ticket booking is strictly disabled.",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/nget/train-search",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Open train search page for user manual use"
+  ],
+  "controls": [
+    {
+      "role": "link",
+      "label": "Trains"
+    },
+    {
+      "role": "link",
+      "label": "Login",
+      "note": "User logs in and solves CAPTCHA/OTP manually"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "Book ticket",
+    "Cancel ticket",
+    "Payment",
+    "CAPTCHA",
+    "OTP"
+  ],
+  "allowAutomation": false,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "notes": "Read-only navigation only. No automated booking, CAPTCHA solving, OTP, or payments per policy and site terms.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — IRCTC – Official Indian Railway Catering & Tourism"
+}

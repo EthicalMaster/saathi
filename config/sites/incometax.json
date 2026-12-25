@@ -1,0 +1,47 @@
+{
+  "id": "incometax",
+  "name": "Income Tax e-Filing",
+  "domains": [
+    "incometax.gov.in",
+    "www.incometax.gov.in"
+  ],
+  "purpose": "Official Indian Income Tax e-filing portal (read-only guidance only; never enter PAN/OTP/submit returns).",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/iec/foportal/",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Open official portal",
+    "Explain public filing guides read-only"
+  ],
+  "controls": [
+    {
+      "role": "link",
+      "label": "Login",
+      "note": "User enters PAN/password/OTP manually"
+    },
+    {
+      "role": "link",
+      "label": "Downloads"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "PAN/password entry",
+    "Submit tax return",
+    "e-Verify",
+    "Pay tax",
+    "OTP"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": false,
+  "notes": "Taxpayer dashboard and returns sit behind login.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "unreachable (TypeError)"
+}

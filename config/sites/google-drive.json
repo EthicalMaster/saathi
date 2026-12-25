@@ -1,0 +1,55 @@
+{
+  "id": "google-drive",
+  "name": "Google Drive & Docs",
+  "domains": [
+    "drive.google.com",
+    "docs.google.com"
+  ],
+  "purpose": "Cloud file storage and document editing.",
+  "keyPages": [
+    {
+      "name": "My Drive",
+      "path": "/drive/my-drive",
+      "verifiedPublic": false
+    },
+    {
+      "name": "Docs Home",
+      "path": "https://docs.google.com/document/",
+      "verifiedPublic": false
+    }
+  ],
+  "commonTasks": [
+    "Open Drive",
+    "Open or create a draft document"
+  ],
+  "controls": [
+    {
+      "role": "button",
+      "label": "New"
+    },
+    {
+      "role": "textbox",
+      "label": "Search in Drive"
+    },
+    {
+      "role": "button",
+      "label": "Share",
+      "note": "Always confirm before changing sharing permissions"
+    }
+  ],
+  "requiresLogin": true,
+  "riskyActions": [
+    "Share externally",
+    "Delete file",
+    "Empty trash",
+    "Change access permissions"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "notes": "Behind Google login; workspace controls unverified without user session.",
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — Google Drive: Sign-in"
+}

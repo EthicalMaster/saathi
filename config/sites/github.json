@@ -1,0 +1,63 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "domains": [
+    "github.com"
+  ],
+  "purpose": "Code repositories, issues, pull requests, and releases.",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Search",
+      "path": "/search",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Explore",
+      "path": "/explore",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Open repository",
+    "Read public README/issues",
+    "Search repositories"
+  ],
+  "controls": [
+    {
+      "role": "button",
+      "label": "Search or jump to"
+    },
+    {
+      "role": "link",
+      "label": "Code"
+    },
+    {
+      "role": "link",
+      "label": "Issues"
+    },
+    {
+      "role": "link",
+      "label": "Pull requests"
+    }
+  ],
+  "requiresLogin": false,
+  "riskyActions": [
+    "Delete repository",
+    "Merge PR",
+    "Create release",
+    "Submit comment",
+    "Push code"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — GitHub · Change is constant. GitHub keeps you ahea"
+}

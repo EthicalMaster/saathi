@@ -1,0 +1,48 @@
+{
+  "id": "google",
+  "name": "Google",
+  "domains": [
+    "google.com",
+    "www.google.com",
+    "google.co.in"
+  ],
+  "purpose": "General web search and discovery.",
+  "keyPages": [
+    {
+      "name": "Search Home",
+      "path": "/",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Results",
+      "path": "/search",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Web search",
+    "Open official site result"
+  ],
+  "controls": [
+    {
+      "role": "combobox",
+      "label": "Search"
+    },
+    {
+      "role": "button",
+      "label": "Google Search"
+    }
+  ],
+  "requiresLogin": false,
+  "riskyActions": [
+    "Sign in",
+    "Save payment methods"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — Google"
+}

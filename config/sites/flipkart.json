@@ -1,0 +1,49 @@
+{
+  "id": "flipkart",
+  "name": "Flipkart",
+  "domains": [
+    "flipkart.com",
+    "www.flipkart.com"
+  ],
+  "purpose": "Product search and listing comparison (never checkout or pay automatically).",
+  "keyPages": [
+    {
+      "name": "Home",
+      "path": "/",
+      "verifiedPublic": true
+    },
+    {
+      "name": "Search",
+      "path": "/search",
+      "verifiedPublic": true
+    }
+  ],
+  "commonTasks": [
+    "Search products",
+    "Compare specs read-only"
+  ],
+  "controls": [
+    {
+      "role": "textbox",
+      "label": "Search for Products, Brands and More"
+    },
+    {
+      "role": "button",
+      "label": "Search"
+    }
+  ],
+  "requiresLogin": false,
+  "riskyActions": [
+    "Buy now",
+    "Checkout",
+    "Payment",
+    "Cancel order"
+  ],
+  "allowAutomation": true,
+  "trust": "starter",
+  "successCount": 0,
+  "failureCount": 0,
+  "verifiedPublic": true,
+  "verifiedAt": "2026-12-25T11:35:29.340Z",
+  "lastCheckStatus": "HTTP 200 — Online Shopping Site for Mobiles, Electronics, Fur"
+}

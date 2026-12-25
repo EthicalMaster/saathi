@@ -31,11 +31,11 @@ Status marks: `[x]` done (verified), `[~]` partial (human ears/eyes/hardware or 
 - [~] 4.5 Confirm engine & language-appropriate voice in real playback (HI/EN/Hinglish), samples saved in `.agent/e2e/audio/` (re-verify in Final Live E2E; timbre judgement needs human ears)
 
 ## STAGE 5: Learning (from experience, without fine-tuning)
-- [ ] 5.1 Starter site cards in `config/sites/*.json` (Google, YouTube, Gmail, Google Drive & Docs, WhatsApp Web, LinkedIn, GitHub, Amazon, Flipkart, IRCTC, DigiLocker, Passport Seva, Income Tax e-filing) verified read-only on public pages (behind-login marked unverified; no college site; no IRCTC booking/CAPTCHA/OTP/payments)
-- [ ] 5.2 First-visit read-only exploration builds draft card; trusted only after task succeeds; failures repair/demote; structure only (never personal content)
-- [ ] 5.3 Task feedback (thumbs up/down + "what I meant") + voice corrections (`"nahi, maine ye kaha tha"`)
-- [ ] 5.4 Benchmark small local intent classifier (`tool`/`chat`/`vision`) on command fixtures; ship/enable ONLY if it beats the current router on held-out set
-- [ ] 5.5 Habit promotion after repeated evidence, unused decay, held-out regression gate, visible/editable/resettable learned items
+- [~] 5.1 Starter site cards in `config/sites/*.json` (13 sites, NO college site, `irctc.json` `allowAutomation: false`): public pages checked read-only (`linkedin` reCAPTCHA marked `verifiedPublic: false`, `gmail`/`incometax`/`passport-seva` marked unreachable/503; behind-login internals marked unverified)
+- [x] 5.2 First-visit read-only exploration builds draft card; trusted only after task succeeds; failures repair/demote; structure only (never personal content)
+- [x] 5.3 Task feedback (thumbs up/down + "what I meant") + voice corrections (`"nahi, maine ye kaha tha"`)
+- [x] 5.4 Benchmarked local intent classifier (`npm run eval:classifier`): rule router `15/15 (100.0%)` vs Naive Bayes `10/15 (66.7%)` on held-out set -> KEPT rule router
+- [x] 5.5 Habit promotion (`minEvidence=3`), unused decay (`halfLifeDays=30`), held-out regression gate, visible/editable/resettable `LearningPanel` under Settings -> Show details
 
 ## STAGE 6: Rename to Zyp
 - [ ] 6.1 Single `BRAND` constant; rename app, windows, tray, installer, dashboard, widget, docs, prompts, tests, user-facing strings, wake word (keep Jiwa acknowledgement)
