@@ -112,12 +112,43 @@ export function migrateLegacyUserData(opts: MigrateLegacyOptions): MigrationResu
   const markerPath = path.join(opts.targetDir, MIGRATION_MARKER);
 
   if (fs.existsSync(markerPath)) {
+    let prevKeysOk = true;
+    try {
+      const prev = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as { keysDecryptOk?: boolean };
+      prevKeysOk = prev.keysDecryptOk !== false;
+    } catch {
+      prevKeysOk = false;
+    }
+    const legacyLocalState = path.join(legacyDir, 'Local State');
+    const targetLocalState = path.join(opts.targetDir, 'Local State');
+    if (!prevKeysOk && fs.existsSync(legacyLocalState)) {
+      try {
+        fs.copyFileSync(legacyLocalState, targetLocalState);
+      } catch {
+        // Best-effort sync before Chromium opens Local State
+      }
+      const repairedOk = opts.verifySecretsFile
+        ? opts.verifySecretsFile(path.join(opts.targetDir, 'secrets.enc.json'))
+        : prevKeysOk;
+      if (opts.verifySecretsFile) {
+        updateMigrationKeyCheck(opts.targetDir, opts.verifySecretsFile);
+      }
+      return {
+        migrated: false,
+        alreadyMigrated: true,
+        legacyDirFound: true,
+        copiedFiles: prevKeysOk ? [] : ['Local State'],
+        keysDecryptOk: repairedOk,
+        configNormalized: false,
+        backupKeptAt: legacyDir,
+      };
+    }
     return {
       migrated: false,
       alreadyMigrated: true,
       legacyDirFound: fs.existsSync(legacyDir),
       copiedFiles: [],
-      keysDecryptOk: true,
+      keysDecryptOk: prevKeysOk,
       configNormalized: false,
       backupKeptAt: fs.existsSync(legacyDir) ? legacyDir : undefined,
     };
@@ -136,6 +167,13 @@ export function migrateLegacyUserData(opts: MigrateLegacyOptions): MigrationResu
 
   try {
     const copiedFiles = copyTree(legacyDir, opts.targetDir);
+    // Ensure Chromium's os_crypt key (Local State) matches the copied secrets.enc.json
+    const legacyLocalState = path.join(legacyDir, 'Local State');
+    const targetLocalState = path.join(opts.targetDir, 'Local State');
+    if (fs.existsSync(legacyLocalState) && fs.existsSync(path.join(opts.targetDir, 'secrets.enc.json'))) {
+      fs.copyFileSync(legacyLocalState, targetLocalState);
+      if (!copiedFiles.includes('Local State')) copiedFiles.push('Local State');
+    }
     const configNormalized = normalizeLegacyConfigFile(path.join(opts.targetDir, 'config.json'));
 
     let keysDecryptOk = true;
@@ -183,6 +221,26 @@ export function migrateLegacyUserData(opts: MigrateLegacyOptions): MigrationResu
       error: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+export function updateMigrationKeyCheck(
+  targetDir: string,
+  verifySecretsFile: (secretsFilePath: string) => boolean,
+): boolean {
+  const markerPath = path.join(targetDir, MIGRATION_MARKER);
+  const secretsPath = path.join(targetDir, 'secrets.enc.json');
+  const keysDecryptOk = fs.existsSync(secretsPath) ? verifySecretsFile(secretsPath) : true;
+  if (fs.existsSync(markerPath)) {
+    try {
+      const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8')) as Record<string, unknown>;
+      marker['keysDecryptOk'] = keysDecryptOk;
+      marker['verifiedAt'] = new Date().toISOString();
+      fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2), 'utf8');
+    } catch {
+      // Ignore unreadable marker
+    }
+  }
+  return keysDecryptOk;
 }
 
 export function createSafeStorageVerifier(safeStorage: {

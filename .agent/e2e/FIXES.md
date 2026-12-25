@@ -48,3 +48,13 @@ Every bug, console error, CSP warning, or slowdown discovered during the Final L
   - Added deterministic fast-path rules for `scroll` (EN/HI/Hinglish), `open_saathi_dashboard` / `hide_saathi_bar`, Devanagari/STT close & open variants (`बन करो`, `बन्द करो`, `खोल दो`, `ओपन करो`), website cue -> cleaned `web_search`, multi-step click/login/install fallthrough to `vision`, and zero-screenshot conversational `chat` replies.
   - Added actionable missing-app fallback wording in `loop.ts` and a conversational no-action rule in `prompts.ts`.
   - Added regression tests covering all real journal failures in `test/unit/intentRouter.test.ts`.
+
+## Phase 6 Final Live E2E Fixes (2026-12-25)
+1. **Migrated `safeStorage` key decryption failed (`keysDecryptOk: false` in `p6-run1`)**
+   - **Root cause**: `app.setPath('userData', ...)` and `migrateLegacyUserData()` ran inside `app.whenReady()`, after Chromium had already created a fresh random `Local State` (`os_crypt.encrypted_key`) in `%APPDATA%\zyp` (hash mismatch vs `%APPDATA%\saathi\Local State`: `fbe9cb226eb4` vs `4627617dce25`).
+   - **Fix**: Moved `app.setName(BRAND.name)`, `app.setPath('userData', ...)`, and `migrateLegacyUserData()` before `app.whenReady()` in `src/main/index.ts`; updated `src/main/config/migrateLegacy.ts` to copy legacy `Local State` alongside `secrets.enc.json` (including automatic self-repair when a prior marker recorded `keysDecryptOk: false`) and added `updateMigrationKeyCheck()`.
+   - **Regression test**: `test/unit/stage6Migration.test.ts` (Local State repair test).
+2. **`"open youtube and search lofi music"` missed fast-path rule router (`yt=undefined` in `p6-run1`)**
+   - **Root cause**: `matchRuleIntent()` handled `"open chrome and search X on youtube"` and `"youtube kholo aur X search karo"`, not `"open youtube and search X"`.
+   - **Fix**: Added `^open\s+youtube\s+and\s+(?:search|play|find)(?:\s+for)?\s+(.+)$` in `src/main/agent/intentRouter.ts`.
+   - **Regression test**: `test/unit/intentRouter.test.ts`.

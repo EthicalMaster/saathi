@@ -59,6 +59,7 @@ describe('Intent Router (fast path EN/HI/Hinglish)', () => {
     ['ऊपर स्क्रोल करो', 'scroll'],
     ['open dashboard', 'open_zyp_dashboard'],
     ['dashboard kholo', 'open_zyp_dashboard'],
+    ['open youtube and search lofi music', 'youtube_search_play'],
     ['IITM ki official website kholo', 'web_search'],
     ['open website official IIT madras website', 'web_search'],
     ['okay zyp open chrome and search for best pc games of year 2026', 'web_search'],

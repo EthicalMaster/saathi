@@ -207,6 +207,7 @@ export function matchRuleIntent(rawCommand: string): IntentMatch | null {
   // --- YouTube search/play (must run before generic open_app/open_url) ---
   const ytMatch =
     cmd.match(/^(?:open\s+(?:chrome|edge|browser)\s+and\s+)?(?:search|play|find)\s+(.+?)\s+on\s+youtube$/i) ??
+    cmd.match(/^open\s+youtube\s+and\s+(?:search|play|find)(?:\s+for)?\s+(.+)$/i) ??
     cmd.match(/^youtube\s+(?:par|pe|mein|on)\s+(.+?)\s*(?:search|play|chalao|lagao|bajao|dikhao|dhundho)(?:\s+karo)?$/i) ??
     cmd.match(/^youtube\s+(?:kholo\s+aur\s+)(.+?)\s+(?:search|play|chalao|lagao|bajao)(?:\s+karo)?$/i) ??
     cmd.match(/^play\s+(.+?)\s+youtube$/i);

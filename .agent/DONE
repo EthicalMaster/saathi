@@ -1,15 +1,11 @@
-# Saathi Phase 5 — DONE
+# Zyp Phase 6 — DONE
 
-Completed **Stages 0 → 5 → FINAL** (2 consecutive human-style live E2E passes: `10/10` each, `consoleErrors=0`, `cspWarnings=0`).
+All Phase 6 stages (**Stage 1 → Stage 2 → Stage 3 → Stage 4 → Stage 5 → Stage 6 → Final Live E2E**) are complete, verified, and pushed to `https://github.com/EthicalMaster/zyp.git`.
 
-## Summary of Measured Results
-- **Scale Matrix (`npm run rig:human`)**: **5/5 PASS** across `real (1.25x)`, `1.0x`, `1.25x`, `1.5x`, `2.0x` (250 total drags, `48×48` exact DIP, **`maxDrift=0`**, zero work-area escapes).
-- **Density Lint (`npm run lint:density`)**: **3/3 PASS** at `100%`, `125%`, `150%` (`5` labeled nav items, `2` Home cards above fold, `14px` base / `12px` min, zero `<32px` targets, zero overflow).
-- **`npm run verify`**: PASS (`typecheck` 0 errors, `lint` 0 warnings, renderer **161.49 KB gzipped**, Vitest **41/41 test files, 227/227 tests PASS**).
-- **`npm run bench:latency` / `eval:understand` / `eval:tasks` / `audit:secrets`**: All PASS (`ack=0.06ms`, `understand 64/64` routing, `eval:tasks 30/30` across 6 profiles, zero secrets).
-- **3-Round Design Review (`media/design-review/phase5/round1..3/`)**: Zero console errors at 100% & 150%; crisp Minimal Indigo 5-item system + `48×48` orb / `380×56` bar.
-- **2x Live E2E (`scripts/e2e-phase5.mjs`)**:
-  - `p5-run1`: **10/10 PASS** (live Gemini 3.8 Flash Lite TTS `Charon` WAVs saved to `.agent/e2e/audio/`, `rms=0.4958/0.2858/0.2382`, verbatim Groq Whisper transcripts: HI `"नमस्ते, मैं साथी हूँ."` WER `0.00`, Hinglish `"ठीक है, नोटपैड खोल रहा हूँ."`, EN `"Good evening. I am Sally."` WER `0.20`, `killMs=4ms`).
-  - `p5-run2`: **10/10 PASS** (instant disk cache hits: `3ms` / `3ms` / `2ms`, `killMs=5ms`).
-
-Subjective sound/motion/real-room mic sign-off items are listed in `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 36–41).
+- **Automated verification**: `48/48` test files, `269/269` tests PASS (typecheck, ESLint `--max-warnings=0`, Vite + main + preload build)
+- **Live E2E (`scripts/e2e-phase6.mjs`)**: 2 consecutive clean passes (`p6-run2`: `10/10`, `p6-run3`: `10/10`, `consoleErrors=0`, `cspWarnings=0`, `keysOk=true`, `backup=true`, `maxDrift=0`, `killMs=5–8ms`, `vadFalseTriggers=0/9000`)
+- **Bugs caught & fixed during Live E2E**:
+  1. `Local State` DPAPI key mismatch on migration (moved `app.setPath('userData', ...)` + `migrateLegacyUserData()` before `app.whenReady()` with self-repair when `keysDecryptOk: false`).
+  2. Added fast-path rule for `"open youtube and search/play/find <query>"`.
+- **Evals & audits**: `eval:understand` `64/64` profile / `63/64` app / `63/64` lang; `eval:tasks` `30/30`; `eval:voice -- --dry-run` (SYNTHETIC labeled); `eval:classifier` rule router `15/15` vs NB `10/15` (kept rule router); `lint:density` PASS at `1x/1.25x/1.5x`; `audit:secrets` PASS.
+- **Human-judgement items**: listed in `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 42–48).

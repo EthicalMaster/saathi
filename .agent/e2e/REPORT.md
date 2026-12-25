@@ -1,35 +1,33 @@
-# Saathi Phase 5 Live E2E Report
+# Zyp Phase 6 — Final Live End-to-End Report
 
-Two consecutive clean full passes executed visibly on Windows x64 (`Electron 35.0.0`, real display scale `1.25x`) via `node scripts/e2e-phase5.mjs`:
+- **Date**: 2026-12-25
+- **Commit base before final E2E fixes**: `ac27cd8` (`origin` = `https://github.com/EthicalMaster/zyp.git`)
+- **Automated suite**: `48/48` test files, `269/269` tests PASS (typecheck, ESLint `--max-warnings=0`, Vite + main + preload build)
+- **Evals & audits**:
+  - `npm run eval:understand`: `64/64` profile (`100.0%`), `63/64` target_app (`98.4%`), `63/64` language (`98.4%`)
+  - `npm run eval:tasks`: `30/30` across all 6 profiles (`operator`, `coder`, `researcher`, `navigator`, `writer`, `office`)
+  - `npm run eval:voice -- --dry-run`: `SYNTHETIC` (30-command user voice set not yet recorded); prompt hint `206 chars`
+  - `npm run eval:classifier`: Rule router `15/15 (100.0%)` vs local Naive Bayes `10/15 (66.7%)` → **kept rule router**
+  - `npm run lint:density`: PASS at `1x`, `1.25x`, `1.5x` (5 nav items, `14px` base, `12px` min, 0 small targets, 0 overflow)
+  - `npm run audit:secrets`: PASS (no hardcoded key patterns)
 
-- **Pass 1 (`p5-run1`)**: `.agent/e2e/2026-12-23T15-48-27-187Z-p5-run1/` — **10/10 PASS** (27s)
-  - Saved spoken WAVs: `.agent/e2e/audio/2026-12-23T15-48-27-187Z-p5-run1/`
-- **Pass 2 (`p5-run2`)**: `.agent/e2e/2026-12-23T15-49-59-011Z-p5-run2/` — **10/10 PASS** (42s, disk WAV cache hit!)
+## Live End-to-End Runs (`scripts/e2e-phase6.mjs`)
 
-## Scale Matrix (`npm run rig:human`, 50 drags each = 250 total drags)
-| Scale Label | Actual `scaleFactor` | Initial DIP Size | Max DIP Drift | Escaped Work Area | Result |
-| --- | --- | --- | --- | --- | --- |
-| `real` | `1.25` | `48×48` | **`0`** | `false` | PASS |
-| `1.0` | `1.0` | `48×48` | **`0`** | `false` | PASS |
-| `1.25` | `1.25` | `48×48` | **`0`** | `false` | PASS |
-| `1.5` | `1.5` | `48×48` | **`0`** | `false` | PASS |
-| `2.0` | `2.0` | `48×48` | **`0`** | `false` | PASS |
+| Scenario | `p6-run1` | `p6-run2` | `p6-run3` | Evidence / Measurement |
+| --- | --- | --- | --- | --- |
+| a) Startup, Zyp brand & migrated keys | FAIL (`keysOk=false`) → **Fixed** | **PASS** | **PASS** | `title=Zyp`, `legacyInUi=false`, `nav=5`, `fits=true`, `keysOk=true`, `backup=true`, `groq=true`, `gemini=true`, `csp=0` |
+| b) 10-turn Hinglish context & persona | PASS | **PASS** | **PASS** | `resolvedFollowUps=3/4`, `seriousHumor=false`, `jokeHumor=true`, `repeatedOpening=false`, live LLM replies (`160/128` and `137/153` chars) |
+| c) Sleep, wake & auto-sleep | PASS | **PASS** | **PASS** | `bas=true`, `wakeZyp=true`, `wakeZip=true`, `autoSlept=true` |
+| d) Clatter & silence (3-min sim + live fake-mic) | PASS | **PASS** | **PASS** | `vadFalseTriggers=0/9000` (180s synthetic frames) + `tasksDelta=0` on live fake-mic clatter |
+| e) Friendly failure presentation (no leaks) | PASS | **PASS** | **PASS** | `technicalLeaks=0/5` (`AbortError`, `"Gemini request aborted"`, `429`, `401`, network off) |
+| f) Starter site cards & draft learning | PASS | **PASS** | **PASS** | `sites=13`, `irctcAuto=false`, `linkedinPub=false` (reCAPTCHA not bypassed), `example.org` HTTP 200 `draft->trusted` |
+| g) Operator (Notepad, vol, YouTube route, scratch read-back) | FAIL (`yt=undefined`) → **Fixed** | **PASS** | **PASS** | `yt=youtube_search_play`, `vol=volume_up`, `npOpen=completed`, `npClose=completed`, `readBack=true` |
+| h) Widget drag (20×), minimize & close | PASS | **PASS** | **PASS** | `scale=1.25`, `maxDrift=0`, `bar=380x56`, `minOk=true`, `closeOk=true` |
+| i) Kill switch (`Esc` / `"ruko"` <500ms) | PASS | **PASS** | **PASS** | `killMs=5ms` (`run2`) / `8ms` (`run3`), `ruko=true` |
+| Console & CSP cleanliness | PASS | **PASS** | **PASS** | `consoleErrors=0`, `cspWarnings=0` |
+| **Total** | `8/10` (2 bugs fixed) | **`10/10 PASS`** | **`10/10 PASS`** | 2 consecutive clean passes |
 
-## Density Lint (`npm run lint:density`)
-- `1.0x`, `1.25x`, `1.5x`: **PASS 3/3** — `simpleNavCount=5`, `unlabeled=0`, `homeAboveFoldCards=2`, `baseFontPx=14`, `minFontPx=12`, `smallTargets=[]`, `horizontalOverflow=false`, `homeVerticalOverflow=false`.
-
-## Live Scenario Results (`p5-run1` & `p5-run2`)
-| Scenario | Pass 1 | Pass 2 | Measurements & Evidence |
-| --- | --- | --- | --- |
-| a) Startup | PASS | PASS | `ping.ok=true`, `navCount=5`, `homeFits=true`, `cspWarnings=0` |
-| b) Widget drag (50x) | PASS | PASS | `scale=1.25`, `maxDrift=0`, `outOfBounds=false` |
-| c) Widget controls | PASS | PASS | `bar=380×56`, `minTarget=32px`, `minCollapsed=true`, `closedHidden=true`, `restored=true` |
-| d) Orb voice pipeline | PASS | PASS | `audioStarted=true` inside hidden `#audio-host` w/ media permissions granted |
-| e) Why didn't it respond | PASS | PASS | `segments=2`, `latestReason="Low volume — mic bahut dheema hai"` |
-| f) Voice output & WER | PASS | PASS | **Pass 1** (live Gemini 3.8 Flash Lite TTS `Charon`): `hi` `rms=0.4958` `3047ms`, `hinglish` `rms=0.2858` `3240ms`, `en` `rms=0.2382` `2269ms`. **Pass 2** (disk cache): `hi` `3ms`, `hinglish` `3ms`, `en` `2ms`. Verbatim Groq Whisper transcripts: HI `"नमस्ते, मैं साथी हूँ."` (**WER 0.00**), Hinglish `"ठीक है, नोटपैड खोल रहा हूँ."` (clean Hindi speech; numeric WER `1.67` only because ref was Roman while Whisper transcribed Devanagari), EN `"Good evening. I am Sally."` (**WER 0.20**). |
-| g) Dashboard minimalism | PASS | PASS | `5` nav items, `>=14px`, zero overflow |
-| h) Themes & reduced motion | PASS | PASS | Aurora, Paper (reduced motion), Midnight captured cleanly |
-| i) Phase 4 regression | PASS | PASS | `cont=true`, `nav=official`, `leak=false`, `killMs=4ms/5ms`, `pptx=true` |
-| Console & CSP cleanliness | PASS | PASS | `consoleErrors=0`, `cspWarnings=0` across Dashboard, Orb, and AudioHost |
-
-Subjective sound quality, motion feel, and real-room mic behavior are listed honestly in `.agent/NEEDS_USER.md`.
+## Fixes Logged During Live E2E
+See [FIXES.md](FIXES.md):
+1. Pre-`whenReady()` `userData` + `Local State` sync & self-repair in `src/main/config/migrateLegacy.ts` and `src/main/index.ts` (fixed `keysDecryptOk: false`).
+2. Added `open youtube and search/play/find <query>` rule in `src/main/agent/intentRouter.ts` (fixed `yt=undefined`).

@@ -92,4 +92,33 @@ describe('Stage 6.2 legacy profile migration', () => {
     expect(res.keysDecryptOk).toBe(false);
     fs.rmSync(root, { recursive: true, force: true });
   });
+
+  it('repairs Local State from legacy profile when a prior marker recorded keysDecryptOk=false', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-mig-repair-'));
+    const legacyDir = path.join(root, 'saathi');
+    const targetDir = path.join(root, 'zyp');
+    fs.mkdirSync(legacyDir, { recursive: true });
+    fs.mkdirSync(targetDir, { recursive: true });
+    fs.writeFileSync(path.join(legacyDir, 'Local State'), '{"os_crypt":{"encrypted_key":"LEGACY"}}', 'utf8');
+    fs.writeFileSync(path.join(targetDir, 'Local State'), '{"os_crypt":{"encrypted_key":"WRONG"}}', 'utf8');
+    fs.writeFileSync(path.join(targetDir, 'secrets.enc.json'), '{"groq":{"enc":true,"value":"abc"}}', 'utf8');
+    fs.writeFileSync(
+      path.join(targetDir, '.migrated-from-legacy.json'),
+      JSON.stringify({ from: 'saathi', to: 'zyp', keysDecryptOk: false }),
+      'utf8',
+    );
+    const repaired = migrateLegacyUserData({
+      appDataDir: root,
+      targetDir,
+      verifySecretsFile: () =>
+        fs.readFileSync(path.join(targetDir, 'Local State'), 'utf8').includes('LEGACY'),
+    });
+    expect(repaired.copiedFiles).toContain('Local State');
+    expect(repaired.keysDecryptOk).toBe(true);
+    const marker = JSON.parse(fs.readFileSync(path.join(targetDir, '.migrated-from-legacy.json'), 'utf8')) as {
+      keysDecryptOk: boolean;
+    };
+    expect(marker.keysDecryptOk).toBe(true);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
 });

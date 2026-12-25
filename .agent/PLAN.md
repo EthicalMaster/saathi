@@ -44,4 +44,4 @@ Status marks: `[x]` done (verified), `[~]` partial (human ears/eyes/hardware or 
 - [x] 6.4 Automated test (`test/unit/stage6BrandZyp.test.ts`) fails if `"Saathi"` / `"साथी"` remains outside migration code and guard tests
 
 ## FINAL: Live End-to-End Test (2 consecutive clean passes)
-- [ ] F1 Scenarios (a)–(i) x 2 clean passes, `.agent/e2e/REPORT.md`, `.agent/NEEDS_USER.md`, updated `README.md` & `docs/MANUAL_QA.md`, recreate `.agent/DONE`
+- [x] F1 Scenarios (a)–(i) x 2 consecutive clean passes (`p6-run2` 10/10, `p6-run3` 10/10), `.agent/e2e/REPORT.md`, `.agent/NEEDS_USER.md`, updated `README.md` & `docs/MANUAL_QA.md`, recreated `.agent/DONE`

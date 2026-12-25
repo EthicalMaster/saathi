@@ -38,7 +38,11 @@ import type {
 } from '../shared/types';
 import { AgentSessionManager } from './agent/session';
 import { loadDotEnv } from './config/env';
-import { createSafeStorageVerifier, migrateLegacyUserData } from './config/migrateLegacy';
+import {
+  createSafeStorageVerifier,
+  migrateLegacyUserData,
+  updateMigrationKeyCheck,
+} from './config/migrateLegacy';
 import { SecretStore } from './config/secrets';
 import { ConfigStore } from './config/store';
 import { buildRedactedDiagnostics } from './diagnostics';
@@ -95,6 +99,17 @@ import { VoskWakeEngine } from './voice/wake/vosk';
 import { z } from 'zod';
 
 const { logger } = createLogger();
+
+// Configure brand userData path and migrate legacy profile BEFORE app.whenReady()
+// so Chromium loads the migrated Local State (os_crypt key) for safeStorage decryption.
+app.setName(BRAND.name);
+const appDataRootDir = app.getPath('appData');
+const resolvedUserDataDir = path.join(appDataRootDir, BRAND.slug);
+app.setPath('userData', resolvedUserDataDir);
+const preReadyMigration = migrateLegacyUserData({
+  appDataDir: appDataRootDir,
+  targetDir: resolvedUserDataDir,
+});
 
 let mainWindow: BrowserWindow | null = null;
 let floatingWindow: BrowserWindow | null = null;
@@ -481,24 +496,17 @@ async function bootstrap(): Promise<void> {
     callback(permission === 'media');
   });
 
-  app.setName(BRAND.name);
-  const appDataDir = app.getPath('appData');
-  const userDataDir = path.join(appDataDir, BRAND.slug);
-  app.setPath('userData', userDataDir);
-  const migration = migrateLegacyUserData({
-    appDataDir,
-    targetDir: userDataDir,
-    verifySecretsFile: createSafeStorageVerifier(safeStorage),
-  });
-  if (migration.migrated || migration.error) {
+  const userDataDir = resolvedUserDataDir;
+  const keysDecryptOk = updateMigrationKeyCheck(userDataDir, createSafeStorageVerifier(safeStorage));
+  if (preReadyMigration.migrated || preReadyMigration.copiedFiles.length > 0 || !keysDecryptOk || preReadyMigration.error) {
     logger.info(
       {
-        migrated: migration.migrated,
-        copiedCount: migration.copiedFiles.length,
-        keysDecryptOk: migration.keysDecryptOk,
-        configNormalized: migration.configNormalized,
-        backupKeptAt: migration.backupKeptAt,
-        error: migration.error,
+        migrated: preReadyMigration.migrated,
+        copiedCount: preReadyMigration.copiedFiles.length,
+        keysDecryptOk,
+        configNormalized: preReadyMigration.configNormalized,
+        backupKeptAt: preReadyMigration.backupKeptAt,
+        error: preReadyMigration.error,
       },
       'Legacy profile migration result',
     );
