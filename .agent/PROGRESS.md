@@ -225,3 +225,29 @@
 - [E2E-P6] [PASS] h) Widget drag, minimize & close: Testing h) Widget drag, minimize & close -> expected 0 DIP drift over 20 drags, bar=380x56, minimize collapses, close hides -> actual scale=1.25 maxDrift=0 bar=380x56 minOk=true closeOk=true
 - [E2E-P6] [PASS] i) Kill switch (Esc / "ruko" <500ms): Testing i) Kill switch (Esc / "ruko" <500ms) -> expected stopAgent completes <500ms and "ruko" recognized as stop phrase -> actual killMs=5 ruko=true
 - [E2E-P6] [PASS] Console & CSP cleanliness: Testing Console & CSP cleanliness -> expected zero console errors and zero CSP warnings across Dashboard, Orb, and AudioHost -> actual consoleErrors=0 cspWarnings=0
+- [E2E-P7] [PASS] a) Awareness default off & indicator: Testing a) Awareness default off & indicator -> expected off by default (no dot), emerald orb dot + bar active eye when ON -> actual off=true dotOff=0 on=true dotOn=1 eyeBar=1
+- [E2E-P7] [PASS] b) 10-min switching sim (0 calls) + mem/CPU: Testing b) 10-min switching sim (0 calls) + mem/CPU -> expected 0 model calls across 600 switches (10-min eq), bounded memory (<50 MB delta) -> actual modelCalls=0 liveCalls=0 rss=68->69MB simCpu=78.95%
+- [E2E-P7] [PASS] c) "ye kya hai?" (error & Hindi text): Testing c) "ye kya hai?" (error & Hindi text) -> expected error & Hindi text prepared safely as untrusted data, live query completes cleanly -> actual errOk=true hiOk=true askStatus=completed askLen=76
+- [E2E-P7] [PASS] d) Watcher fires once (0 calls): Testing d) Watcher fires once (0 calls) -> expected 0 before file exists, 1 when created, 0 on repeat tick -> actual before=0 fired1=1 fired2=0
+- [E2E-P7] [PASS] e) Build failure calm remark & snooze: Testing e) Build failure calm remark & snooze -> expected emits 1 calm remark, respects "abhi nahi" snooze -> actual r1=true r2=false snoozeCmd=Done (Snoozed)
+- [E2E-P7] [PASS] f) Mid-task interrupt & redirect: Testing f) Mid-task interrupt & redirect -> expected redirect parsed cleanly and wait pauses safely -> actual parsed=redirect waitVerdict=Paused (Wait)
+- [E2E-P7] [PASS] g) Exclusions block password & bank pages: Testing g) Exclusions block password & bank pages -> expected bank & password excluded, 0 entries added to sentToProvider log -> actual bankExcl=true pwExcl=true sentDelta=0
+- [E2E-P7] [PASS] h) "mat dekho", Esc & "ruko": Testing h) "mat dekho", Esc & "ruko" -> expected "mat dekho" turns observation off immediately, stop <500ms, "ruko" recognized -> actual enabledAfter=false killMs=2 ruko=true
+- [E2E-P7] [PASS] i) Phase 6 regression (clatter, friendly errors): Testing i) Phase 6 regression (clatter, friendly errors) -> expected 0 VAD false triggers on clatter, 0 technical leaks -> actual vadTriggers=0 techLeak=false
+- [E2E-P7] [PASS] Console & CSP cleanliness: Testing Console & CSP cleanliness -> expected zero console errors and zero CSP warnings across Dashboard, Orb, and AudioHost -> actual consoleErrors=0 cspWarnings=0
+- [E2E-P7] [PASS] a) Awareness default off & indicator: Testing a) Awareness default off & indicator -> expected off by default (no dot), emerald orb dot + bar active eye when ON -> actual off=true dotOff=0 on=true dotOn=1 eyeBar=1
+- [E2E-P7] [PASS] b) 10-min switching sim (0 calls) + mem/CPU: Testing b) 10-min switching sim (0 calls) + mem/CPU -> expected 0 model calls across 600 switches (10-min eq), bounded memory (<50 MB delta) -> actual modelCalls=0 liveCalls=0 rss=76->78MB simCpu=68.18%
+- [E2E-P7] [PASS] c) "ye kya hai?" (error & Hindi text): Testing c) "ye kya hai?" (error & Hindi text) -> expected error & Hindi text prepared safely as untrusted data, live query completes cleanly -> actual errOk=true hiOk=true askStatus=completed askLen=191
+- [E2E-P7] [PASS] d) Watcher fires once (0 calls): Testing d) Watcher fires once (0 calls) -> expected 0 before file exists, 1 when created, 0 on repeat tick -> actual before=0 fired1=1 fired2=0
+- [E2E-P7] [PASS] e) Build failure calm remark & snooze: Testing e) Build failure calm remark & snooze -> expected emits 1 calm remark, respects "abhi nahi" snooze -> actual r1=true r2=false snoozeCmd=Done (Snoozed)
+- [E2E-P7] [PASS] f) Mid-task interrupt & redirect: Testing f) Mid-task interrupt & redirect -> expected redirect parsed cleanly and wait pauses safely -> actual parsed=redirect waitVerdict=Paused (Wait)
+- [E2E-P7] [PASS] g) Exclusions block password & bank pages: Testing g) Exclusions block password & bank pages -> expected bank & password excluded, 0 entries added to sentToProvider log -> actual bankExcl=true pwExcl=true sentDelta=0
+- [E2E-P7] [PASS] h) "mat dekho", Esc & "ruko": Testing h) "mat dekho", Esc & "ruko" -> expected "mat dekho" turns observation off immediately, stop <500ms, "ruko" recognized -> actual enabledAfter=false killMs=3 ruko=true
+- [E2E-P7] [PASS] i) Phase 6 regression (clatter, friendly errors): Testing i) Phase 6 regression (clatter, friendly errors) -> expected 0 VAD false triggers on clatter, 0 technical leaks -> actual vadTriggers=0 techLeak=false
+- [E2E-P7] [PASS] Console & CSP cleanliness: Testing Console & CSP cleanliness -> expected zero console errors and zero CSP warnings across Dashboard, Orb, and AudioHost -> actual consoleErrors=0 cspWarnings=0
+
+## Phase 7 Completion (2026-12-25)
+- Implemented Stages 1–6 extending existing services (`perception.ts`, `executor.ts`, `quotaScheduler.ts`, `memory.ts`, `session.ts`, `workspaceHub.ts`, `FloatingBar.tsx`, `Phase3Panels.tsx`, `Dashboard.tsx`, `docs/AWARENESS.md`) — committed & pushed (`0498294`).
+- `npm run verify`: `49/49` test files, `278/278` tests PASS; `audit:secrets`: PASS.
+- Live E2E (`scripts/e2e-phase7.mjs`): `p7-run1` `10/10 PASS`, `p7-run2` `10/10 PASS`, `consoleErrors=0`, `cspWarnings=0`, `modelCalls=0`, `sentDelta=0` on bank/password, `killMs=2–3ms`, RSS delta `1–2 MB`.
+- Visual check of `a_bar_awareness_on.png` clean. Recreated `.agent/DONE`.

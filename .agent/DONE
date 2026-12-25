@@ -1,11 +1,10 @@
-# Zyp Phase 6 — DONE
+# Zyp Phase 7 — DONE
 
-All Phase 6 stages (**Stage 1 → Stage 2 → Stage 3 → Stage 4 → Stage 5 → Stage 6 → Final Live E2E**) are complete, verified, and pushed to `https://github.com/EthicalMaster/zyp.git`.
+All Phase 7 stages (**Active Screen Observation, `"Ye kya hai?"`, Watch & Wait, Proactive Speaking, Interrupt & Redirect, Wiring/UI, Tests, and 2× consecutive clean Live E2E passes**) are complete and verified.
 
-- **Automated verification**: `48/48` test files, `269/269` tests PASS (typecheck, ESLint `--max-warnings=0`, Vite + main + preload build)
-- **Live E2E (`scripts/e2e-phase6.mjs`)**: 2 consecutive clean passes (`p6-run2`: `10/10`, `p6-run3`: `10/10`, `consoleErrors=0`, `cspWarnings=0`, `keysOk=true`, `backup=true`, `maxDrift=0`, `killMs=5–8ms`, `vadFalseTriggers=0/9000`)
-- **Bugs caught & fixed during Live E2E**:
-  1. `Local State` DPAPI key mismatch on migration (moved `app.setPath('userData', ...)` + `migrateLegacyUserData()` before `app.whenReady()` with self-repair when `keysDecryptOk: false`).
-  2. Added fast-path rule for `"open youtube and search/play/find <query>"`.
-- **Evals & audits**: `eval:understand` `64/64` profile / `63/64` app / `63/64` lang; `eval:tasks` `30/30`; `eval:voice -- --dry-run` (SYNTHETIC labeled); `eval:classifier` rule router `15/15` vs NB `10/15` (kept rule router); `lint:density` PASS at `1x/1.25x/1.5x`; `audit:secrets` PASS.
-- **Human-judgement items**: listed in `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 42–48).
+- **Commit base**: `0498294` (`https://github.com/EthicalMaster/zyp.git`)
+- **Automated suite**: `49/49` test files, `278/278` tests PASS (typecheck, ESLint `--max-warnings=0`, Vite + main + preload build)
+- **Live E2E (`scripts/e2e-phase7.mjs`)**: `p7-run1` **`10/10 PASS`**, `p7-run2` **`10/10 PASS`** (`consoleErrors=0`, `cspWarnings=0`, `modelCalls=0`, `sentDelta=0` on bank/password, `killMs=2–3ms`, RSS delta `1–2 MB`)
+- **Visual check**: `a_bar_awareness_on.png` inspected (clean `380×56` bar with emerald Eye indicator)
+- **Security audit**: `npm run audit:secrets` PASS
+- **Human-judgement items**: listed in `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 49–52).
