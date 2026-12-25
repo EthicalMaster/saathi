@@ -49,6 +49,8 @@ export interface AgentLoopDependencies {
   onDriverAction?: () => void;
   /** Optional check returning true if the human user took over mouse/keyboard. */
   shouldPauseForUserInput?: () => boolean;
+  /** Optional persona-grounded live chat reply generator (zero screenshots/actions). */
+  generateChatReply?: (userText: string, language: 'en' | 'hi' | 'hinglish', signal: AbortSignal) => Promise<string>;
 }
 
 let taskSeq = 0;
@@ -187,7 +189,9 @@ export class AgentLoop {
 
           // Conversational reply (never takes a screenshot or touches the desktop)
           if (matched.kind === 'chat' || matched.intentName === 'chat') {
-            const replyText = matched.reply?.trim() || 'Got it.';
+            const replyText = this.deps.generateChatReply
+              ? await this.deps.generateChatReply(command, replyLang, aborter.signal)
+              : matched.reply?.trim() || 'Got it.';
             const verdict = 'Done (Chat)';
             this.emit({
               phase: 'done',

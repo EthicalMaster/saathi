@@ -17,18 +17,18 @@ Status marks: `[x]` done (verified), `[~]` partial (human ears/eyes/hardware or 
 - [x] 2.5 Voice page 30-command recorder (HI/EN/Hinglish, local-only gitignored) + `npm run eval:voice` comparing STT providers/settings (synthetic fallback clearly labeled)
 
 ## STAGE 3: Continuous conversation
-- [ ] 3.1 Auto-reopen mic strictly AFTER speech playback fully finishes (speaker echo protection; headphone barge-in allowed), with clear listening animation + soft Web Audio chime
-- [ ] 3.2 Sleep words (`"bas"`, `"Zyp so jao"`, `"stop listening"`), wake (`"Hey Zyp"` accepting `"zip"`/`"jip"` mishearings or orb click), editable auto-sleep idle timer (default 2 min)
-- [ ] 3.3 Background/TV/low-confidence non-addressed speech never triggers actions while listening
-- [ ] 3.4 User mouse/keyboard input pauses running desktop action; `"ruko"` and `Esc` stop everything (<500 ms)
-- [ ] 3.5 Prefer headphones/external mic when connected, fallback to laptop mic/speakers, handle live `devicechange` plug/unplug
+- [x] 3.1 Auto-reopen mic strictly AFTER speech playback fully finishes (speaker echo protection; headphone barge-in allowed), with clear listening animation + soft Web Audio chime
+- [x] 3.2 Sleep words (`"bas"`, `"Zyp so jao"`, `"stop listening"`), wake (`"Hey Zyp"` accepting `"zip"`/`"jip"` mishearings or orb click), editable auto-sleep idle timer (default 2 min)
+- [x] 3.3 Background/TV/low-confidence non-addressed speech never triggers actions while listening
+- [x] 3.4 User mouse/keyboard input pauses running desktop action; `"ruko"` and `Esc` stop everything (<500 ms)
+- [x] 3.5 Prefer headphones/external mic when connected, fallback to laptop mic/speakers, handle live `devicechange` plug/unplug
 
 ## STAGE 4: A real assistant, not a chatbot
-- [ ] 4.1 One character spec in `config/persona.md` (warm, sharp, friendly colleague; mood/language-aware banter; zero jokes on failures/confirmations/serious/upset moments)
-- [ ] 4.2 Grounded replies from actual task outcome + planner summary (no extra LLM call when summary exists); 1–2 sentences for actions, free-flowing for chat; anti-repeat ring buffer for openings/jokes; canned bank offline-only
-- [ ] 4.3 Ordinary conversation answered directly with zero screen capture and zero desktop action
-- [ ] 4.4 Multi-turn context resolution (`"isme"`, `"wahi wala"`, `"phir se"`, corrections, interruptions) across >= 10 turns
-- [ ] 4.5 Confirm engine & language-appropriate voice in real playback (HI/EN/Hinglish), samples saved in `.agent/e2e/audio/`
+- [x] 4.1 One character spec in `config/persona.md` (warm, sharp, friendly colleague; mood/language-aware banter; zero jokes on failures/confirmations/serious/upset moments)
+- [x] 4.2 Grounded replies from actual task outcome + planner summary (no extra LLM call when summary exists); 1–2 sentences for actions, free-flowing for chat; anti-repeat ring buffer for openings/jokes; canned bank offline-only
+- [x] 4.3 Ordinary conversation answered directly with zero screen capture and zero desktop action
+- [x] 4.4 Multi-turn context resolution (`"isme"`, `"wahi wala"`, `"phir se"`, corrections, interruptions) across >= 10 turns
+- [~] 4.5 Confirm engine & language-appropriate voice in real playback (HI/EN/Hinglish), samples saved in `.agent/e2e/audio/` (re-verify in Final Live E2E; timbre judgement needs human ears)
 
 ## STAGE 5: Learning (from experience, without fine-tuning)
 - [ ] 5.1 Starter site cards in `config/sites/*.json` (Google, YouTube, Gmail, Google Drive & Docs, WhatsApp Web, LinkedIn, GitHub, Amazon, Flipkart, IRCTC, DigiLocker, Passport Seva, Income Tax e-filing) verified read-only on public pages (behind-login marked unverified; no college site; no IRCTC booking/CAPTCHA/OTP/payments)

@@ -581,8 +581,12 @@ export class WorkspaceHub {
       };
     }
 
+    const followUp = this.sessionContext.resolveFollowUp(command);
+    const effectiveCommand =
+      followUp.kind === 'repeat' || followUp.kind === 'correction' ? followUp.resolved : command;
+
     // Stage 3 Understand step before planning/executing
-    const taskSpec = understandByRules(command, this.sessionContext);
+    const taskSpec = understandByRules(effectiveCommand, this.sessionContext);
     if (taskSpec.ambiguity === 'high' && taskSpec.clarifying_question && !explicitProfile) {
       const q = taskSpec.clarifying_question;
       return {
@@ -612,7 +616,7 @@ export class WorkspaceHub {
 
     let summary: TaskSummary;
     try {
-      summary = await this.opts.runAgentCommand(command, profileId);
+      summary = await this.opts.runAgentCommand(effectiveCommand, profileId);
     } catch (err) {
       const lang = taskSpec.language === 'hi' ? 'hi' : taskSpec.language === 'en' ? 'en' : 'hinglish';
       const shown = presentFailure(err, { language: lang, goal: taskSpec.goal });

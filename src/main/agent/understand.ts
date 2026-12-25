@@ -46,7 +46,42 @@ export class SessionContextStore {
   record(turn: Omit<SessionTurn, 'timestamp'>): void {
     this.turns.push({ ...turn, timestamp: new Date().toISOString() });
     if (turn.lastFile) this.lastCreatedFile = turn.lastFile;
-    if (this.turns.length > 8) this.turns.shift();
+    // Keep at least 16 turns for reliable 10+ turn context ("isme", "wahi wala", "phir se", corrections)
+    if (this.turns.length > 16) this.turns.shift();
+  }
+
+  /**
+   * Resolve Hinglish/English follow-ups ("phir se", "wahi wala", "isme", "nahi maine X kaha tha")
+   * across 10+ turns so the user never has to repeat context.
+   */
+  resolveFollowUp(rawCommand: string): { resolved: string; kind: 'direct' | 'repeat' | 'correction' | 'reference'; targetApp?: string | null } {
+    const trimmed = rawCommand.trim();
+    const lower = trimmed.toLowerCase();
+    const last = this.getLast();
+
+    // Explicit correction: "nahi, maine X kaha tha" / "no, I meant X"
+    const corr =
+      trimmed.match(/^(?:nahi|nahin|no|nope)[, ]+(?:maine|i\s+meant|actually|i\s+said)\s+(.+?)(?:\s+kaha\s+tha|\s+bola\s+tha)?[.!।]*$/i);
+    if (corr?.[1]) {
+      return { resolved: corr[1].trim(), kind: 'correction', targetApp: last?.targetApp };
+    }
+
+    // Repeat last command: "phir se" / "dobara" / "do it again"
+    if (/^(?:phir\s+se(?:\s+karo)?|dobara(?:\s+karo)?|again|do\s+(?:it|that)\s+again|repeat(?:\s+that)?|फिर\s+से(?:\s+करो)?|दोबारा(?:\s+करो)?)[.!।]*$/i.test(lower)) {
+      if (last?.command) {
+        return { resolved: last.command, kind: 'repeat', targetApp: last.targetApp };
+      }
+    }
+
+    // Referential pronoun resolution ("isme", "usme", "wahi wala", "that one", "same one")
+    const hasRef = /\b(isme|usme|isko|usko|ise|wahi\s+wala|wahi|same\s+one|that\s+one|in\s+it|to\s+it)\b/i.test(lower);
+    if (hasRef) {
+      const targetTurn = [...this.turns].reverse().find((t) => Boolean(t.targetApp));
+      if (targetTurn?.targetApp) {
+        return { resolved: trimmed, kind: 'reference', targetApp: targetTurn.targetApp };
+      }
+    }
+    return { resolved: trimmed, kind: 'direct' };
   }
 
   getLast(): SessionTurn | undefined {
@@ -144,11 +179,12 @@ export function understandByRules(
   const entities: Record<string, string> = {};
   const constraints: string[] = [];
 
-  // Follow-up resolution (Stage 3.2)
+  // Follow-up resolution (Stage 3.2 & Phase 6 Stage 4.4 across >=10 turns)
   const isFollowUpSave = /\b(isko|ise|is file ko|ye|save this|save it)\b/i.test(lower) && /\bsave\b/i.test(lower);
-  const isFollowUpModify = /\b(usme|isme|add .* to it|update it|modify it|score add|undo last|wapas pehle wala|revert)\b/i.test(lower);
+  const isFollowUpModify = /\b(usme|isme|wahi\s+wala|wahi|phir\s+se|add .* to it|update it|modify it|score add|undo last|wapas pehle wala|revert)\b/i.test(lower);
   const lastTurn = context?.getLast();
   const prevTurn = context?.getPrevious();
+  const recentAppTurn = context?.getTurns().slice().reverse().find((t) => Boolean(t.targetApp));
 
   if (!targetApp && (isFollowUpSave || isFollowUpModify)) {
     if (lower.includes('wapas pehle wala') && prevTurn?.targetApp) {
@@ -157,6 +193,9 @@ export function understandByRules(
     } else if (lastTurn?.targetApp) {
       targetApp = lastTurn.targetApp;
       assumptions.push(`Continuing active target app "${targetApp}" from last turn`);
+    } else if (recentAppTurn?.targetApp) {
+      targetApp = recentAppTurn.targetApp;
+      assumptions.push(`Continuing recent target app "${targetApp}" from earlier turn`);
     } else if (context?.activeWindowTitle) {
       targetApp = detectTargetApp(context.activeWindowTitle) ?? context.activeWindowTitle;
       assumptions.push(`Using active window "${context.activeWindowTitle}"`);

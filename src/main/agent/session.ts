@@ -26,6 +26,7 @@ export class AgentSessionManager {
     onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
     onDriverAction?: () => void;
     shouldPauseForUserInput?: () => boolean;
+    generateChatReply?: (userText: string, language: 'en' | 'hi' | 'hinglish', signal: AbortSignal) => Promise<string>;
   }) {
     this.loop = new AgentLoop({
       router: options.router,
@@ -36,6 +37,7 @@ export class AgentSessionManager {
       onUiAction: options.onUiAction,
       onDriverAction: options.onDriverAction,
       shouldPauseForUserInput: options.shouldPauseForUserInput,
+      generateChatReply: options.generateChatReply,
       onAudit: (entry) => {
         this.audit.unshift(entry);
         if (this.audit.length > 300) this.audit.pop();

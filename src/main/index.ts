@@ -63,6 +63,7 @@ import { buildContentSecurityPolicy } from './security/csp';
 import { WorkspaceHub } from './services/workspaceHub';
 import { DebugRigLog, isDebugRigEnabled } from './testing/debugRig';
 import { isInternalCancel, presentFailure, presentUserMessage } from './services/presentation';
+import { generateGroundedChatReply, ReplyHistory, type ConversationTurn } from './services/assistantReply';
 import { filterWhisperHallucination, isVoiceStopPhrase } from './voice/autoVoice';
 import {
   assessTranscriptConfidence,
@@ -675,10 +676,26 @@ async function bootstrap(): Promise<void> {
     broadcastStatus({ phase: 'listening', message: 'Listening…' });
   };
 
+  const replyHistory = new ReplyHistory();
+  const chatTurns: ConversationTurn[] = [];
+
   const sessions = new AgentSessionManager({
     router,
     getDriver,
     getConfig: () => configStore.get(),
+    generateChatReply: async (userText, language, signal) => {
+      const reply = await generateGroundedChatReply({
+        userText,
+        language,
+        router,
+        history: replyHistory,
+        recentTurns: chatTurns,
+        signal,
+      });
+      chatTurns.push({ role: 'user', text: userText }, { role: 'assistant', text: reply });
+      if (chatTurns.length > 24) chatTurns.splice(0, chatTurns.length - 24);
+      return reply;
+    },
     onDriverAction: () => {
       lastDriverActionAt = Date.now();
       try {
