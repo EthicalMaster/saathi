@@ -1063,6 +1063,22 @@ main > .page-stack {
   }
 }
 
+.w-orb-eye-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  border: 1.5px solid var(--surface);
+  pointer-events: none;
+}
+
+.w-icon-btn.w-eye-active {
+  color: var(--ok);
+}
+
 [data-reduce-motion='true'] .w-spin,
 [data-reduce-motion='true'] .w-orb-arc,
 [data-reduce-motion='true'] .w-orb-work-halo,

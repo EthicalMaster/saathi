@@ -16,6 +16,8 @@ export class AgentSessionManager {
   private readonly audit: ActionAuditEntry[] = [];
   private readonly stepsLog: AgentStepLogEntry[] = [];
   private readonly pendingConfirmations = new Map<string, (approved: boolean) => void>();
+  private activeCommand: string | null = null;
+  private suspendedTask: { command: string; completedSteps: AgentStepLogEntry[] } | null = null;
 
   constructor(options: {
     router: ProviderRouter;
@@ -59,14 +61,56 @@ export class AgentSessionManager {
     return [...this.stepsLog];
   }
 
+  getSuspendedTask(): { command: string; completedSteps: AgentStepLogEntry[] } | null {
+    return this.suspendedTask
+      ? { command: this.suspendedTask.command, completedSteps: [...this.suspendedTask.completedSteps] }
+      : null;
+  }
+
+  /**
+   * Safely pauses the active task at a step boundary, keeping completed steps so the user
+   * can redirect ("pehle ye karo") and later resume ("wapas purana kaam").
+   */
+  pauseForRedirect(reason = 'Paused for redirect'): { command: string; completedSteps: AgentStepLogEntry[] } | null {
+    const prev = this.activeCommand ?? this.tasks[0]?.command ?? null;
+    if (!prev) return null;
+    const completed = this.stepsLog.filter((s) => s.resultOk);
+    this.suspendedTask = { command: prev, completedSteps: [...completed] };
+    this.stop();
+    this.tasks.unshift({
+      id: `redir_${Date.now()}`,
+      command: prev,
+      status: 'aborted',
+      summary: `${reason} (kept ${completed.length} completed step(s))`,
+      steps: completed.length,
+      driverMode: 'Real',
+      verdict: 'Paused (Redirect)',
+      startedAt: new Date().toISOString(),
+      endedAt: new Date().toISOString(),
+    });
+    return this.getSuspendedTask();
+  }
+
+  async resumeSuspended(): Promise<TaskSummary | null> {
+    const saved = this.suspendedTask;
+    if (!saved) return null;
+    this.suspendedTask = null;
+    return this.runCommand(saved.command);
+  }
+
   async runCommand(command: string): Promise<TaskSummary> {
     if (this.loop.isRunning()) {
       this.stop();
     }
-    const summary = await this.loop.run(command);
-    this.tasks.unshift(summary);
-    if (this.tasks.length > 50) this.tasks.pop();
-    return summary;
+    this.activeCommand = command;
+    try {
+      const summary = await this.loop.run(command);
+      this.tasks.unshift(summary);
+      if (this.tasks.length > 50) this.tasks.pop();
+      return summary;
+    } finally {
+      if (this.activeCommand === command) this.activeCommand = null;
+    }
   }
 
   stop(): void {

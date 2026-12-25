@@ -136,6 +136,7 @@ Wake phrases: *"Hey Zyp"*, *"Hello Zyp"*, *"Okay Zyp"*.
 - [`docs/NAVIGATOR_SAFETY.md`](docs/NAVIGATOR_SAFETY.md) — Indian government & multilingual portal hard rules
 - [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — How to add a new provider adapter in under 50 lines
 - [`docs/SECURITY_NOTES.md`](docs/SECURITY_NOTES.md) — CSP, redaction, safety rails, and `npm audit` triage
+- [`docs/AWARENESS.md`](docs/AWARENESS.md) — Phase 7 active screen observation, privacy exclusions, watchers, proactive limits, and free-tier data notice
 - [`docs/MANUAL_QA.md`](docs/MANUAL_QA.md) — Manual QA checklist for desktop, voice, browser, and Phase 2 flows
 
 ## Acknowledgements

@@ -839,6 +839,8 @@ async function bootstrap(): Promise<void> {
     updateConfig: (patch) => configStore.update(patch),
     router,
     runAgentCommand: async (cmd) => sessions.runCommand(cmd),
+    onPauseForRedirect: (reason) => sessions.pauseForRedirect(reason),
+    onResumeSuspended: async () => sessions.resumeSuspended(),
     executeTool: async (toolName, args) => {
       const drv = getDriver();
       if (toolName === 'open_app') return drv.openApp(String(args['name'] ?? ''));
@@ -1363,6 +1365,118 @@ async function bootstrap(): Promise<void> {
     siteCards.resetLearned();
     habitStore.resetAll();
     feedbackStore.clear();
+    return { ok: true };
+  });
+
+  // Phase 7 Stage 1–4: Awareness, Watchers, Proactive remarks (0 timer screenshots, 0 idle LLM calls)
+  const emitProactiveRemark = (remark: import('../shared/types').ProactiveRemarkView) => {
+    mainWindow?.webContents.send(IPC_CHANNELS.PROACTIVE_REMARK, remark);
+    floatingWindow?.webContents.send(IPC_CHANNELS.PROACTIVE_REMARK, remark);
+  };
+  let awarenessTimer: ReturnType<typeof setInterval> | null = null;
+  let lastClipboardHash = '';
+  const runAwarenessTick = async () => {
+    const aCfg = configStore.get().awareness;
+    const activeWatchers = hub.watchers.list().filter((w) => w.status === 'watching');
+    if (!aCfg.enabled && activeWatchers.length === 0) return;
+    let onBattery = false;
+    let idleSec = 0;
+    try {
+      onBattery = powerMonitor.isOnBatteryPower();
+      idleSec = powerMonitor.getSystemIdleTime();
+    } catch {
+      // Ignore powerMonitor errors in headless tests
+    }
+    const wins = await getDriver().listWindows().catch(() => []);
+    const active = wins.find((w) => w.isActive) ?? wins[0];
+    if (aCfg.enabled && active) {
+      const ingest = hub.observer.ingestSample(
+        {
+          app: active.processName,
+          title: active.title,
+          isOnBatterySaver: onBattery && idleSec > 180,
+        },
+        { openProcesses: wins.map((w) => w.processName) },
+      );
+      if (aCfg.watchClipboard && !ingest.excluded) {
+        const clip = clipboard.readText();
+        if (clip && clip !== lastClipboardHash) {
+          lastClipboardHash = clip;
+          hub.observer.recordClipboardEvent(clip);
+        }
+      }
+      if (ingest.hasErrorHint) {
+        const out = hub.proactive.emit(
+          'error_dialog',
+          `${active.processName} mein error dikh raha hai — explain karun?`,
+          { speakUpLevel: aCfg.speakUpLevel, isTyping: idleSec < 2 },
+          'Explain error',
+        );
+        if (out.emitted && out.remark) emitProactiveRemark(out.remark);
+      }
+    }
+    if (activeWatchers.length > 0) {
+      const state = hub.observer.getState();
+      const fired = hub.watchers.tick({
+        openWindows: wins.map((w) => ({ title: w.title, processName: w.processName })),
+        visibleText: state.isExcluded
+          ? ''
+          : `${state.keyText}\n${state.events.map((e) => `${e.kind} ${e.label}`).join('\n')}`,
+      });
+      for (const fw of fired) {
+        const out = hub.proactive.emit(
+          'watcher',
+          `Ho gaya: ${fw.label}${fw.nextAction ? ` — ${fw.nextAction}?` : ''}`,
+          { speakUpLevel: aCfg.speakUpLevel, isTyping: idleSec < 2 },
+          fw.nextAction,
+        );
+        if (out.emitted && out.remark) emitProactiveRemark(out.remark);
+      }
+    }
+  };
+  const syncAwarenessLoop = () => {
+    const enabled = configStore.get().awareness.enabled;
+    const hasWatchers = hub.watchers.list().some((w) => w.status === 'watching');
+    if (enabled) hub.observer.startDownloadsWatcher();
+    else hub.observer.stopDownloadsWatcher();
+    if ((enabled || hasWatchers) && !awarenessTimer) {
+      awarenessTimer = setInterval(() => {
+        void runAwarenessTick();
+      }, 2500);
+    } else if (!enabled && !hasWatchers && awarenessTimer) {
+      clearInterval(awarenessTimer);
+      awarenessTimer = null;
+    }
+  };
+  syncAwarenessLoop();
+  app.on('will-quit', () => {
+    if (awarenessTimer) {
+      clearInterval(awarenessTimer);
+      awarenessTimer = null;
+    }
+    hub.observer.stopDownloadsWatcher();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.AWARENESS_GET, () => hub.getAwarenessStatus());
+  ipcMain.handle(IPC_CHANNELS.AWARENESS_SET_ENABLED, (_e, enabled: unknown) => {
+    const next = hub.setAwarenessEnabled(z.boolean().parse(enabled));
+    syncAwarenessLoop();
+    const updatedCfg = configStore.get();
+    mainWindow?.webContents.send(IPC_CHANNELS.CONFIG_UPDATED, updatedCfg);
+    floatingWindow?.webContents.send(IPC_CHANNELS.CONFIG_UPDATED, updatedCfg);
+    return next;
+  });
+  ipcMain.handle(IPC_CHANNELS.AWARENESS_CLEAR_SENT, () => {
+    hub.clearAwarenessSentLog();
+    return { ok: true };
+  });
+  ipcMain.handle(IPC_CHANNELS.WATCHER_CANCEL, (_e, id: unknown) => {
+    const ok = hub.cancelWatcher(z.string().min(1).parse(id));
+    syncAwarenessLoop();
+    return { ok };
+  });
+  ipcMain.handle(IPC_CHANNELS.PROACTIVE_SNOOZE, () => {
+    hub.snoozeProactive();
     return { ok: true };
   });
   const listRecordedTestIds = (): string[] => {

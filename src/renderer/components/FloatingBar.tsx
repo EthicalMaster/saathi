@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
   Check,
+  Eye,
+  EyeOff,
   Loader2,
   Mic,
   MicOff,
@@ -35,6 +37,7 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [awarenessOn, setAwarenessOn] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [ttsLevel, setTtsLevel] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -86,10 +89,12 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
     void api.getConfig().then((cfg) => {
       setMuted(cfg.voice.muted);
       setReduceMotion(cfg.reduceMotion);
+      setAwarenessOn(Boolean(cfg.awareness?.enabled));
     });
     const unsubCfg = api.onConfigUpdated((cfg) => {
       setMuted(cfg.voice.muted);
       setReduceMotion(cfg.reduceMotion);
+      setAwarenessOn(Boolean(cfg.awareness?.enabled));
     });
     const unsubExp = api.onWidgetExpandedSync((next) => {
       setExpanded(next);
@@ -367,6 +372,14 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
     await api.updateConfig({ voice: { ...cfg.voice, muted: next } });
   };
 
+  const handleToggleAwareness = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !awarenessOn;
+    setAwarenessOn(next);
+    api.debugRecordEvent('widget:awareness', { enabled: next });
+    await api.setAwarenessEnabled(next);
+  };
+
   const reactiveLevel = status.phase === 'speaking' ? ttsLevel : listening || status.phase === 'listening' ? micLevel : 0;
   const ringR1 = 19 + reactiveLevel * 3.5;
   const ringR2 = 21 + reactiveLevel * 2.5;
@@ -495,6 +508,7 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
               <Mic size={16} />
             )}
           </span>
+          {awarenessOn && <span className="w-orb-eye-dot" aria-label="Screen observation active" />}
         </button>
       </div>
     );
@@ -618,6 +632,17 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
           onClick={(e) => void handleMute(e)}
         >
           {muted ? <MicOff size={14} /> : <Mic size={14} />}
+        </button>
+
+        <button
+          type="button"
+          className={`w-icon-btn w-no-drag ${awarenessOn ? 'w-eye-active' : ''}`}
+          aria-label={awarenessOn ? 'Turn off screen observation' : 'Turn on screen observation'}
+          title={awarenessOn ? 'Observing screen (click to pause)' : 'Screen observation off'}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => void handleToggleAwareness(e)}
+        >
+          {awarenessOn ? <Eye size={14} /> : <EyeOff size={14} />}
         </button>
 
         <button

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ZypApi } from '@shared/ipc';
 import type {
   AgentProfileDescriptor,
+  AwarenessStatusView,
   CapabilityDescriptor,
   CoderResultView,
   MemorySearchHitView,
@@ -858,6 +859,164 @@ export function LearningPanel({ api }: { api: ZypApi }): JSX.Element {
               .map((s) => `${s.name} (${s.trust}${s.verifiedPublic ? ', public ok' : ', unverified'})`)
               .join(' · ')}
           </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function AwarenessPanel({ api }: { api: ZypApi }): JSX.Element {
+  const [status, setStatus] = useState<AwarenessStatusView | null>(null);
+  const [showSent, setShowSent] = useState(false);
+  const [exclApps, setExclApps] = useState('');
+  const [exclSites, setExclSites] = useState('');
+
+  const refresh = () => {
+    void api.getAwarenessStatus().then(setStatus);
+    void api.getConfig().then((cfg) => {
+      setExclApps((cfg.awareness?.excludedApps ?? []).join(', '));
+      setExclSites((cfg.awareness?.excludedDomains ?? []).join(', '));
+    });
+  };
+  useEffect(refresh, [api]);
+
+  const updateAwareness = async (patch: Record<string, unknown>) => {
+    const cfg = await api.getConfig();
+    await api.updateConfig({ awareness: { ...cfg.awareness, ...patch } });
+    refresh();
+  };
+
+  return (
+    <section className="card stack">
+      <div className="row-between">
+        <div>
+          <h3>Awareness</h3>
+          <p className="muted small">
+            Off by default. Zero timer screenshots. Sensitive windows are never read or sent.
+          </p>
+        </div>
+        <label className="switch-label">
+          <input
+            type="checkbox"
+            checked={Boolean(status?.enabled)}
+            onChange={(e) => void api.setAwarenessEnabled(e.target.checked).then(setStatus)}
+          />
+          <span>{status?.enabled ? 'On' : 'Off'}</span>
+        </label>
+      </div>
+
+      {status && (
+        <>
+          <div className="field-row">
+            <label htmlFor="speak-up-select">Speak up</label>
+            <select
+              id="speak-up-select"
+              value={status.speakUpLevel}
+              onChange={(e) => void updateAwareness({ speakUpLevel: e.target.value })}
+            >
+              <option value="off">Off</option>
+              <option value="important">Important only</option>
+              <option value="helpful">Helpful</option>
+            </select>
+          </div>
+          <div className="field-row">
+            <span>Watch clipboard</span>
+            <input
+              type="checkbox"
+              aria-label="Watch clipboard"
+              checked={status.watchClipboard}
+              onChange={(e) => void updateAwareness({ watchClipboard: e.target.checked })}
+            />
+          </div>
+          <div className="inline-form">
+            <input
+              type="text"
+              placeholder="Excluded apps (comma-separated)"
+              value={exclApps}
+              onChange={(e) => setExclApps(e.target.value)}
+            />
+            <input
+              type="text"
+              placeholder="Excluded sites (comma-separated)"
+              value={exclSites}
+              onChange={(e) => setExclSites(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() =>
+                void updateAwareness({
+                  excludedApps: exclApps.split(',').map((s) => s.trim()).filter(Boolean),
+                  excludedDomains: exclSites.split(',').map((s) => s.trim()).filter(Boolean),
+                })
+              }
+            >
+              Save
+            </button>
+          </div>
+          <p className="muted small">
+            Status:{' '}
+            {status.pausedByBackoff
+              ? `Paused (${status.backoffReason})`
+              : status.isExcluded
+                ? `Excluded (${status.excludeReason})`
+                : status.enabled
+                  ? `Watching (${status.activeApp || 'waiting'})`
+                  : 'Off'}{' '}
+            · Proactive tokens: {status.proactiveTokensToday}/{status.dailyProactiveTokenCap} ·
+            Event model calls: {status.modelCallsFromEvents}
+          </p>
+          {status.watchers.filter((w) => w.status === 'watching').length > 0 && (
+            <ul className="simple-task-list">
+              {status.watchers
+                .filter((w) => w.status === 'watching')
+                .map((w) => (
+                  <li key={w.id} className="row-between card-subtle small">
+                    <span>
+                      <strong>{w.label}</strong> ({w.conditionKind})
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => void api.cancelWatcher(w.id).then(refresh)}
+                    >
+                      Cancel
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+          <div className="row-between">
+            <button type="button" className="btn-ghost" onClick={() => setShowSent((s) => !s)}>
+              {showSent
+                ? 'Hide what was sent'
+                : `What did you see/send? (${status.sentToProvider.length})`}
+            </button>
+            {showSent && status.sentToProvider.length > 0 && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => void api.clearAwarenessSentLog().then(refresh)}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {showSent && (
+            status.sentToProvider.length === 0 ? (
+              <p className="muted small">Nothing sent to any provider yet.</p>
+            ) : (
+              <ul className="simple-task-list">
+                {status.sentToProvider.slice(0, 10).map((s) => (
+                  <li key={s.id} className="card-subtle small">
+                    <strong>{s.reason}</strong> · {s.app} · {s.charsSent} chars
+                    {s.includedImage ? ' + image' : ' (text only)'}
+                    <div className="muted">{s.preview}</div>
+                  </li>
+                ))}
+              </ul>
+            )
+          )}
         </>
       )}
     </section>

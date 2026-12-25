@@ -5,6 +5,7 @@ import type {
   AgentStatusEvent,
   AttemptLogEntry,
   AudioSegmentDiagnostic,
+  AwarenessStatusView,
   BrowserStatusView,
   CapabilityDescriptor,
   CoderRequest,
@@ -17,6 +18,7 @@ import type {
   ModelInfo,
   NavigatorAnalysisView,
   OfficeTableResultView,
+  ProactiveRemarkView,
   ProbeResponse,
   ProviderId,
   ProviderRefreshProgressEvent,
@@ -122,6 +124,12 @@ export const IPC_CHANNELS = {
   LEARNING_HABIT_UPDATE: 'learning:habitUpdate',
   LEARNING_HABIT_DELETE: 'learning:habitDelete',
   LEARNING_RESET: 'learning:reset',
+  AWARENESS_GET: 'awareness:get',
+  AWARENESS_SET_ENABLED: 'awareness:setEnabled',
+  AWARENESS_CLEAR_SENT: 'awareness:clearSent',
+  WATCHER_CANCEL: 'watcher:cancel',
+  PROACTIVE_SNOOZE: 'proactive:snooze',
+  PROACTIVE_REMARK: 'proactive:remark',
   FLOATING_TOGGLE: 'floating:toggle',
   FLOATING_SHOW: 'floating:show',
   FLOATING_HIDE: 'floating:hide',
@@ -277,6 +285,12 @@ export interface ZypApi {
   updateHabit: (req: { id: string; triggerPhrase?: string; preferredAction?: string }) => Promise<{ ok: boolean }>;
   deleteHabit: (id: string) => Promise<{ ok: boolean }>;
   resetLearning: () => Promise<{ ok: boolean }>;
+  getAwarenessStatus: () => Promise<AwarenessStatusView>;
+  setAwarenessEnabled: (enabled: boolean) => Promise<AwarenessStatusView>;
+  clearAwarenessSentLog: () => Promise<{ ok: boolean }>;
+  cancelWatcher: (id: string) => Promise<{ ok: boolean }>;
+  snoozeProactive: () => Promise<{ ok: boolean }>;
+  onProactiveRemark: (cb: (remark: ProactiveRemarkView) => void) => () => void;
   toggleFloatingBar: () => Promise<void>;
   showFloatingBar: () => Promise<void>;
   hideFloatingBar: () => Promise<void>;

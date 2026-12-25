@@ -65,6 +65,8 @@ export class QuotaScheduler {
   private readonly filePath?: string;
   private readonly now: () => number;
   private pausedTaskCount = 0;
+  private proactiveTokensToday = 0;
+  private proactiveDayResetAt = 0;
 
   constructor(options: { dataDir?: string; now?: () => number } = {}) {
     this.now = options.now ?? (() => Date.now());
@@ -253,6 +255,33 @@ export class QuotaScheduler {
 
   setPausedTaskCount(count: number): void {
     this.pausedTaskCount = Math.max(0, count);
+  }
+
+  private ensureProactiveWindow(): void {
+    const now = this.now();
+    if (this.proactiveDayResetAt === 0 || now >= this.proactiveDayResetAt) {
+      this.proactiveTokensToday = 0;
+      this.proactiveDayResetAt = now + 86_400_000;
+    }
+  }
+
+  canAcquireProactive(estimatedTokens: number, dailyCap: number): { ok: boolean; reason?: string } {
+    this.ensureProactiveWindow();
+    if (dailyCap <= 0) return { ok: false, reason: 'proactive token cap disabled' };
+    if (this.proactiveTokensToday + estimatedTokens > dailyCap) {
+      return { ok: false, reason: 'daily proactive token cap reached' };
+    }
+    return { ok: true };
+  }
+
+  consumeProactive(tokensUsed: number): void {
+    this.ensureProactiveWindow();
+    this.proactiveTokensToday += Math.max(0, tokensUsed);
+  }
+
+  getProactiveTokensToday(): number {
+    this.ensureProactiveWindow();
+    return this.proactiveTokensToday;
   }
 
   getSnapshot(): QuotaSnapshot {

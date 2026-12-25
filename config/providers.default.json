@@ -147,5 +147,15 @@
     "floatingBar": "CommandOrControl+Space",
     "pushToTalk": "CommandOrControl+Alt+Space",
     "killSwitch": "Escape"
+  },
+  "awareness": {
+    "enabled": false,
+    "speakUpLevel": "important",
+    "watchClipboard": false,
+    "watchDownloads": true,
+    "dailyProactiveTokenCap": 50000,
+    "excludedApps": [],
+    "excludedDomains": [],
+    "enabledErrorApps": ["vscode", "terminal", "powershell", "cmd", "idle"]
   }
 }

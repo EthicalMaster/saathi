@@ -512,3 +512,71 @@ export interface WakeStatus {
   micAvailable: boolean;
   reason?: string;
 }
+
+export interface ScreenEventEntry {
+  kind:
+    | 'window_change'
+    | 'dialog_open'
+    | 'dialog_close'
+    | 'process_exit'
+    | 'download_finished'
+    | 'url_change'
+    | 'clipboard_change';
+  label: string;
+  app?: string;
+  at: string;
+}
+
+export interface SentToProviderEntry {
+  id: string;
+  reason: string;
+  app: string;
+  windowTitle: string;
+  charsSent: number;
+  includedImage: boolean;
+  preview: string;
+  estimatedTokens: number;
+  at: string;
+}
+
+export interface WatcherView {
+  id: string;
+  label: string;
+  conditionKind: string;
+  target: string;
+  status: 'watching' | 'triggered' | 'cancelled' | 'expired';
+  nextAction?: string;
+  autoActLowRisk: boolean;
+  createdAt: string;
+  expiresAt: string;
+  triggeredAt?: string;
+}
+
+export interface ProactiveRemarkView {
+  id: string;
+  triggerKind: 'watcher' | 'reminder' | 'task_status' | 'error_dialog' | 'build_failed';
+  message: string;
+  offeredAction?: string;
+  createdAt: string;
+  snoozedUntil?: string;
+}
+
+export interface AwarenessStatusView {
+  enabled: boolean;
+  pausedByBackoff: boolean;
+  backoffReason?: string;
+  speakUpLevel: 'off' | 'important' | 'helpful';
+  watchClipboard: boolean;
+  activeApp: string;
+  activeTitle: string;
+  isExcluded: boolean;
+  excludeReason?: string;
+  proactiveTokensToday: number;
+  dailyProactiveTokenCap: number;
+  modelCallsFromEvents: number;
+  recentEvents: ScreenEventEntry[];
+  sentToProvider: SentToProviderEntry[];
+  watchers: WatcherView[];
+  lastRemark: ProactiveRemarkView | null;
+  dismissedCounts: Record<string, number>;
+}

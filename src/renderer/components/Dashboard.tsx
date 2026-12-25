@@ -30,6 +30,7 @@ import type {
 } from '@shared/types';
 import {
   AgentsPanel,
+  AwarenessPanel,
   CapabilitiesPanel,
   CoderPanel,
   LearningPanel,
@@ -892,6 +893,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
 
               {(showSettingsDetails || config.advancedMode) && (
                 <>
+                  <AwarenessPanel api={api} />
                   <LearningPanel api={api} />
                   <QuotaPanel api={api} />
                   <WorkspacesPanel api={api} />

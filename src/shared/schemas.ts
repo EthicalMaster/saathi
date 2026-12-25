@@ -138,6 +138,17 @@ export const HotkeysConfigSchema = z.object({
   killSwitch: z.string().default(BRAND.defaultHotkeys.killSwitch),
 });
 
+export const AwarenessConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  speakUpLevel: z.enum(['off', 'important', 'helpful']).default('important'),
+  watchClipboard: z.boolean().default(false),
+  watchDownloads: z.boolean().default(true),
+  dailyProactiveTokenCap: z.number().int().min(0).max(500000).default(50000),
+  excludedApps: z.array(z.string()).default([]),
+  excludedDomains: z.array(z.string()).default([]),
+  enabledErrorApps: z.array(z.string()).default(['vscode', 'terminal', 'powershell', 'cmd', 'idle']),
+});
+
 export const AppConfigSchema = z.object({
   schemaVersion: z.number().int().positive().default(1),
   theme: z.enum(['aurora', 'paper', 'midnight', 'dark', 'light', 'auto']).default('auto'),
@@ -165,7 +176,10 @@ export const AppConfigSchema = z.object({
   voice: VoiceConfigSchema.default({}),
   budgets: BudgetConfigSchema.default({}),
   hotkeys: HotkeysConfigSchema.default({}),
+  awareness: AwarenessConfigSchema.default({}),
 });
+
+export type AwarenessConfig = z.infer<typeof AwarenessConfigSchema>;
 
 export type AppConfig = z.infer<typeof AppConfigSchema>;
 export type ChainEntry = z.infer<typeof ChainEntrySchema>;

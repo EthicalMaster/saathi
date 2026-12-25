@@ -7,6 +7,8 @@ export const WatcherConditionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('window_appears'), titleContains: z.string().min(1) }),
   z.object({ kind: z.literal('window_closes'), titleContains: z.string().min(1) }),
   z.object({ kind: z.literal('process_exists'), processName: z.string().min(1) }),
+  z.object({ kind: z.literal('process_exits'), processName: z.string().min(1) }),
+  z.object({ kind: z.literal('build_failed'), appOrTitle: z.string().min(1) }),
   z.object({ kind: z.literal('file_exists'), filePath: z.string().min(1) }),
   z.object({ kind: z.literal('file_stable'), filePath: z.string().min(1), stableMs: z.number().int().min(100).default(1000) }),
   z.object({ kind: z.literal('ocr_contains'), text: z.string().min(1) }),

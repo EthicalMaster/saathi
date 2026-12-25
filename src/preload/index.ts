@@ -4,6 +4,7 @@ import type { AppConfig } from '../shared/schemas';
 import type {
   AgentStatusEvent,
   AudioSegmentDiagnostic,
+  ProactiveRemarkView,
   ProviderRefreshProgressEvent,
   VoiceUsedInfo,
 } from '../shared/types';
@@ -172,6 +173,20 @@ const api: ZypApi = {
   updateHabit: (req) => ipcRenderer.invoke(IPC_CHANNELS.LEARNING_HABIT_UPDATE, req),
   deleteHabit: (id) => ipcRenderer.invoke(IPC_CHANNELS.LEARNING_HABIT_DELETE, id),
   resetLearning: () => ipcRenderer.invoke(IPC_CHANNELS.LEARNING_RESET),
+  getAwarenessStatus: () => ipcRenderer.invoke(IPC_CHANNELS.AWARENESS_GET),
+  setAwarenessEnabled: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.AWARENESS_SET_ENABLED, enabled),
+  clearAwarenessSentLog: () => ipcRenderer.invoke(IPC_CHANNELS.AWARENESS_CLEAR_SENT),
+  cancelWatcher: (id) => ipcRenderer.invoke(IPC_CHANNELS.WATCHER_CANCEL, id),
+  snoozeProactive: () => ipcRenderer.invoke(IPC_CHANNELS.PROACTIVE_SNOOZE),
+  onProactiveRemark: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, remark: ProactiveRemarkView) => {
+      cb(remark);
+    };
+    ipcRenderer.on(IPC_CHANNELS.PROACTIVE_REMARK, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.PROACTIVE_REMARK, listener);
+    };
+  },
   toggleFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_TOGGLE),
   showFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_SHOW),
   hideFloatingBar: () => ipcRenderer.invoke(IPC_CHANNELS.FLOATING_HIDE),
