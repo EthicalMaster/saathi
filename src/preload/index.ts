@@ -137,7 +137,7 @@ const api: SaathiApi = {
   onCaptureControl: (cb) => {
     const listener = (
       _e: Electron.IpcRendererEvent,
-      action: 'start' | 'stop' | 'cancel' | 'calibrate',
+      action: 'start' | 'stop' | 'cancel' | 'calibrate' | 'chime',
       mode?: string,
     ) => {
       cb(action, mode);

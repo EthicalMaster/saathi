@@ -45,6 +45,10 @@ export interface AgentLoopDependencies {
   onStep?: (entry: AgentStepLogEntry) => void;
   onConfirm?: ConfirmationHandler;
   onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
+  /** Called right after any desktop action so user-input pause ignores Zyp's own mouse/keys. */
+  onDriverAction?: () => void;
+  /** Optional check returning true if the human user took over mouse/keyboard. */
+  shouldPauseForUserInput?: () => boolean;
 }
 
 let taskSeq = 0;
@@ -418,6 +422,17 @@ export class AgentLoop {
 
       for (steps = 1; steps <= maxSteps; steps++) {
         checkAbort();
+        if (this.deps.shouldPauseForUserInput?.()) {
+          const pauseMsg =
+            replyLang === 'hi'
+              ? 'आप माउस या कीबोर्ड इस्तेमाल कर रहे हैं, इसलिए मैं रुक गया हूँ। जारी रखूँ?'
+              : replyLang === 'en'
+                ? 'I paused because you started using the mouse or keyboard. Want me to continue?'
+                : 'Aap mouse ya keyboard use kar rahe ho, main ruk gaya hoon. Continue karun?';
+          this.emit({ phase: 'aborted', message: pauseMsg, taskId, step: steps, maxSteps, driverMode });
+          return makeSummary('aborted', pauseMsg, 'Paused (User Input)', steps);
+        }
+        checkAbort();
         if (Date.now() - startMs > maxWallTimeMs) {
           const shown = presentFailure('timeout', {
             language: replyLang,
@@ -659,6 +674,7 @@ export class AgentLoop {
         });
 
         const execResult = await this.executeTool(driver, tool);
+        this.deps.onDriverAction?.();
         checkAbort();
 
         if ('needsUserConfirmation' in execResult && execResult.needsUserConfirmation) {

@@ -7,6 +7,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  powerMonitor,
   safeStorage,
   screen,
   session,
@@ -73,6 +74,13 @@ import {
   repairTranscriptWithContext,
 } from './voice/contextCorrect';
 import { runDictation } from './voice/dictation';
+import {
+  AutoSleepController,
+  DEFAULT_AUTO_SLEEP_SEC,
+  isAddressedToAssistant,
+  isSleepPhrase,
+  shouldPauseForUserInput,
+} from './voice/conversation';
 import { SttService } from './voice/stt';
 import { TtsService } from './voice/tts';
 import { WakeEngineChain } from './voice/wake/chain';
@@ -101,6 +109,11 @@ let killSwitchHotkey = 'Escape';
 let killSwitchRegistered = false;
 let onKillSwitchPressed: (() => void) | null = null;
 let pendingVoiceClarification: { suggested: string; expiresAt: number } | null = null;
+let conversationActive = false;
+let lastReplyFinishedAt = 0;
+let lastDriverActionAt = 0;
+let lastCursorPos = { x: 0, y: 0 };
+let autoSleepController: AutoSleepController | null = null;
 
 const ACTIVE_AGENT_PHASES = new Set<AgentStatusEvent['phase']>([
   'listening',
@@ -132,6 +145,8 @@ function syncKillSwitchHotkey(): void {
 }
 
 function cancelActiveVoiceCapture(reason?: string): void {
+  conversationActive = false;
+  autoSleepController?.stop();
   if (!voiceCaptureActive && !activePartialAbort) return;
   voiceCaptureActive = false;
   voiceCaptureSource = 'unknown';
@@ -637,10 +652,56 @@ async function bootstrap(): Promise<void> {
   });
   const stt = new SttService(router);
 
+  autoSleepController = new AutoSleepController(
+    (configStore.get().voice.autoSleepSec ?? DEFAULT_AUTO_SLEEP_SEC) * 1000,
+    () => {
+      cancelActiveVoiceCapture('Auto-paused listening after quiet idle time');
+    },
+  );
+
+  const reopenMicAfterSpeech = async (): Promise<void> => {
+    const vCfg = configStore.get().voice;
+    if (!conversationActive || !vCfg.continuousConversation || vCfg.muted) return;
+    // Wait a short echo tail after speaker playback ends so Zyp never hears itself
+    await new Promise((r) => setTimeout(r, 260));
+    if (!conversationActive || configStore.get().voice.muted) return;
+    const win = await ensureAudioHostReady();
+    if (!conversationActive) return;
+    voiceCaptureActive = true;
+    autoSleepController?.touch();
+    syncKillSwitchHotkey();
+    win.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'chime');
+    win.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'start', 'continuous');
+    broadcastStatus({ phase: 'listening', message: 'Listening…' });
+  };
+
   const sessions = new AgentSessionManager({
     router,
     getDriver,
     getConfig: () => configStore.get(),
+    onDriverAction: () => {
+      lastDriverActionAt = Date.now();
+      try {
+        lastCursorPos = screen.getCursorScreenPoint();
+      } catch {
+        // Ignore cursor check errors
+      }
+    },
+    shouldPauseForUserInput: () => {
+      if (configStore.get().useMockDesktop) return false;
+      try {
+        const cur = screen.getCursorScreenPoint();
+        const dist = Math.hypot(cur.x - lastCursorPos.x, cur.y - lastCursorPos.y);
+        const idleSec = powerMonitor.getSystemIdleTime();
+        return shouldPauseForUserInput({
+          lastDriverActionAt,
+          cursorDistancePx: dist,
+          systemIdleSec: idleSec,
+        });
+      } catch {
+        return false;
+      }
+    },
     onUiAction: (action) => {
       if (action === 'open_dashboard') {
         if (!mainWindow) mainWindow = createDashboardWindow();
@@ -665,15 +726,25 @@ async function bootstrap(): Promise<void> {
         const vCfg = configStore.get().voice;
         const safeLine = presentUserMessage(evt.message, { phase: evt.phase });
         if (safeLine) {
-          void tts.speak(safeLine, {
-            voiceHint: vCfg.ttsVoiceName,
-            perLanguageVoices: vCfg.perLanguageVoices,
-            persona: vCfg.persona,
-            ttsEngine: vCfg.ttsEngine,
-            ttsModel: vCfg.ttsModel,
-            language: vCfg.preferredLanguage === 'auto' ? undefined : vCfg.preferredLanguage,
-          });
+          void tts
+            .speak(safeLine, {
+              voiceHint: vCfg.ttsVoiceName,
+              perLanguageVoices: vCfg.perLanguageVoices,
+              persona: vCfg.persona,
+              ttsEngine: vCfg.ttsEngine,
+              ttsModel: vCfg.ttsModel,
+              language: vCfg.preferredLanguage === 'auto' ? undefined : vCfg.preferredLanguage,
+            })
+            .finally(() => {
+              if (evt.phase === 'done' || evt.phase === 'error') {
+                lastReplyFinishedAt = Date.now();
+                void reopenMicAfterSpeech();
+              }
+            });
         }
+      } else if ((evt.phase === 'done' || evt.phase === 'error') && conversationActive) {
+        lastReplyFinishedAt = Date.now();
+        void reopenMicAfterSpeech();
       }
     },
   });
@@ -762,6 +833,11 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(IPC_CHANNELS.CONFIG_UPDATE, (_e, patch: unknown) => {
     const partial = AppConfigSchema.partial().parse(patch);
     const updated = configStore.update(partial as Partial<AppConfig>);
+    autoSleepController?.setTimeoutMs((updated.voice.autoSleepSec ?? DEFAULT_AUTO_SLEEP_SEC) * 1000);
+    if (updated.voice.muted || !updated.voice.continuousConversation) {
+      conversationActive = false;
+      autoSleepController?.stop();
+    }
     broadcastConfigUpdated(updated);
     return updated;
   });
@@ -1065,6 +1141,8 @@ async function bootstrap(): Promise<void> {
     },
   );
   ipcMain.handle(IPC_CHANNELS.VOICE_STOP, () => {
+    conversationActive = false;
+    autoSleepController?.stop();
     voiceCaptureActive = false;
     voiceCaptureSource = 'unknown';
     activePartialAbort?.abort();
@@ -1077,6 +1155,10 @@ async function bootstrap(): Promise<void> {
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, async (e, mode: unknown) => {
     voiceCaptureActive = true;
+    if (configStore.get().voice.continuousConversation) {
+      conversationActive = true;
+      autoSleepController?.start();
+    }
     voiceCaptureSource =
       mainWindow && e.sender === mainWindow.webContents
         ? 'dashboard'
@@ -1308,12 +1390,48 @@ async function bootstrap(): Promise<void> {
     const rawText = sttRes.transcript?.text?.trim() ?? '';
     if (isVoiceStopPhrase(rawText)) {
       pendingVoiceClarification = null;
+      conversationActive = false;
+      autoSleepController?.stop();
       tts.stop();
       sessions.stop();
       broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
       broadcastStatus({ phase: 'aborted', message: 'Stopped' });
       return { ok: true, text: rawText, filteredReason: 'stop-word' };
     }
+    if (isSleepPhrase(rawText)) {
+      pendingVoiceClarification = null;
+      conversationActive = false;
+      autoSleepController?.stop();
+      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
+      const bye =
+        preferredLang === 'hi'
+          ? 'ठीक है, जब चाहिए तब Hey Zyp बोलिए।'
+          : preferredLang === 'en'
+            ? 'Okay, going quiet. Say Hey Zyp whenever you need me.'
+            : 'Theek hai, jab chahiye tab Hey Zyp bolo.';
+      broadcastStatus({ phase: 'idle', message: bye });
+      if (configStore.get().voice.ttsEnabled) {
+        const vCfg = configStore.get().voice;
+        void tts.speak(bye, {
+          persona: vCfg.persona,
+          ttsEngine: vCfg.ttsEngine,
+          ttsModel: vCfg.ttsModel,
+          language: preferredLang === 'auto' ? undefined : preferredLang,
+        });
+      }
+      return { ok: true, text: rawText, filteredReason: 'sleep-word' };
+    }
+    const addressedCheck = isAddressedToAssistant(rawText, {
+      inFollowUpWindow: Date.now() - lastReplyFinishedAt <= 12_000,
+      noSpeechProb: sttRes.transcript?.noSpeechProb,
+      avgLogProb: sttRes.transcript?.avgLogProb,
+    });
+    if (!addressedCheck.addressed) {
+      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
+      if (conversationActive) void reopenMicAfterSpeech();
+      return { ok: false, text: rawText, filteredReason: addressedCheck.reason };
+    }
+    autoSleepController?.touch();
     const check = filterWhisperHallucination({
       text: rawText,
       durationMs: req.durationMs,

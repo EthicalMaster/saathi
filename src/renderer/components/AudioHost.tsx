@@ -62,6 +62,56 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
       api.emitAudioLevel(0, 'mic');
     };
 
+    const playSoftChime = async () => {
+      if (typeof AudioContext === 'undefined') return;
+      try {
+        const ctx = playbackCtxRef.current ?? new AudioContext();
+        playbackCtxRef.current = ctx;
+        if (ctx.state === 'suspended') await ctx.resume();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.055, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
+      } catch {
+        // Ignore chime errors in headless environments
+      }
+    };
+
+    const resolvePreferredMicId = async (configuredId?: string): Promise<string | undefined> => {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+        return configuredId;
+      }
+      try {
+        const list = await navigator.mediaDevices.enumerateDevices();
+        const inputs = list.filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications');
+        if (configuredId && inputs.some((d) => d.deviceId === configuredId)) return configuredId;
+        const external = inputs.find((d) =>
+          /\b(headphone|headset|airpods|earbuds|buds|bluetooth|wireless|usb|external|jabra|sony|bose|logitech)\b/i.test(
+            d.label,
+          ),
+        );
+        return external?.deviceId;
+      } catch {
+        return configuredId;
+      }
+    };
+
+    const onDeviceChange = () => {
+      api.debugRecordEvent('audioHost:deviceChange');
+    };
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
+    }
+
     const startCapture = async () => {
       if (speakingRef.current) return; // Echo gate while TTS is playing
       stopCaptureInternal(true);
@@ -99,8 +149,9 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
         }
         noiseFloorRef.current = cfg.voice.noiseFloor ?? 0.006;
 
+        const preferredMic = await resolvePreferredMicId(cfg.voice.micDeviceId);
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: cfg.voice.micDeviceId ? { deviceId: { exact: cfg.voice.micDeviceId } } : true,
+          audio: preferredMic ? { deviceId: { exact: preferredMic } } : true,
         });
         if (mySessionId !== sessionIdRef.current) {
           stream.getTracks().forEach((t) => t.stop());
@@ -302,6 +353,7 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
       else if (action === 'stop') stopCaptureInternal(false);
       else if (action === 'cancel') stopCaptureInternal(true);
       else if (action === 'calibrate') void runCalibration();
+      else if (action === 'chime') void playSoftChime();
     });
 
     const unsubPlay = api.onPlayAudio(({ requestId, wavBase64 }) => {
@@ -354,6 +406,9 @@ export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
     });
 
     return () => {
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.removeEventListener) {
+        navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
+      }
       unsubCapture();
       unsubPlay();
       stopCaptureInternal(true);

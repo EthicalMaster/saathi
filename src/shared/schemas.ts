@@ -117,6 +117,8 @@ export const VoiceConfigSchema = z.object({
   vadThreshold: z.number().min(0.001).max(0.5).default(0.015),
   vadSilenceMs: z.number().int().min(200).max(4000).default(900),
   noiseFloor: z.number().min(0).max(0.2).default(0.006),
+  continuousConversation: z.boolean().default(true),
+  autoSleepSec: z.number().int().min(15).max(900).default(120),
 });
 
 export const BudgetConfigSchema = z.object({

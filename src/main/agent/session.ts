@@ -24,6 +24,8 @@ export class AgentSessionManager {
     getConfig: () => AppConfig;
     onStatus?: (event: AgentStatusEvent) => void;
     onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
+    onDriverAction?: () => void;
+    shouldPauseForUserInput?: () => boolean;
   }) {
     this.loop = new AgentLoop({
       router: options.router,
@@ -32,6 +34,8 @@ export class AgentSessionManager {
       getConfig: options.getConfig,
       onStatus: options.onStatus,
       onUiAction: options.onUiAction,
+      onDriverAction: options.onDriverAction,
+      shouldPauseForUserInput: options.shouldPauseForUserInput,
       onAudit: (entry) => {
         this.audit.unshift(entry);
         if (this.audit.length > 300) this.audit.pop();

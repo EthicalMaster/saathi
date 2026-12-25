@@ -316,6 +316,39 @@ export function VoiceLab({
         {showDetails && (
           <div className="stack card-subtle">
             <div className="field-row">
+              <label htmlFor="continuous-conv-select">Auto-reopen mic after reply</label>
+              <select
+                id="continuous-conv-select"
+                value={config.voice.continuousConversation ? 'on' : 'off'}
+                onChange={(e) => {
+                  void api
+                    .updateConfig({
+                      voice: { ...config.voice, continuousConversation: e.target.value === 'on' },
+                    })
+                    .then(onConfigUpdate);
+                }}
+              >
+                <option value="on">On (until &ldquo;bas&rdquo; or idle timeout)</option>
+                <option value="off">Off (manual tap each turn)</option>
+              </select>
+            </div>
+            <div className="field-row">
+              <label htmlFor="autosleep-input">Auto-sleep idle timeout (sec)</label>
+              <input
+                id="autosleep-input"
+                type="number"
+                min={15}
+                max={900}
+                value={config.voice.autoSleepSec}
+                onChange={(e) => {
+                  const sec = Math.max(15, Math.min(900, Number(e.target.value) || 120));
+                  void api
+                    .updateConfig({ voice: { ...config.voice, autoSleepSec: sec } })
+                    .then(onConfigUpdate);
+                }}
+              />
+            </div>
+            <div className="field-row">
               <label htmlFor="tts-engine-select">Speech engine</label>
               <select
                 id="tts-engine-select"

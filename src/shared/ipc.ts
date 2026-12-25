@@ -258,7 +258,7 @@ export interface SaathiApi {
   ) => () => void;
   reportAudioPlaybackDone: (requestId: string, rms: number) => void;
   onPlayAudio: (cb: (req: { requestId: string; wavBase64: string; meta: VoiceUsedInfo }) => void) => () => void;
-  onCaptureControl: (cb: (action: 'start' | 'stop' | 'cancel' | 'calibrate', mode?: string) => void) => () => void;
+  onCaptureControl: (cb: (action: 'start' | 'stop' | 'cancel' | 'calibrate' | 'chime', mode?: string) => void) => () => void;
   emitAudioLevel: (level: number, source: 'mic' | 'tts') => void;
   recordAudioSegmentDiagnostic: (seg: Omit<AudioSegmentDiagnostic, 'id' | 'timestamp'>) => void;
   onVoiceUsed: (cb: (info: VoiceUsedInfo) => void) => () => void;
