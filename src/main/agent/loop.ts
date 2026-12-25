@@ -45,6 +45,8 @@ export interface AgentLoopDependencies {
   onStep?: (entry: AgentStepLogEntry) => void;
   onConfirm?: ConfirmationHandler;
   onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
+  /** Called right when a new task begins so pause guards reset cleanly. */
+  onTaskStart?: () => void;
   /** Called right after any desktop action so user-input pause ignores Zyp's own mouse/keys. */
   onDriverAction?: () => void;
   /** Optional check returning true if the human user took over mouse/keyboard. */
@@ -120,6 +122,15 @@ export class AgentLoop {
     const aborter = abortController ?? new SessionAbortController();
     this.activeAbort = aborter;
     this.running = true;
+    this.deps.onTaskStart?.();
+    this.emit({
+      phase: 'thinking',
+      message: 'Working on it…',
+      taskId,
+      step: 0,
+      maxSteps,
+      driverMode,
+    });
 
     const replyLang = detectUserLanguage(command, cfg.language);
     const loopDetector = new LoopDetector(3);

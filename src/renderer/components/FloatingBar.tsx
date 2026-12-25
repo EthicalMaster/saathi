@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
   Check,
+  Loader2,
   Mic,
   MicOff,
   Minimize2,
@@ -47,6 +48,9 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
   const typeTimerRef = useRef<number | null>(null);
   const reduceMotionRef = useRef(false);
   const clearVoiceTimerRef = useRef<number | null>(null);
+  const clickTimerRef = useRef<number | null>(null);
+  const doneResetTimerRef = useRef<number | null>(null);
+  const [showDoneBadge, setShowDoneBadge] = useState(false);
 
   useEffect(() => {
     commandRef.current = command;
@@ -148,6 +152,8 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       unsubPartial();
       clearTypeTimer();
       if (clearVoiceTimerRef.current !== null) window.clearTimeout(clearVoiceTimerRef.current);
+      if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
+      if (doneResetTimerRef.current !== null) window.clearTimeout(doneResetTimerRef.current);
     };
   }, [api]);
 
@@ -158,18 +164,30 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       status.phase === 'aborted' ||
       status.phase === 'transcribing' ||
       status.phase === 'thinking' ||
+      status.phase === 'observing' ||
+      status.phase === 'acting' ||
+      status.phase === 'verifying' ||
       status.phase === 'idle'
     ) {
       setListening(false);
     }
-    if (status.phase === 'done' && voiceOwnedRef.current) {
-      if (clearVoiceTimerRef.current !== null) window.clearTimeout(clearVoiceTimerRef.current);
-      clearVoiceTimerRef.current = window.setTimeout(() => {
-        if (voiceOwnedRef.current) {
-          voiceOwnedRef.current = false;
-          setCommand('');
-        }
-      }, 1400);
+    if (status.phase === 'done') {
+      setShowDoneBadge(true);
+      if (doneResetTimerRef.current !== null) window.clearTimeout(doneResetTimerRef.current);
+      doneResetTimerRef.current = window.setTimeout(() => {
+        setShowDoneBadge(false);
+      }, 1800);
+      if (voiceOwnedRef.current) {
+        if (clearVoiceTimerRef.current !== null) window.clearTimeout(clearVoiceTimerRef.current);
+        clearVoiceTimerRef.current = window.setTimeout(() => {
+          if (voiceOwnedRef.current) {
+            voiceOwnedRef.current = false;
+            setCommand('');
+          }
+        }, 1600);
+      }
+    } else if (status.phase !== 'idle') {
+      setShowDoneBadge(false);
     }
     if (
       (status.phase === 'error' || (status.phase === 'idle' && status.message && !/^ready/i.test(status.message))) &&
@@ -288,7 +306,16 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       api.debugRecordEvent('orb:holdEnd');
       void toggleListen(false);
     } else {
-      void toggleListen();
+      // Delay single-tap slightly so double-click to expand never triggers an accidental mic toggle
+      if (clickTimerRef.current !== null) {
+        window.clearTimeout(clickTimerRef.current);
+        clickTimerRef.current = null;
+        return;
+      }
+      clickTimerRef.current = window.setTimeout(() => {
+        clickTimerRef.current = null;
+        void toggleListen();
+      }, 220);
     }
   };
 
@@ -343,14 +370,21 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
   const reactiveLevel = status.phase === 'speaking' ? ttsLevel : listening || status.phase === 'listening' ? micLevel : 0;
   const ringR1 = 19 + reactiveLevel * 3.5;
   const ringR2 = 21 + reactiveLevel * 2.5;
+  const isWorkingNow =
+    !listening &&
+    (status.phase === 'transcribing' ||
+      status.phase === 'thinking' ||
+      status.phase === 'observing' ||
+      status.phase === 'acting' ||
+      status.phase === 'verifying');
   const orbState =
     listening || status.phase === 'listening'
       ? 'listening'
       : status.phase === 'speaking'
         ? 'speaking'
-        : status.phase === 'thinking' || status.phase === 'observing' || status.phase === 'acting' || status.phase === 'transcribing'
+        : isWorkingNow
           ? 'thinking'
-          : status.phase === 'done'
+          : showDoneBadge
             ? 'done'
             : status.phase === 'error'
               ? 'error'
@@ -361,7 +395,7 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       <div
         className="w-orb-root"
         data-reduce-motion={reduceMotion ? 'true' : 'false'}
-        title={`${BRAND.name} (${transientTip ?? 'Tap to speak · Double-click to expand · Drag to move'})`}
+        title={`${BRAND.name} (${transientTip ?? (isWorkingNow ? status.message || 'Working…' : 'Tap to speak · Double-click to expand · Drag to move')})`}
       >
         <button
           type="button"
@@ -372,6 +406,10 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
           onPointerUp={onOrbPointerUp}
           onDoubleClick={(e) => {
             e.stopPropagation();
+            if (clickTimerRef.current !== null) {
+              window.clearTimeout(clickTimerRef.current);
+              clickTimerRef.current = null;
+            }
             api.debugRecordEvent('orb:doubleClick');
             void setExp(true);
           }}
@@ -400,15 +438,34 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
                 strokeWidth="1.6"
               />
             )}
+            {orbState === 'thinking' && (
+              <circle
+                className="w-orb-work-halo"
+                cx="24"
+                cy="24"
+                r="19"
+                fill="none"
+                stroke="#818cf8"
+                strokeWidth="1.6"
+              />
+            )}
             <circle
               className="w-orb-ring"
               cx="24"
               cy="24"
               r={ringR2}
               fill="none"
-              stroke={orbState === 'error' ? '#d97706' : orbState === 'listening' ? '#2fbf71' : '#818cf8'}
-              strokeWidth="1.2"
-              strokeOpacity={orbState === 'idle' ? 0.32 : 0.72}
+              stroke={
+                orbState === 'error'
+                  ? '#d97706'
+                  : orbState === 'listening' || orbState === 'done'
+                    ? '#2fbf71'
+                    : orbState === 'speaking'
+                      ? '#a78bfa'
+                      : '#818cf8'
+              }
+              strokeWidth={orbState === 'thinking' || orbState === 'speaking' ? '1.8' : '1.2'}
+              strokeOpacity={orbState === 'idle' ? 0.32 : 0.85}
             />
             {orbState === 'thinking' && (
               <circle
@@ -418,8 +475,8 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
                 r="21"
                 fill="none"
                 stroke="#e0e7ff"
-                strokeWidth="2"
-                strokeDasharray="28 104"
+                strokeWidth="2.4"
+                strokeDasharray="34 98"
                 strokeLinecap="round"
               />
             )}
@@ -428,6 +485,10 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
           <span className="w-orb-icon" aria-hidden="true">
             {muted ? (
               <MicOff size={16} />
+            ) : orbState === 'thinking' ? (
+              <Loader2 size={16} className="w-spin" />
+            ) : orbState === 'speaking' ? (
+              <AudioLines size={16} />
             ) : orbState === 'done' ? (
               <Check size={16} />
             ) : (
@@ -447,17 +508,34 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
       : 'Listening…'
     : status.phase === 'transcribing'
       ? 'Processing…'
-      : status.phase === 'thinking' || status.phase === 'acting'
-        ? 'Working…'
-        : status.phase === 'speaking'
-          ? 'Speaking…'
-          : voiceHint ?? 'Ask Zyp...';
+      : status.phase === 'thinking'
+        ? 'Thinking…'
+        : status.phase === 'observing'
+          ? 'Looking…'
+          : status.phase === 'acting'
+            ? 'Working…'
+            : status.phase === 'verifying'
+              ? 'Checking…'
+              : status.phase === 'speaking'
+                ? 'Speaking…'
+                : showDoneBadge
+                  ? 'Done ✓'
+                  : voiceHint ?? 'Ask Zyp...';
 
   return (
     <div
-      className={`w-bar-root ${isListeningNow ? 'w-bar-listening' : ''}`}
+      className={`w-bar-root ${
+        isListeningNow
+          ? 'w-bar-listening'
+          : isWorkingNow
+            ? 'w-bar-working'
+            : status.phase === 'speaking'
+              ? 'w-bar-speaking'
+              : ''
+      }`}
       data-reduce-motion={reduceMotion ? 'true' : 'false'}
       data-listening={isListeningNow ? 'true' : 'false'}
+      data-working={isWorkingNow ? 'true' : 'false'}
       role="region"
       aria-label={`${BRAND.name} quick bar`}
     >
@@ -469,8 +547,8 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
             ['--w-level' as string]: `${Math.round(micLevel * 10)}px`,
             ['--w-eq-gain' as string]: String(eqGain),
           }}
-          aria-label={isListeningNow ? 'Stop listening' : 'Start listening'}
-          title={isListeningNow ? 'Listening — click to stop' : 'Tap to speak'}
+          aria-label={isListeningNow ? 'Stop listening' : isWorkingNow ? 'Working on request' : 'Start listening'}
+          title={isListeningNow ? 'Listening — click to stop' : isWorkingNow ? status.message || 'Working…' : 'Tap to speak'}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => void toggleListen()}
         >
@@ -482,6 +560,8 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
               <span className="w-eq-bar" />
               <span className="w-eq-bar" />
             </span>
+          ) : isWorkingNow ? (
+            <Loader2 size={15} className="w-spin" />
           ) : (
             <AudioLines size={15} />
           )}
@@ -542,7 +622,7 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
 
         <button
           type="button"
-          className="w-icon-btn w-no-drag widget-drag-handle"
+          className="w-icon-btn w-no-drag"
           aria-label="Minimize to orb"
           title="Minimize to orb"
           onPointerDown={(e) => e.stopPropagation()}
@@ -569,6 +649,11 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
             className="w-level-strip-fill"
             style={{ width: `${Math.max(12, Math.round(reactiveLevel * 100))}%` }}
           />
+        </div>
+      )}
+      {isWorkingNow && (
+        <div className="w-work-strip" aria-hidden="true">
+          <div className="w-work-strip-sweep" />
         </div>
       )}
 

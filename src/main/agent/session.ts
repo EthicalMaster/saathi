@@ -24,6 +24,7 @@ export class AgentSessionManager {
     getConfig: () => AppConfig;
     onStatus?: (event: AgentStatusEvent) => void;
     onUiAction?: (action: 'open_dashboard' | 'hide_bar' | 'show_bar') => { ok: boolean; message: string };
+    onTaskStart?: () => void;
     onDriverAction?: () => void;
     shouldPauseForUserInput?: () => boolean;
     generateChatReply?: (userText: string, language: 'en' | 'hi' | 'hinglish', signal: AbortSignal) => Promise<string>;
@@ -35,6 +36,7 @@ export class AgentSessionManager {
       getConfig: options.getConfig,
       onStatus: options.onStatus,
       onUiAction: options.onUiAction,
+      onTaskStart: options.onTaskStart,
       onDriverAction: options.onDriverAction,
       shouldPauseForUserInput: options.shouldPauseForUserInput,
       generateChatReply: options.generateChatReply,

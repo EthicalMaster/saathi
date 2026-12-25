@@ -132,7 +132,27 @@ let pendingVoiceClarification: { suggested: string; expiresAt: number } | null =
 let conversationActive = false;
 let lastReplyFinishedAt = 0;
 let lastDriverActionAt = 0;
+let lastSelfUiInteractionAt = 0;
 let lastCursorPos = { x: 0, y: 0 };
+
+function markSelfUiInteraction(): void {
+  lastSelfUiInteractionAt = Date.now();
+}
+
+function isPointInsideWindow(
+  win: BrowserWindow | null,
+  point: { x: number; y: number },
+  pad = 48,
+): boolean {
+  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return false;
+  const b = win.getBounds();
+  return (
+    point.x >= b.x - pad &&
+    point.x <= b.x + b.width + pad &&
+    point.y >= b.y - pad &&
+    point.y <= b.y + b.height + pad
+  );
+}
 let autoSleepController: AutoSleepController | null = null;
 
 const ACTIVE_AGENT_PHASES = new Set<AgentStatusEvent['phase']>([
@@ -729,6 +749,16 @@ async function bootstrap(): Promise<void> {
       if (chatTurns.length > 24) chatTurns.splice(0, chatTurns.length - 24);
       return reply;
     },
+    onTaskStart: () => {
+      // Reset pause tracking for every new task so pre-action cursor movement never triggers pause
+      lastDriverActionAt = 0;
+      markSelfUiInteraction();
+      try {
+        lastCursorPos = screen.getCursorScreenPoint();
+      } catch {
+        // Ignore cursor check errors
+      }
+    },
     onDriverAction: () => {
       lastDriverActionAt = Date.now();
       try {
@@ -741,12 +771,16 @@ async function bootstrap(): Promise<void> {
       if (configStore.get().useMockDesktop) return false;
       try {
         const cur = screen.getCursorScreenPoint();
+        const overSelf =
+          isPointInsideWindow(floatingWindow, cur) || isPointInsideWindow(mainWindow, cur);
         const dist = Math.hypot(cur.x - lastCursorPos.x, cur.y - lastCursorPos.y);
         const idleSec = powerMonitor.getSystemIdleTime();
         return shouldPauseForUserInput({
           lastDriverActionAt,
           cursorDistancePx: dist,
           systemIdleSec: idleSec,
+          cursorOverSelfWindow: overSelf,
+          lastSelfUiInteractionAt,
         });
       } catch {
         return false;
@@ -1204,6 +1238,7 @@ async function bootstrap(): Promise<void> {
     syncKillSwitchHotkey();
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, async (e, mode: unknown) => {
+    markSelfUiInteraction();
     voiceCaptureActive = true;
     if (configStore.get().voice.continuousConversation) {
       conversationActive = true;
@@ -1221,9 +1256,18 @@ async function bootstrap(): Promise<void> {
     win.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'start', typeof mode === 'string' ? mode : 'tap');
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_STOP_CAPTURE, () => {
+    markSelfUiInteraction();
     activePartialAbort?.abort();
     activePartialAbort = null;
+    if (voiceCaptureActive) {
+      broadcastStatus({ phase: 'transcribing', message: 'Processing speech…' });
+    }
     audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'stop');
+  });
+  ipcMain.on(IPC_CHANNELS.VOICE_CAPTURE_PROCESSING, () => {
+    if (voiceCaptureActive) {
+      broadcastStatus({ phase: 'transcribing', message: 'Processing speech…' });
+    }
   });
   ipcMain.on(IPC_CHANNELS.VOICE_AUDIO_LEVEL, (_e, level: unknown, source: unknown) => {
     const lvl = typeof level === 'number' ? Math.max(0, Math.min(1, level)) : 0;
@@ -1484,77 +1528,137 @@ async function bootstrap(): Promise<void> {
     }
 
     broadcastStatus({ phase: 'transcribing', message: 'Processing speech…' });
-    const preferredLang = configStore.get().voice.preferredLanguage;
-    const recentCommands = sessions.getRecentTasks().slice(0, 5).map((t) => t.command);
-    const openTitles = await getDriver()
-      .listWindows()
-      .then((ws) => ws.map((w) => w.title))
-      .catch(() => [] as string[]);
-    const sttCtx = {
-      brandName: BRAND.name,
-      openWindows: openTitles,
-      recentCommands,
-      siteNames: ['Google', 'YouTube', 'Gmail', 'Drive', 'Docs', 'WhatsApp', 'LinkedIn', 'GitHub', 'Amazon', 'Flipkart', 'IRCTC', 'DigiLocker', 'Passport Seva', 'Income Tax'],
-    };
-    const sttPrompt = buildSttVocabularyPrompt(sttCtx);
-    const sttRes = await stt.transcribe(
-      { data: Buffer.from(req.audioBase64, 'base64'), mimeType: req.mimeType, filename: 'orb.webm' },
-      { language: preferredLang, prompt: sttPrompt },
-    );
-    const rawText = sttRes.transcript?.text?.trim() ?? '';
-    if (isVoiceStopPhrase(rawText)) {
-      pendingVoiceClarification = null;
-      conversationActive = false;
-      autoSleepController?.stop();
-      tts.stop();
-      sessions.stop();
-      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
-      broadcastStatus({ phase: 'aborted', message: 'Stopped' });
-      return { ok: true, text: rawText, filteredReason: 'stop-word' };
-    }
-    if (isSleepPhrase(rawText)) {
-      pendingVoiceClarification = null;
-      conversationActive = false;
-      autoSleepController?.stop();
-      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
-      const bye =
-        preferredLang === 'hi'
-          ? 'ठीक है, जब चाहिए तब Hey Zyp बोलिए।'
-          : preferredLang === 'en'
-            ? 'Okay, going quiet. Say Hey Zyp whenever you need me.'
-            : 'Theek hai, jab chahiye tab Hey Zyp bolo.';
-      broadcastStatus({ phase: 'idle', message: bye });
-      if (configStore.get().voice.ttsEnabled) {
-        const vCfg = configStore.get().voice;
-        void tts.speak(bye, {
-          persona: vCfg.persona,
-          ttsEngine: vCfg.ttsEngine,
-          ttsModel: vCfg.ttsModel,
-          language: preferredLang === 'auto' ? undefined : preferredLang,
-        });
+    try {
+      const preferredLang = configStore.get().voice.preferredLanguage;
+      const recentCommands = sessions.getRecentTasks().slice(0, 5).map((t) => t.command);
+      const openTitles = await getDriver()
+        .listWindows()
+        .then((ws) => ws.map((w) => w.title))
+        .catch(() => [] as string[]);
+      const sttCtx = {
+        brandName: BRAND.name,
+        openWindows: openTitles,
+        recentCommands,
+        siteNames: ['Google', 'YouTube', 'Gmail', 'Drive', 'Docs', 'WhatsApp', 'LinkedIn', 'GitHub', 'Amazon', 'Flipkart', 'IRCTC', 'DigiLocker', 'Passport Seva', 'Income Tax'],
+      };
+      const sttPrompt = buildSttVocabularyPrompt(sttCtx);
+      const sttRes = await stt.transcribe(
+        { data: Buffer.from(req.audioBase64, 'base64'), mimeType: req.mimeType, filename: 'orb.webm' },
+        { language: preferredLang, prompt: sttPrompt },
+      );
+      const rawText = sttRes.transcript?.text?.trim() ?? '';
+      if (isVoiceStopPhrase(rawText)) {
+        pendingVoiceClarification = null;
+        conversationActive = false;
+        autoSleepController?.stop();
+        tts.stop();
+        sessions.stop();
+        broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
+        broadcastStatus({ phase: 'aborted', message: 'Stopped' });
+        return { ok: true, text: rawText, filteredReason: 'stop-word' };
       }
-      return { ok: true, text: rawText, filteredReason: 'sleep-word' };
-    }
-    const addressedCheck = isAddressedToAssistant(rawText, {
-      inFollowUpWindow: Date.now() - lastReplyFinishedAt <= 12_000,
-      noSpeechProb: sttRes.transcript?.noSpeechProb,
-      avgLogProb: sttRes.transcript?.avgLogProb,
-    });
-    if (!addressedCheck.addressed) {
-      broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
-      if (conversationActive) void reopenMicAfterSpeech();
-      return { ok: false, text: rawText, filteredReason: addressedCheck.reason };
-    }
-    autoSleepController?.touch();
-    const check = filterWhisperHallucination({
-      text: rawText,
-      durationMs: req.durationMs,
-      noSpeechProb: sttRes.transcript?.noSpeechProb,
-      avgLogProb: sttRes.transcript?.avgLogProb,
-      compressionRatio: sttRes.transcript?.compressionRatio,
-      language: preferredLang,
-    });
-    if (!check.keep) {
+      if (isSleepPhrase(rawText)) {
+        pendingVoiceClarification = null;
+        conversationActive = false;
+        autoSleepController?.stop();
+        broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
+        const bye =
+          preferredLang === 'hi'
+            ? 'ठीक है, जब चाहिए तब Hey Zyp बोलिए।'
+            : preferredLang === 'en'
+              ? 'Okay, going quiet. Say Hey Zyp whenever you need me.'
+              : 'Theek hai, jab chahiye tab Hey Zyp bolo.';
+        broadcastStatus({ phase: 'idle', message: bye });
+        if (configStore.get().voice.ttsEnabled) {
+          const vCfg = configStore.get().voice;
+          void tts.speak(bye, {
+            persona: vCfg.persona,
+            ttsEngine: vCfg.ttsEngine,
+            ttsModel: vCfg.ttsModel,
+            language: preferredLang === 'auto' ? undefined : preferredLang,
+          });
+        }
+        return { ok: true, text: rawText, filteredReason: 'sleep-word' };
+      }
+      const addressedCheck = isAddressedToAssistant(rawText, {
+        inFollowUpWindow: Date.now() - lastReplyFinishedAt <= 12_000,
+        noSpeechProb: sttRes.transcript?.noSpeechProb,
+        avgLogProb: sttRes.transcript?.avgLogProb,
+      });
+      if (!addressedCheck.addressed) {
+        broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
+        broadcastStatus({ phase: 'idle', message: "Didn't catch that — tap or say Hey Zyp" });
+        if (conversationActive) void reopenMicAfterSpeech();
+        return { ok: false, text: rawText, filteredReason: addressedCheck.reason };
+      }
+      autoSleepController?.touch();
+      const check = filterWhisperHallucination({
+        text: rawText,
+        durationMs: req.durationMs,
+        noSpeechProb: sttRes.transcript?.noSpeechProb,
+        avgLogProb: sttRes.transcript?.avgLogProb,
+        compressionRatio: sttRes.transcript?.compressionRatio,
+        language: preferredLang,
+      });
+      if (!check.keep) {
+        audioDiagnostics.unshift({
+          id: `seg_${Date.now()}`,
+          timestamp: new Date().toISOString(),
+          durationMs: req.durationMs,
+          rmsLevel: req.rmsLevel,
+          noiseFloor: req.noiseFloor,
+          speechDetected: true,
+          sttText: rawText,
+          filteredReason: check.reason,
+        });
+        if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+        broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
+        broadcastStatus({ phase: 'idle', message: `Didn't catch clear speech (${check.reason})` });
+        return { ok: false, text: rawText, filteredReason: check.reason };
+      }
+
+      // Handle reply to a pending "Matlab X?" clarification before routing anew
+      if (pendingVoiceClarification && Date.now() < pendingVoiceClarification.expiresAt) {
+        if (isAffirmativeReply(rawText)) {
+          const confirmed = pendingVoiceClarification.suggested;
+          pendingVoiceClarification = null;
+          broadcastPartialText({ text: confirmed, isFinal: true, sessionId: req.sessionId });
+          broadcastStatus({ phase: 'thinking', message: 'Working on it…' });
+          const summary = await hub.orchestrateCommand(confirmed);
+          broadcastStatus({
+            phase: summary.status === 'completed' ? 'done' : 'error',
+            message: summary.summary,
+          });
+          return { ok: summary.status === 'completed', text: confirmed, profileId: summary.profileId, result: summary.summary };
+        }
+        if (isNegativeReply(rawText)) {
+          pendingVoiceClarification = null;
+          const msg = preferredLang === 'hi' ? 'ठीक है, रद्द कर दिया।' : preferredLang === 'en' ? 'Okay, skipped.' : 'Theek hai, cancel kar diya.';
+          broadcastStatus({ phase: 'done', message: msg });
+          return { ok: true, text: rawText, result: msg };
+        }
+        pendingVoiceClarification = null;
+      }
+
+      const repaired = repairTranscriptWithContext(rawText, sttCtx);
+      const text = repaired.text;
+      const conf = assessTranscriptConfidence({
+        noSpeechProb: sttRes.transcript?.noSpeechProb,
+        avgLogProb: sttRes.transcript?.avgLogProb,
+        repairs: repaired.repairs,
+      });
+      if (conf === 'low' && isImpactfulActionText(text)) {
+        const langKey = preferredLang === 'hi' ? 'hi' : preferredLang === 'en' ? 'en' : 'hinglish';
+        const question = buildClarifyQuestion(text, langKey);
+        pendingVoiceClarification = { suggested: text, expiresAt: Date.now() + 25_000 };
+        broadcastPartialText({ text, isFinal: true, sessionId: req.sessionId });
+        broadcastStatus({ phase: 'done', message: question });
+        return { ok: true, text, result: question };
+      }
+
+      broadcastPartialText({ text, isFinal: true, sessionId: req.sessionId });
+      broadcastStatus({ phase: 'thinking', message: 'Working on it…' });
+      const summary = await hub.orchestrateCommand(text);
       audioDiagnostics.unshift({
         id: `seg_${Date.now()}`,
         timestamp: new Date().toISOString(),
@@ -1562,84 +1666,40 @@ async function bootstrap(): Promise<void> {
         rmsLevel: req.rmsLevel,
         noiseFloor: req.noiseFloor,
         speechDetected: true,
-        sttText: rawText,
-        filteredReason: check.reason,
+        sttText: text,
+        profileId: summary.profileId,
+        result: summary.summary,
       });
       if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
+      broadcastStatus({
+        phase: summary.status === 'completed' ? 'done' : 'error',
+        message: summary.summary,
+      });
+      return {
+        ok: summary.status === 'completed',
+        text,
+        profileId: summary.profileId,
+        result: summary.summary,
+      };
+    } catch (err) {
+      const langKey = configStore.get().voice.preferredLanguage === 'hi' ? 'hi' : configStore.get().voice.preferredLanguage === 'en' ? 'en' : 'hinglish';
+      const shown = presentFailure(err, { language: langKey });
       broadcastPartialText({ text: '', isFinal: true, sessionId: req.sessionId });
-      broadcastStatus({ phase: 'idle', message: `Didn't catch clear speech (${check.reason})` });
-      return { ok: false, text: rawText, filteredReason: check.reason };
+      broadcastStatus({ phase: 'error', message: shown.message });
+      return { ok: false, text: '', filteredReason: shown.message };
     }
-
-    // Handle reply to a pending "Matlab X?" clarification before routing anew
-    if (pendingVoiceClarification && Date.now() < pendingVoiceClarification.expiresAt) {
-      if (isAffirmativeReply(rawText)) {
-        const confirmed = pendingVoiceClarification.suggested;
-        pendingVoiceClarification = null;
-        broadcastPartialText({ text: confirmed, isFinal: true, sessionId: req.sessionId });
-        const summary = await hub.orchestrateCommand(confirmed);
-        broadcastStatus({
-          phase: summary.status === 'completed' ? 'done' : 'error',
-          message: summary.summary,
-        });
-        return { ok: summary.status === 'completed', text: confirmed, profileId: summary.profileId, result: summary.summary };
-      }
-      if (isNegativeReply(rawText)) {
-        pendingVoiceClarification = null;
-        const msg = preferredLang === 'hi' ? 'ठीक है, रद्द कर दिया।' : preferredLang === 'en' ? 'Okay, skipped.' : 'Theek hai, cancel kar diya.';
-        broadcastStatus({ phase: 'done', message: msg });
-        return { ok: true, text: rawText, result: msg };
-      }
-      pendingVoiceClarification = null;
-    }
-
-    const repaired = repairTranscriptWithContext(rawText, sttCtx);
-    const text = repaired.text;
-    const conf = assessTranscriptConfidence({
-      noSpeechProb: sttRes.transcript?.noSpeechProb,
-      avgLogProb: sttRes.transcript?.avgLogProb,
-      repairs: repaired.repairs,
-    });
-    if (conf === 'low' && isImpactfulActionText(text)) {
-      const langKey = preferredLang === 'hi' ? 'hi' : preferredLang === 'en' ? 'en' : 'hinglish';
-      const question = buildClarifyQuestion(text, langKey);
-      pendingVoiceClarification = { suggested: text, expiresAt: Date.now() + 25_000 };
-      broadcastPartialText({ text, isFinal: true, sessionId: req.sessionId });
-      broadcastStatus({ phase: 'done', message: question });
-      return { ok: true, text, result: question };
-    }
-
-    broadcastPartialText({ text, isFinal: true, sessionId: req.sessionId });
-    const summary = await hub.orchestrateCommand(text);
-    audioDiagnostics.unshift({
-      id: `seg_${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      durationMs: req.durationMs,
-      rmsLevel: req.rmsLevel,
-      noiseFloor: req.noiseFloor,
-      speechDetected: true,
-      sttText: text,
-      profileId: summary.profileId,
-      result: summary.summary,
-    });
-    if (audioDiagnostics.length > 10) audioDiagnostics.length = 10;
-    broadcastStatus({
-      phase: summary.status === 'completed' ? 'done' : 'error',
-      message: summary.summary,
-    });
-    return {
-      ok: summary.status === 'completed',
-      text,
-      profileId: summary.profileId,
-      result: summary.summary,
-    };
   });
-  ipcMain.handle(IPC_CHANNELS.FLOATING_TOGGLE, () => toggleFloating());
+  ipcMain.handle(IPC_CHANNELS.FLOATING_TOGGLE, () => {
+    markSelfUiInteraction();
+    toggleFloating();
+  });
   ipcMain.handle(IPC_CHANNELS.FLOATING_SHOW, () => {
+    markSelfUiInteraction();
     if (!floatingWindow) floatingWindow = createFloatingWindow(configStore);
     floatingWindow.showInactive();
   });
   ipcMain.handle(IPC_CHANNELS.FLOATING_HIDE, () => {
+    markSelfUiInteraction();
     if (voiceCaptureActive && voiceCaptureSource === 'floating') {
       cancelActiveVoiceCapture('Mic stopped when bar was hidden');
     }
@@ -1647,6 +1707,7 @@ async function bootstrap(): Promise<void> {
     floatingWindow?.hide();
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_MOVE_TO, (_e, rawX: unknown, rawY: unknown) => {
+    markSelfUiInteraction();
     if (!floatingWindow) return { x: 0, y: 0 };
     const x = z.number().parse(rawX);
     const y = z.number().parse(rawY);
@@ -1654,6 +1715,7 @@ async function bootstrap(): Promise<void> {
     return { x: b.x, y: b.y };
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_MOVE_BY, (_e, dx: unknown, dy: unknown) => {
+    markSelfUiInteraction();
     if (!floatingWindow) return;
     applyFloatingBounds(
       floatingWindow,
@@ -1663,6 +1725,7 @@ async function bootstrap(): Promise<void> {
     );
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_SNAP, () => {
+    markSelfUiInteraction();
     if (!floatingWindow) return { x: 0, y: 0 };
     const { width } = getModeSize(floatingMode);
     const display = screen.getDisplayNearestPoint({ x: floatingPos.x, y: floatingPos.y });
@@ -1682,6 +1745,7 @@ async function bootstrap(): Promise<void> {
     return { x: b.x, y: b.y };
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_SET_EXPANDED, (_e, expanded: unknown) => {
+    markSelfUiInteraction();
     if (!floatingWindow) return;
     const isExp = z.boolean().parse(expanded);
     const nextMode = isExp ? 'bar' : 'orb';
@@ -1691,6 +1755,7 @@ async function bootstrap(): Promise<void> {
     if (isDebugRigEnabled()) debugRig.recordEvent(isExp ? 'widget:expand' : 'widget:collapse');
   });
   ipcMain.handle(IPC_CHANNELS.WIDGET_SET_DRAWER, (_e, open: unknown) => {
+    markSelfUiInteraction();
     if (!floatingWindow) return;
     const isOpen = z.boolean().parse(open);
     applyFloatingBounds(floatingWindow, isOpen ? 'drawer' : 'bar', floatingPos.x, floatingPos.y);

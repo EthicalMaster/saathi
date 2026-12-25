@@ -377,6 +377,7 @@ export function createBrowserFallbackApi(): ZypApi {
     stopVoice: async () => undefined,
     startVoiceCapture: async () => undefined,
     stopVoiceCapture: async () => undefined,
+    notifyVoiceProcessing: () => undefined,
     onVoiceAudioLevel: () => () => undefined,
     getVoiceDiagnostics: async () => [],
     calibrateMic: async () => ({ ok: false, noiseFloor: 0.006, advice: 'Browser preview — no microphone bridge.' }),

@@ -48,6 +48,84 @@ describe('Phase 5 Orb & Minimal Dashboard UI', () => {
     });
   });
 
+  it('Double-clicking collapsed orb expands WITHOUT accidentally triggering voice capture', async () => {
+    const api = createBrowserFallbackApi();
+    const startCapSpy = vi.spyOn(api, 'startVoiceCapture');
+    const expandSpy = vi.spyOn(api, 'setWidgetExpanded');
+
+    render(
+      <FloatingBar
+        api={api}
+        status={{ phase: 'idle', message: 'Ready' }}
+        onStatusChange={() => undefined}
+      />,
+    );
+
+    const orb = screen.getByRole('button', { name: /Zyp orb/i });
+    fireEvent.pointerDown(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.pointerUp(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.pointerDown(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.pointerUp(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
+    fireEvent.doubleClick(orb);
+
+    await waitFor(() => {
+      expect(expandSpy).toHaveBeenCalledWith(true);
+    });
+    await new Promise((r) => setTimeout(r, 280));
+    expect(startCapSpy).not.toHaveBeenCalled();
+  });
+
+  it('Shows unmistakable working animation on BOTH expanded bar and minimized orb across processing/thinking/verifying', async () => {
+    const api = createBrowserFallbackApi();
+    let syncExpanded: ((exp: boolean) => void) | null = null;
+    vi.spyOn(api, 'onWidgetExpandedSync').mockImplementation((cb) => {
+      syncExpanded = cb;
+      return () => {
+        syncExpanded = null;
+      };
+    });
+
+    const { container, rerender } = render(
+      <FloatingBar
+        api={api}
+        status={{ phase: 'transcribing', message: 'Processing speech…' }}
+        onStatusChange={() => undefined}
+      />,
+    );
+
+    // Collapsed orb shows spinning working arc, halo, and spinner
+    expect(container.querySelector('.w-orb-btn.w-orb-thinking')).toBeInTheDocument();
+    expect(container.querySelector('.w-orb-arc')).toBeInTheDocument();
+    expect(container.querySelector('.w-orb-work-halo')).toBeInTheDocument();
+    expect(container.querySelector('.w-spin')).toBeInTheDocument();
+
+    // Expanding keeps live working shimmer + spinner on the bar
+    act(() => {
+      syncExpanded?.(true);
+    });
+    expect(container.querySelector('.w-bar-root.w-bar-working')).toBeInTheDocument();
+    expect(container.querySelector('.w-work-strip-sweep')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Processing…')).toBeInTheDocument();
+
+    rerender(
+      <FloatingBar
+        api={api}
+        status={{ phase: 'verifying', message: 'Checking result…' }}
+        onStatusChange={() => undefined}
+      />,
+    );
+    expect(container.querySelector('.w-bar-root.w-bar-working')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Checking…')).toBeInTheDocument();
+
+    // Minimizing back to orb keeps working animation alive
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize to orb' }));
+    await waitFor(() => {
+      expect(container.querySelector('.w-orb-btn.w-orb-thinking')).toBeInTheDocument();
+    });
+    expect(container.querySelector('.w-orb-arc')).toBeInTheDocument();
+    expect(container.querySelector('.w-spin')).toBeInTheDocument();
+  });
+
   it('FloatingBar shows live listening equalizer animation and types partial transcript live', async () => {
     const api = createBrowserFallbackApi();
     let emitPartial: ((p: { text: string; isFinal: boolean; sessionId?: number }) => void) | null = null;

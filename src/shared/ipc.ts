@@ -102,6 +102,7 @@ export const IPC_CHANNELS = {
   VOICE_STOP: 'voice:stop',
   VOICE_START_CAPTURE: 'voice:startCapture',
   VOICE_STOP_CAPTURE: 'voice:stopCapture',
+  VOICE_CAPTURE_PROCESSING: 'voice:captureProcessing',
   VOICE_AUDIO_LEVEL: 'voice:audioLevel',
   VOICE_DIAGNOSTICS_GET: 'voice:diagnosticsGet',
   VOICE_CALIBRATE_MIC: 'voice:calibrateMic',
@@ -237,6 +238,7 @@ export interface ZypApi {
   stopVoice: () => Promise<void>;
   startVoiceCapture: (mode?: 'tap' | 'hold' | 'handsfree') => Promise<void>;
   stopVoiceCapture: () => Promise<void>;
+  notifyVoiceProcessing: () => void;
   onVoiceAudioLevel: (cb: (level: number, source: 'mic' | 'tts') => void) => () => void;
   getVoiceDiagnostics: () => Promise<AudioSegmentDiagnostic[]>;
   calibrateMic: () => Promise<{ ok: boolean; noiseFloor: number; advice: string }>;

@@ -169,18 +169,34 @@ export function pickPreferredAudioDevice(
 }
 
 /**
- * Detects whether the user likely touched the mouse/keyboard outside Zyp's own driver actions.
+ * Detects whether the user likely took over the mouse/keyboard outside Zyp's own
+ * driver actions and outside Zyp's own UI controls (e.g. minimizing the floating bar).
  */
 export function shouldPauseForUserInput(params: {
   lastDriverActionAt: number;
   cursorDistancePx: number;
   systemIdleSec: number;
+  /** True when the cursor is currently over Zyp's floating orb, bar, or Dashboard window. */
+  cursorOverSelfWindow?: boolean;
+  /** Timestamp of the user's most recent interaction with Zyp's own windows/controls. */
+  lastSelfUiInteractionAt?: number;
   nowMs?: number;
 }): boolean {
   const now = params.nowMs ?? Date.now();
+  // Never pause before Zyp has actually performed a real desktop action in this task
+  if (params.lastDriverActionAt <= 0) return false;
+  // Never pause when the user is hovering or clicking Zyp's own toggle, bar, or Dashboard
+  if (params.cursorOverSelfWindow) return false;
+  if (
+    params.lastSelfUiInteractionAt &&
+    params.lastSelfUiInteractionAt > 0 &&
+    now - params.lastSelfUiInteractionAt < 3500
+  ) {
+    return false;
+  }
   const msSinceDriver = now - params.lastDriverActionAt;
-  if (msSinceDriver < 1500) return false; // Ignore cursor movement caused by our own action
-  if (params.cursorDistancePx >= 45) return true;
+  if (msSinceDriver < 1800) return false; // Ignore cursor movement caused by our own action
+  if (params.cursorDistancePx >= 120) return true;
   if (params.systemIdleSec === 0 && msSinceDriver >= 2500) return true;
   return false;
 }

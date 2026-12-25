@@ -52,6 +52,9 @@ export function AudioHost({ api }: { api: ZypApi }): JSX.Element {
         window.clearInterval(partialTimerRef.current);
         partialTimerRef.current = null;
       }
+      if (!discard) {
+        api.notifyVoiceProcessing();
+      }
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         recorderRef.current.stop();
       }
@@ -150,9 +153,15 @@ export function AudioHost({ api }: { api: ZypApi }): JSX.Element {
         noiseFloorRef.current = cfg.voice.noiseFloor ?? 0.006;
 
         const preferredMic = await resolvePreferredMicId(cfg.voice.micDeviceId);
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: preferredMic ? { deviceId: { exact: preferredMic } } : true,
-        });
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: preferredMic ? { deviceId: { exact: preferredMic } } : true,
+          });
+        } catch {
+          // Headphone/external mic may have disconnected — fall back cleanly to system default mic
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
         if (mySessionId !== sessionIdRef.current) {
           stream.getTracks().forEach((t) => t.stop());
           return;

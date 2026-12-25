@@ -75,15 +75,46 @@ describe('Stage 3: Continuous conversation, wake/sleep, background guard, input 
     expect(fallback.isHeadphone).toBe(false);
   });
 
-  it('pauses running desktop actions when the user moves the mouse or types', () => {
+  it('pauses only on real external input after a driver action, never on Zyp own UI', () => {
     const now = 10_000;
+    // Never pause before Zyp has performed a real driver action in the task
+    expect(
+      shouldPauseForUserInput({ lastDriverActionAt: 0, cursorDistancePx: 900, systemIdleSec: 0, nowMs: now }),
+    ).toBe(false);
     // Ignore cursor motion right after our own driver action
     expect(
-      shouldPauseForUserInput({ lastDriverActionAt: 9_500, cursorDistancePx: 120, systemIdleSec: 0, nowMs: now }),
+      shouldPauseForUserInput({ lastDriverActionAt: 9_000, cursorDistancePx: 200, systemIdleSec: 0, nowMs: now }),
     ).toBe(false);
-    // Pause when user moves cursor far after driver finished
+    // Ignore hovering/clicking Zyp's own floating toggle, bar, or Dashboard (e.g. clicking Minimize)
     expect(
-      shouldPauseForUserInput({ lastDriverActionAt: 7_000, cursorDistancePx: 90, systemIdleSec: 0, nowMs: now }),
+      shouldPauseForUserInput({
+        lastDriverActionAt: 7_000,
+        cursorDistancePx: 200,
+        systemIdleSec: 0,
+        cursorOverSelfWindow: true,
+        nowMs: now,
+      }),
+    ).toBe(false);
+    // Ignore right after clicking Minimize/Expand on Zyp's own toggle
+    expect(
+      shouldPauseForUserInput({
+        lastDriverActionAt: 7_000,
+        cursorDistancePx: 200,
+        systemIdleSec: 0,
+        lastSelfUiInteractionAt: 8_500,
+        nowMs: now,
+      }),
+    ).toBe(false);
+    // Pause when user moves cursor meaningfully outside Zyp's UI after driver acted
+    expect(
+      shouldPauseForUserInput({
+        lastDriverActionAt: 7_000,
+        cursorDistancePx: 140,
+        systemIdleSec: 0,
+        cursorOverSelfWindow: false,
+        lastSelfUiInteractionAt: 2_000,
+        nowMs: now,
+      }),
     ).toBe(true);
   });
 });

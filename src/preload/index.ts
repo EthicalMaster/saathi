@@ -150,6 +150,9 @@ const api: ZypApi = {
   emitAudioLevel: (level, source) => {
     ipcRenderer.send(IPC_CHANNELS.VOICE_AUDIO_LEVEL, level, source);
   },
+  notifyVoiceProcessing: () => {
+    ipcRenderer.send(IPC_CHANNELS.VOICE_CAPTURE_PROCESSING);
+  },
   recordAudioSegmentDiagnostic: (seg: Omit<AudioSegmentDiagnostic, 'id' | 'timestamp'>) => {
     ipcRenderer.send(IPC_CHANNELS.VOICE_SEGMENT_RECORD, seg);
   },
