@@ -1,4 +1,4 @@
-# Saathi Wiring Matrix (Phase 3 Stage 1.1)
+# Zyp Wiring Matrix (Phase 3 Stage 1.1)
 
 Initial audit before Stage 1 wiring, updated as each row is wired and tested.
 
@@ -9,7 +9,7 @@ Initial audit before Stage 1 wiring, updated as each row is wired and tested.
 | Routines | `src/main/services/utilities.ts` | `routines:list`, `routines:save`, `routines:delete`, `routines:run` | `listRoutines`, `saveRoutine`, `deleteRoutine`, `runRoutine` | Dashboard → **Routines** | Trigger phrase match | `test/unit/stage1Wiring.test.ts`, `test/unit/phaseB.test.ts` | WIRED (Stage 1) |
 | Workspaces | `src/main/services/fileSandbox.ts` | `workspaces:get`, `workspaces:set` | `getWorkspaces`, `setWorkspaces` | Dashboard → **Workspaces** | Approved folder check | `test/unit/stage1Wiring.test.ts`, `test/unit/phaseB.test.ts` | WIRED (Stage 1) |
 | Memory | `src/main/services/memory.ts` | `memory:state`, `memory:setEnabled`, `memory:search`, `memory:deleteAll` | `getMemoryState`, `setMemoryEnabled`, `searchMemory`, `deleteAllMemory` | Dashboard → **Memory** (off by default) | Memory query phrases | `test/unit/stage1Wiring.test.ts`, `test/unit/phaseF.test.ts` | WIRED (Stage 1) |
-| Sikhao | `src/main/services/sikhao.ts` | `sikhao:status`, `sikhao:start`, `sikhao:stop` | `getSikhaoStatus`, `startSikhao`, `stopSikhao` | Dashboard → **Routines** | "Saathi, seekho" / "ho gaya" | `test/unit/stage1Wiring.test.ts`, `test/unit/phaseE.test.ts` | WIRED (Stage 1) |
+| Sikhao | `src/main/services/sikhao.ts` | `sikhao:status`, `sikhao:start`, `sikhao:stop` | `getSikhaoStatus`, `startSikhao`, `stopSikhao` | Dashboard → **Routines** | "Zyp, seekho" / "ho gaya" | `test/unit/stage1Wiring.test.ts`, `test/unit/phaseE.test.ts` | WIRED (Stage 1) |
 | Dictation | `src/main/voice/dictation.ts` | `voice:dictate`, `voice:stop` | `runDictation`, `stopVoice` | Dashboard → **Voice** + Widget | Dictation hotkey / mode | `test/unit/phaseE.test.ts`, Stage 4 tests | WIRED (Stage 1) |
 | Researcher | `src/main/researcher/deckBuilder.ts` | `research:run` | `runResearch` | Dashboard → **Research** | "research ... ppt/slides" | `test/unit/stage1Wiring.test.ts`, `test/unit/phaseC.test.ts` | WIRED (Stage 1) |
 | Navigator | `src/main/navigator/safety.ts` | `navigator:analyze` | `analyzeGovPage` | Dashboard → **Navigator** | `.gov.in` / form queries | `test/unit/stage1Wiring.test.ts`, `test/unit/phaseC.test.ts` | WIRED (Stage 1) |

@@ -13,7 +13,7 @@ export interface IntentMatch {
 }
 
 const WAKE_PREFIX_RE =
-  /^(?:(?:hey|ok|okay|hi|hello|yo)\s+)?(?:saathi|साथी)(?:[,:.\s-]+|$)|^(?:ओके|हे|हैलो)\s+साथी(?:[,:.\s-]+|$)/i;
+  /^(?:(?:hey|ok|okay|hi|hello|yo)\s+)?(?:zyp|zip|jip|syp|ज़िप|जिप)(?:[,:.\s-]+|$)|^(?:ओके|हे|हैलो)\s+(?:ज़िप|जिप)(?:[,:.\s-]+|$)/i;
 
 const MULTI_STEP_UI_PATTERN =
   /\b(and\s+(?:type|write|click|press|scroll|drag|calculate|compute|multiply|add|subtract|divide|fill|select|submit|log\s*in|sign\s*in|open\s+login)|aur\s+(?:likho|click|dabao|scroll|guna|jod|ghata|bhaag|bharo|submit|login)|(?:or|aur|and)\s+(?:login|sign\s*in|submit|click)|(?:jakar|ja\s+kar|karke)\s+.+\s+(?:click|login|sign\s*in|open|karo|bharo|download|install)|and\s+then|phir\s+(?:click|open|type|press|login)|क्लिक|लॉगिन|डाउनलोड|इंस्टॉल)\b/i;
@@ -28,10 +28,10 @@ const NON_APP_VERB_RE =
   /\b(install|download|uninstall|update|fix|debug|build|create|make|write|explain|compare|summarize|summarise|check|find|buy|book|order|why|how|what|who|when|where|kaise|kya|kyun|kab)\b/i;
 
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
-const HINGLISH_RE = /\b(kya|hai|ho|shukriya|dhanyawad|badhiya|achha|accha|theek|thik|kaise|haal|saathi)\b/i;
+const HINGLISH_RE = /\b(kya|hai|ho|shukriya|dhanyawad|badhiya|achha|accha|theek|thik|kaise|haal|zyp)\b/i;
 
 /**
- * Strip wake phrase prefix ("Okay Saathi, ...") and trailing sentence punctuation (preserving inner URL dots).
+ * Strip wake phrase prefix ("Okay Zyp, ...") and trailing sentence punctuation (preserving inner URL dots).
  */
 export function normalizeCommandForRouting(rawCommand: string): string {
   let cmd = rawCommand.trim();
@@ -135,10 +135,10 @@ function matchChatIntent(cmd: string, original: string): IntentMatch | null {
   if (/^(?:who\s+are\s+you|tum\s+kaun\s+ho|aap\s+kaun\s+hain|तुम\s+कौन\s+हो|आप\s+कौन\s+हैं)$/i.test(lower)) {
     return chatReply(
       isHi
-        ? 'मैं साथी हूँ, आपका डेस्कटॉप और वॉइस सहायक।'
+        ? 'मैं ज़िप हूँ, आपका डेस्कटॉप और वॉइस सहायक।'
         : isHinglish
-          ? 'Main Saathi hoon, aapka voice desktop assistant.'
-          : "I'm Saathi, your voice desktop assistant.",
+          ? 'Main Zyp hoon, aapka voice desktop assistant.'
+          : "I'm Zyp, your voice desktop assistant.",
       original,
     );
   }
@@ -159,18 +159,18 @@ export function matchRuleIntent(rawCommand: string): IntentMatch | null {
   if (chatMatch) return chatMatch;
 
   // --- Self-app UI intents (never launch external OS app "dashboard") ---
-  if (/^(?:open\s+(?:saathi\s+)?dashboard|show\s+(?:saathi\s+)?dashboard|saathi\s+dashboard|dashboard\s+kholo|dashboard\s+dikhao|डैशबोर्ड\s+खोलो)$/i.test(lower)) {
+  if (/^(?:open\s+(?:zyp\s+)?dashboard|show\s+(?:zyp\s+)?dashboard|zyp\s+dashboard|dashboard\s+kholo|dashboard\s+dikhao|डैशबोर्ड\s+खोलो)$/i.test(lower)) {
     return {
       kind: 'tool',
-      intentName: 'open_saathi_dashboard',
-      tool: { name: 'finish', args: { summary: 'Opening Saathi Dashboard.', success: true } },
+      intentName: 'open_zyp_dashboard',
+      tool: { name: 'finish', args: { summary: 'Opening Zyp Dashboard.', success: true } },
       source: 'rules',
     };
   }
   if (/^(?:hide\s+(?:the\s+)?(?:floating\s+)?(?:bar|widget|orb)|bar\s+chhupao|widget\s+band\s+karo)$/i.test(lower)) {
     return {
       kind: 'tool',
-      intentName: 'hide_saathi_bar',
+      intentName: 'hide_zyp_bar',
       tool: { name: 'finish', args: { summary: 'Hiding floating bar.', success: true } },
       source: 'rules',
     };
@@ -547,16 +547,16 @@ export async function classifyIntentWithRouter(
         {
           role: 'system',
           content: [
-            'You are the decision router for Saathi, a Windows desktop voice assistant (English/Hindi/Hinglish).',
+            'You are the decision router for Zyp, a Windows desktop voice assistant (English/Hindi/Hinglish).',
             'Choose ONE route and return JSON only (no markdown fences):',
             '1) Single fast tool (NO screen clicking needed): {"action":"tool","useVision":false,"intentName":"<tool>","tool":{"name":"<tool>","args":{...}}}',
             '2) Casual remark, greeting, compliment, question, or non-command (do NOT touch the desktop!): {"action":"chat","useVision":false,"intentName":"chat","reply":"<1 concise sentence in user language/script>"}',
             '3) Multi-step UI task requiring seeing the screen and clicking/typing/installing: {"action":"vision","useVision":true}',
-            'Allowed fast tools: open_app, close_app, close_window, minimize_window, maximize_window, restore_window, snap_window, show_desktop, switch_window, list_windows, list_running_apps, scroll, new_tab, close_tab, next_tab, prev_tab, reload_tab, browser_back, browser_forward, focus_address_bar, web_search, youtube_search_play, volume_up, volume_down, volume_set, volume_mute, media_control, brightness_set, open_settings, open_folder, set_timer, lock_screen, sleep_pc, read_clipboard, screenshot, open_saathi_dashboard, hide_saathi_bar.',
+            'Allowed fast tools: open_app, close_app, close_window, minimize_window, maximize_window, restore_window, snap_window, show_desktop, switch_window, list_windows, list_running_apps, scroll, new_tab, close_tab, next_tab, prev_tab, reload_tab, browser_back, browser_forward, focus_address_bar, web_search, youtube_search_play, volume_up, volume_down, volume_set, volume_mute, media_control, brightness_set, open_settings, open_folder, set_timer, lock_screen, sleep_pc, read_clipboard, screenshot, open_zyp_dashboard, hide_zyp_bar.',
             'Critical rules:',
             '- Close/stop verbs ("close", "quit", "band karo", "ban karo", "बंद", "बन") -> close_app/close_tab. NEVER map them to open_app or web_search.',
             '- Website requests ("X official website", "X ki website") -> web_search with a clean short query. NEVER open_app.',
-            '- "open dashboard" / "saathi dashboard" -> open_saathi_dashboard. NEVER open_app.',
+            '- "open dashboard" / "zyp dashboard" -> open_zyp_dashboard. NEVER open_app.',
             '- Scroll requests ("scroll down", "स्क्रोल करो", "thoda neeche") -> scroll.',
             '- Remarks/small-talk ("Amazing.", "I am not too close.", "Good evening") -> action:"chat" (do NOT click or open anything).',
             '- Multi-step browser goals ("Google me jakar ... click karo aur login open karo") -> action:"vision".',
@@ -592,21 +592,21 @@ export async function classifyIntentWithRouter(
 
     if (!data.tool) return null;
 
-    // Handle Saathi's own UI actions cleanly even when selected by LLM
-    if (data.intentName === 'open_saathi_dashboard' || data.tool.name === 'open_saathi_dashboard') {
+    // Handle Zyp's own UI actions cleanly even when selected by LLM
+    if (data.intentName === 'open_zyp_dashboard' || data.tool.name === 'open_zyp_dashboard') {
       return {
         kind: 'tool',
-        intentName: 'open_saathi_dashboard',
-        tool: { name: 'finish', args: { summary: 'Opening Saathi Dashboard.', success: true } },
+        intentName: 'open_zyp_dashboard',
+        tool: { name: 'finish', args: { summary: 'Opening Zyp Dashboard.', success: true } },
         source: 'llm',
         providerId: res.providerId,
         modelId: res.model,
       };
     }
-    if (data.intentName === 'hide_saathi_bar' || data.tool.name === 'hide_saathi_bar') {
+    if (data.intentName === 'hide_zyp_bar' || data.tool.name === 'hide_zyp_bar') {
       return {
         kind: 'tool',
-        intentName: 'hide_saathi_bar',
+        intentName: 'hide_zyp_bar',
         tool: { name: 'finish', args: { summary: 'Hiding floating bar.', success: true } },
         source: 'llm',
         providerId: res.providerId,
@@ -626,15 +626,15 @@ export async function classifyIntentWithRouter(
     if (!validatedTool.success) {
       return null;
     }
-    // Remap open_app("dashboard") to Saathi's internal dashboard window
+    // Remap open_app("dashboard") to Zyp's internal dashboard window
     if (
       validatedTool.data.name === 'open_app' &&
-      /^(?:saathi\s+)?dashboard$/i.test(validatedTool.data.args.name.trim())
+      /^(?:zyp\s+)?dashboard$/i.test(validatedTool.data.args.name.trim())
     ) {
       return {
         kind: 'tool',
-        intentName: 'open_saathi_dashboard',
-        tool: { name: 'finish', args: { summary: 'Opening Saathi Dashboard.', success: true } },
+        intentName: 'open_zyp_dashboard',
+        tool: { name: 'finish', args: { summary: 'Opening Zyp Dashboard.', success: true } },
         source: 'llm',
         providerId: res.providerId,
         modelId: res.model,

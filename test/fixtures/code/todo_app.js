@@ -12,5 +12,5 @@ export function formatTasks(tasks) {
     .join('\n');
 }
 
-const demo = completeTask(addTask(addTask([], 'Read docs'), 'Ship Saathi'), 1);
+const demo = completeTask(addTask(addTask([], 'Read docs'), 'Ship Zyp'), 1);
 console.log(formatTasks(demo));

@@ -115,7 +115,7 @@ describe('Phase F Local-first Memory', () => {
   });
 
   it('persists encrypted backup, supports roundtrip restore, deleteAll, and Drive stub', async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'saathi-mem-'));
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'zyp-mem-'));
     const fp = path.join(dir, 'memory.json');
     try {
       const mem = new LocalMemoryService(fp, { enabled: true });

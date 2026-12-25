@@ -55,7 +55,7 @@ export function getDefaultApprovedFolders(): string[] {
     path.join(home, 'Desktop'),
     path.join(home, 'Documents'),
     path.join(home, 'Downloads'),
-    path.join(home, 'Documents', 'Saathi', 'scratch'),
+    path.join(home, 'Documents', 'Zyp', 'scratch'),
   ];
   return candidates;
 }
@@ -344,7 +344,7 @@ export class WorkspaceHub {
   async runResearch(req: ResearchRequest): Promise<ResearchResultView> {
     const defaultDir = path.join(
       this.getApprovedFolders()[0] ?? os.tmpdir(),
-      'Saathi',
+      'Zyp',
       'research',
       req.topic.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'deck',
     );
@@ -463,8 +463,8 @@ export class WorkspaceHub {
     headers: string[];
     rows: Array<Array<string | number | { value: string | number; formula?: string }>>;
   }) {
-    const safeName = path.basename(req.fileName.replace(/\.xlsx$/i, '')) || 'saathi-table';
-    const outPath = path.join(this.getApprovedFolders()[0] ?? os.tmpdir(), 'Saathi', `${safeName}.xlsx`);
+    const safeName = path.basename(req.fileName.replace(/\.xlsx$/i, '')) || 'zyp-table';
+    const outPath = path.join(this.getApprovedFolders()[0] ?? os.tmpdir(), 'Zyp', `${safeName}.xlsx`);
     const created = createXlsxWorkbook({
       outputPath: outPath,
       sheetName: req.sheetName,

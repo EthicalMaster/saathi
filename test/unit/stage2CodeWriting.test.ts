@@ -14,7 +14,7 @@ import { buildPowerShellWriteClipboardScript } from '../../src/main/desktop/real
 
 const dirs: string[] = [];
 function makeTmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-s2-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-s2-'));
   dirs.push(d);
   return d;
 }

@@ -26,7 +26,7 @@ async function main(): Promise<void> {
   await driver.wait(1200);
 
   console.log('4. Typing harmless verification message...');
-  const typeRes = await driver.type('Saathi smoke test OK - नमस्ते!');
+  const typeRes = await driver.type('Zyp smoke test OK - नमस्ते!');
   console.log(`   ${typeRes.message}`);
 
   console.log('5. Done! Close Notepad manually without saving.');

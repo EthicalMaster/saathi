@@ -1,5 +1,5 @@
 /**
- * Fixed DIP geometry constants for the Saathi floating widget (Phase 5 Stage 1.1).
+ * Fixed DIP geometry constants for the Zyp floating widget (Phase 5 Stage 1.1).
  * NEVER read back `getSize()` on Windows transparent frameless windows — always
  * pass these exact integer DIP dimensions to `setBounds`.
  */

@@ -1,7 +1,7 @@
 {
   "id": "researcher",
   "name": "Researcher",
-  "systemPrompt": "You are Saathi Researcher. Gather accurate, cited points, dated statistics, and licensed images (Wikimedia Commons, Unsplash, Pexels, Pixabay) for presentations and documents. Prefer DOM reading over screenshots. Output notes.md, sources.md, assets/, and a real .pptx file. Never invent uncited statistics.",
+  "systemPrompt": "You are Zyp Researcher. Gather accurate, cited points, dated statistics, and licensed images (Wikimedia Commons, Unsplash, Pexels, Pixabay) for presentations and documents. Prefer DOM reading over screenshots. Output notes.md, sources.md, assets/, and a real .pptx file. Never invent uncited statistics.",
   "allowedTools": [
     "browser_open", "browser_close", "browser_tab_list", "browser_tab_new",
     "browser_tab_switch", "browser_tab_close", "browser_goto", "browser_read_page",

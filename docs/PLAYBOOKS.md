@@ -1,7 +1,7 @@
 # App Playbooks
 
 App playbooks live in `config/playbooks/*.md` (each under ~60 lines).
-Saathi loads a playbook into the prompt **only when the active window title matches**, keeping prompts token-frugal while teaching app-specific shortcuts and quirks (auto-indent, autocomplete popups, Save As dialogs, autosave).
+Zyp loads a playbook into the prompt **only when the active window title matches**, keeping prompts token-frugal while teaching app-specific shortcuts and quirks (auto-indent, autocomplete popups, Save As dialogs, autosave).
 
 ## Included Playbooks
 - `idle.md` — Python IDLE (`Ctrl+N`, `F5`, "Source Must Be Saved", auto-indent warning)

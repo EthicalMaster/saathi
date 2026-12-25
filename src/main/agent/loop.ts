@@ -207,24 +207,24 @@ export class AgentLoop {
             return makeSummary('completed', replyText, verdict, 0);
           }
 
-          // Internal Saathi UI actions (never invoke OS open_app("dashboard"))
+          // Internal Zyp UI actions (never invoke OS open_app("dashboard"))
           if (
-            matched.intentName === 'open_saathi_dashboard' ||
-            matched.intentName === 'hide_saathi_bar' ||
-            matched.intentName === 'show_saathi_bar'
+            matched.intentName === 'open_zyp_dashboard' ||
+            matched.intentName === 'hide_zyp_bar' ||
+            matched.intentName === 'show_zyp_bar'
           ) {
             const uiAct =
-              matched.intentName === 'open_saathi_dashboard'
+              matched.intentName === 'open_zyp_dashboard'
                 ? 'open_dashboard'
-                : matched.intentName === 'hide_saathi_bar'
+                : matched.intentName === 'hide_zyp_bar'
                   ? 'hide_bar'
                   : 'show_bar';
             const uiRes = this.deps.onUiAction
               ? this.deps.onUiAction(uiAct)
-              : { ok: true, message: uiAct === 'open_dashboard' ? 'Opened Saathi Dashboard.' : 'Updated floating bar.' };
+              : { ok: true, message: uiAct === 'open_dashboard' ? 'Opened Zyp Dashboard.' : 'Updated floating bar.' };
             steps = 1;
             recordStep(matched.intentName, uiRes.ok, uiRes.message);
-            const verdict = uiRes.ok ? 'Done (Saathi UI)' : 'Failed (Saathi UI)';
+            const verdict = uiRes.ok ? 'Done (Zyp UI)' : 'Failed (Zyp UI)';
             this.emit({
               phase: uiRes.ok ? 'done' : 'error',
               message: `${verdict}: ${uiRes.message}`,

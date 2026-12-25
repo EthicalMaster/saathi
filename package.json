@@ -1,10 +1,10 @@
 {
-  "name": "saathi",
+  "name": "zyp",
   "version": "0.1.0",
   "description": "Hands-free voice desktop assistant for Windows and macOS with multi-provider fallback chains and safety rails",
   "main": "dist-electron/main/index.js",
   "type": "commonjs",
-  "author": "Saathi Contributors",
+  "author": "Zyp Contributors",
   "license": "MIT",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -73,8 +73,8 @@
     "vitest": "3.0.8"
   },
   "build": {
-    "appId": "com.saathi.desktop",
-    "productName": "Saathi",
+    "appId": "com.zyp.desktop",
+    "productName": "Zyp",
     "directories": {
       "output": "release"
     },
@@ -102,8 +102,8 @@
       ],
       "category": "public.app-category.productivity",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Saathi needs microphone access for voice commands.",
-        "NSScreenCaptureUsageDescription": "Saathi needs screen recording access to see and control your desktop."
+        "NSMicrophoneUsageDescription": "Zyp needs microphone access for voice commands.",
+        "NSScreenCaptureUsageDescription": "Zyp needs screen recording access to see and control your desktop."
       }
     }
   },

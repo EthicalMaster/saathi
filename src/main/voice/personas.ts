@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { normalizeTextForSpeech } from './indianVoice';
 
-export type VoicePersonaId = 'saathi-pro' | 'saathi-warm' | 'saathi-crisp';
+export type VoicePersonaId = 'zyp-pro' | 'zyp-warm' | 'zyp-crisp';
 export type SpeechLang = 'hi' | 'hinglish' | 'en';
 
 export interface VoicePersona {
@@ -19,9 +19,9 @@ export interface VoicePersona {
 }
 
 export const VOICE_PERSONAS: Record<VoicePersonaId, VoicePersona> = {
-  'saathi-pro': {
-    id: 'saathi-pro',
-    label: 'Saathi Pro',
+  'zyp-pro': {
+    id: 'zyp-pro',
+    label: 'Zyp Pro',
     description: 'Calm, confident, composed assistant (male)',
     geminiVoice: 'Charon',
     rate: 1.0,
@@ -34,9 +34,9 @@ export const VOICE_PERSONAS: Record<VoicePersonaId, VoicePersona> = {
       en: 'Speak in clear, composed, calm Indian English like a trusted professional assistant.',
     },
   },
-  'saathi-warm': {
-    id: 'saathi-warm',
-    label: 'Saathi Warm',
+  'zyp-warm': {
+    id: 'zyp-warm',
+    label: 'Zyp Warm',
     description: 'Warm, approachable, natural assistant (female)',
     geminiVoice: 'Kore',
     rate: 1.0,
@@ -49,9 +49,9 @@ export const VOICE_PERSONAS: Record<VoicePersonaId, VoicePersona> = {
       en: 'Speak in warm, clear, natural Indian English with soft conversational pacing.',
     },
   },
-  'saathi-crisp': {
-    id: 'saathi-crisp',
-    label: 'Saathi Crisp',
+  'zyp-crisp': {
+    id: 'zyp-crisp',
+    label: 'Zyp Crisp',
     description: 'Brisk, neutral, concise delivery',
     geminiVoice: 'Puck',
     rate: 1.08,

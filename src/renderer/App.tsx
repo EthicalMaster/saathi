@@ -12,12 +12,12 @@ export function isRunningInElectron(): boolean {
 }
 
 export function App(): JSX.Element {
-  const hasBridge = typeof window !== 'undefined' && Boolean(window.saathi);
+  const hasBridge = typeof window !== 'undefined' && Boolean(window.zyp);
   const inElectron = isRunningInElectron();
 
   const api = useMemo(() => {
-    if (typeof window !== 'undefined' && window.saathi) {
-      return window.saathi;
+    if (typeof window !== 'undefined' && window.zyp) {
+      return window.zyp;
     }
     if (inElectron) {
       return null;
@@ -42,7 +42,7 @@ export function App(): JSX.Element {
       <main className="bridge-error-screen" role="alert">
         <h1>{BRAND.name}: Electron Preload Bridge Missing</h1>
         <p>
-          The app is running inside Electron, but <code>window.saathi</code> was not exposed by the
+          The app is running inside Electron, but <code>window.zyp</code> was not exposed by the
           preload script. Refusing to fall back to preview mode.
         </p>
         <p>

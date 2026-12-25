@@ -234,8 +234,8 @@ export async function writeBufferIdempotent(opts: SafePasteOptions): Promise<Saf
 
   // Stage 2.4 Fallback: write to approved scratch folder and open in app
   const scratchDir =
-    opts.approvedScratchDir ?? path.join(os.homedir(), 'Documents', 'Saathi', 'scratch');
-  const fileName = (opts.filenameHint ?? `saathi_${Date.now()}.py`).replace(/[^a-zA-Z0-9._-]/g, '_');
+    opts.approvedScratchDir ?? path.join(os.homedir(), 'Documents', 'Zyp', 'scratch');
+  const fileName = (opts.filenameHint ?? `zyp_${Date.now()}.py`).replace(/[^a-zA-Z0-9._-]/g, '_');
   const fallbackFilePath = path.join(scratchDir, fileName);
 
   if (!isPathInsideApprovedFolders(fallbackFilePath, [scratchDir])) {

@@ -30,7 +30,7 @@ async function main(): Promise<void> {
   }
 
   const all = tracker.getAllStats();
-  console.log('Saathi Latency Benchmark');
+  console.log('Zyp Latency Benchmark');
   console.log('========================');
   console.log(`Instant ack ("${ack}"): ${ackMs.toFixed(2)} ms (budget <= ${LATENCY_BUDGETS_MS.ackMs} ms)`);
   for (const [stage, s] of Object.entries(all)) {

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC_CHANNELS, type SaathiApi } from '../shared/ipc';
+import { IPC_CHANNELS, type ZypApi } from '../shared/ipc';
 import type { AppConfig } from '../shared/schemas';
 import type {
   AgentStatusEvent,
@@ -8,7 +8,7 @@ import type {
   VoiceUsedInfo,
 } from '../shared/types';
 
-const api: SaathiApi = {
+const api: ZypApi = {
   ping: () => ipcRenderer.invoke(IPC_CHANNELS.APP_PING),
   runSelfCheck: () => ipcRenderer.invoke(IPC_CHANNELS.APP_SELF_CHECK),
   getConfig: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET),
@@ -204,4 +204,4 @@ const api: SaathiApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('saathi', api);
+contextBridge.exposeInMainWorld('zyp', api);

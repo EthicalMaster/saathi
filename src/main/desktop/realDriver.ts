@@ -146,8 +146,8 @@ export class RealDesktopDriver implements DesktopDriver {
         Add-Type -TypeDefinition '
           using System;
           using System.Runtime.InteropServices;
-          public class SaathiWin { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); }'
-        $hwnd = [SaathiWin]::GetForegroundWindow()
+          public class ZypWin { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); }'
+        $hwnd = [ZypWin]::GetForegroundWindow()
         if ($hwnd -eq [IntPtr]::Zero) { '[]'; exit 0 }
         $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
         $cond = [System.Windows.Automation.Condition]::TrueCondition
@@ -236,12 +236,12 @@ export class RealDesktopDriver implements DesktopDriver {
       await this.runPowerShell(`
         Add-Type -TypeDefinition '
           using System.Runtime.InteropServices;
-          public class SaathiMouse {
+          public class ZypMouse {
             [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, int cButtons, uint dwExtraInfo);
           }'
         for ($i = 0; $i -lt ${clicks}; $i++) {
-          [SaathiMouse]::mouse_event(${downFlag}, 0, 0, 0, 0)
-          [SaathiMouse]::mouse_event(${upFlag}, 0, 0, 0, 0)
+          [ZypMouse]::mouse_event(${downFlag}, 0, 0, 0, 0)
+          [ZypMouse]::mouse_event(${upFlag}, 0, 0, 0, 0)
           Start-Sleep -Milliseconds 40
         }
       `);
@@ -271,14 +271,14 @@ export class RealDesktopDriver implements DesktopDriver {
         Add-Type -AssemblyName System.Windows.Forms
         Add-Type -TypeDefinition '
           using System.Runtime.InteropServices;
-          public class SaathiDrag {
+          public class ZypDrag {
             [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, int cButtons, uint dwExtraInfo);
           }'
-        [SaathiDrag]::mouse_event(0x0002, 0, 0, 0, 0)
+        [ZypDrag]::mouse_event(0x0002, 0, 0, 0, 0)
         Start-Sleep -Milliseconds 60
         [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(${end.x}, ${end.y})
         Start-Sleep -Milliseconds 60
-        [SaathiDrag]::mouse_event(0x0004, 0, 0, 0, 0)
+        [ZypDrag]::mouse_event(0x0004, 0, 0, 0, 0)
       `);
       return { ok: true, message: `Dragged to (${end.x}, ${end.y})` };
     }
@@ -348,10 +348,10 @@ export class RealDesktopDriver implements DesktopDriver {
       await this.runPowerShell(`
         Add-Type -TypeDefinition '
           using System.Runtime.InteropServices;
-          public class SaathiScroll {
+          public class ZypScroll {
             [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, int cButtons, uint dwExtraInfo);
           }'
-        [SaathiScroll]::mouse_event(0x0800, 0, 0, ${wheelDelta}, 0)
+        [ZypScroll]::mouse_event(0x0800, 0, 0, ${wheelDelta}, 0)
       `);
       return { ok: true, message: `Scrolled ${direction} by ${amount}` };
     }
@@ -395,15 +395,15 @@ export class RealDesktopDriver implements DesktopDriver {
         Add-Type -TypeDefinition '
           using System;
           using System.Runtime.InteropServices;
-          public class SaathiFocus {
+          public class ZypFocus {
             [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
             [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
             [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
           }'
         $p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${safe}*' -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
         if ($p) {
-          if ([SaathiFocus]::IsIconic($p.MainWindowHandle)) { [void][SaathiFocus]::ShowWindow($p.MainWindowHandle, 9) }
-          [void][SaathiFocus]::SetForegroundWindow($p.MainWindowHandle)
+          if ([ZypFocus]::IsIconic($p.MainWindowHandle)) { [void][ZypFocus]::ShowWindow($p.MainWindowHandle, 9) }
+          [void][ZypFocus]::SetForegroundWindow($p.MainWindowHandle)
           "OK:" + $p.MainWindowTitle
         } else {
           $ws = New-Object -ComObject WScript.Shell
@@ -431,7 +431,7 @@ export class RealDesktopDriver implements DesktopDriver {
       Add-Type -TypeDefinition '
         using System;
         using System.Runtime.InteropServices;
-        public class SaathiClose {
+        public class ZypClose {
           [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
           [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
         }'
@@ -451,7 +451,7 @@ export class RealDesktopDriver implements DesktopDriver {
       $closedTitles = @()
       foreach ($t in $targets) {
         $closedTitles += $t.MainWindowTitle
-        [void][SaathiClose]::PostMessage($t.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+        [void][ZypClose]::PostMessage($t.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
       }
       Start-Sleep -Milliseconds 650
       $stillOpen = @($targets | Where-Object {
@@ -488,20 +488,20 @@ export class RealDesktopDriver implements DesktopDriver {
           using System;
           using System.Text;
           using System.Runtime.InteropServices;
-          public class SaathiCloseActive {
+          public class ZypCloseActive {
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
             [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
             [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
             [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
           }'
-        $hwnd = [SaathiCloseActive]::GetForegroundWindow()
+        $hwnd = [ZypCloseActive]::GetForegroundWindow()
         if ($hwnd -eq [IntPtr]::Zero) { 'NONE'; exit 0 }
         $sb = New-Object System.Text.StringBuilder 256
-        [void][SaathiCloseActive]::GetWindowText($hwnd, $sb, 256)
+        [void][ZypCloseActive]::GetWindowText($hwnd, $sb, 256)
         $title = $sb.ToString()
-        [void][SaathiCloseActive]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+        [void][ZypCloseActive]::PostMessage($hwnd, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
         Start-Sleep -Milliseconds 650
-        if ([SaathiCloseActive]::IsWindow($hwnd)) {
+        if ([ZypCloseActive]::IsWindow($hwnd)) {
           'UNSAVED:' + $title
         } else {
           'CLOSED:' + $title
@@ -568,7 +568,7 @@ export class RealDesktopDriver implements DesktopDriver {
       Add-Type -TypeDefinition '
         using System;
         using System.Runtime.InteropServices;
-        public class SaathiWinState {
+        public class ZypWinState {
           [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
           [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         }'
@@ -577,9 +577,9 @@ export class RealDesktopDriver implements DesktopDriver {
         $p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${safe}*' -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
         if ($p) { $hwnd = $p.MainWindowHandle }
       } else {
-        $hwnd = [SaathiWinState]::GetForegroundWindow()
+        $hwnd = [ZypWinState]::GetForegroundWindow()
       }
-      if ($hwnd -eq [IntPtr]::Zero) { 'NONE' } else { [void][SaathiWinState]::ShowWindow($hwnd, ${cmdShow}); 'OK' }
+      if ($hwnd -eq [IntPtr]::Zero) { 'NONE' } else { [void][ZypWinState]::ShowWindow($hwnd, ${cmdShow}); 'OK' }
     `);
     return out === 'OK'
       ? { ok: true, message: `${label}${title ? ` "${title}"` : ' active window'}` }
@@ -610,14 +610,14 @@ export class RealDesktopDriver implements DesktopDriver {
     await this.runPowerShell(`
       Add-Type -TypeDefinition '
         using System.Runtime.InteropServices;
-        public class SaathiKeys {
+        public class ZypKeys {
           [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo);
         }'
-      [SaathiKeys]::keybd_event(0x5B, 0, 0, 0)
-      [SaathiKeys]::keybd_event(${vk}, 0, 0, 0)
+      [ZypKeys]::keybd_event(0x5B, 0, 0, 0)
+      [ZypKeys]::keybd_event(${vk}, 0, 0, 0)
       Start-Sleep -Milliseconds 40
-      [SaathiKeys]::keybd_event(${vk}, 0, 2, 0)
-      [SaathiKeys]::keybd_event(0x5B, 0, 2, 0)
+      [ZypKeys]::keybd_event(${vk}, 0, 2, 0)
+      [ZypKeys]::keybd_event(0x5B, 0, 2, 0)
     `);
     return { ok: true, message: `Snapped ${title ? `"${title}"` : 'active window'} to ${side}` };
   }
@@ -693,14 +693,14 @@ export class RealDesktopDriver implements DesktopDriver {
           Add-Type -TypeDefinition '
             using System;
             using System.Runtime.InteropServices;
-            public class SaathiWinInfo {
+            public class ZypWinInfo {
               [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
               [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
               [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
             }'
-          $fg = [SaathiWinInfo]::GetForegroundWindow()
+          $fg = [ZypWinInfo]::GetForegroundWindow()
           Get-Process | Where-Object { $_.MainWindowTitle -ne '' -and $_.MainWindowHandle -ne [IntPtr]::Zero } |
-            Select-Object @{n='id';e={[string]$_.Id}}, @{n='title';e={$_.MainWindowTitle}}, @{n='processName';e={$_.ProcessName}}, @{n='hwnd';e={[string]$_.MainWindowHandle}}, @{n='isActive';e={$_.MainWindowHandle -eq $fg}}, @{n='state';e={ if ([SaathiWinInfo]::IsIconic($_.MainWindowHandle)) { 'minimized' } elseif ([SaathiWinInfo]::IsZoomed($_.MainWindowHandle)) { 'maximized' } else { 'normal' } }} |
+            Select-Object @{n='id';e={[string]$_.Id}}, @{n='title';e={$_.MainWindowTitle}}, @{n='processName';e={$_.ProcessName}}, @{n='hwnd';e={[string]$_.MainWindowHandle}}, @{n='isActive';e={$_.MainWindowHandle -eq $fg}}, @{n='state';e={ if ([ZypWinInfo]::IsIconic($_.MainWindowHandle)) { 'minimized' } elseif ([ZypWinInfo]::IsZoomed($_.MainWindowHandle)) { 'maximized' } else { 'normal' } }} |
             ConvertTo-Json -Compress
         `);
         if (!out) return [];
@@ -738,13 +738,13 @@ export class RealDesktopDriver implements DesktopDriver {
     await this.runPowerShell(`
       Add-Type -TypeDefinition '
         using System.Runtime.InteropServices;
-        public class SaathiVk {
+        public class ZypVk {
           [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, uint dwExtraInfo);
         }'
       for ($i = 0; $i -lt ${count}; $i++) {
-        [SaathiVk]::keybd_event(${vkHex}, 0, 0, 0)
+        [ZypVk]::keybd_event(${vkHex}, 0, 0, 0)
         Start-Sleep -Milliseconds 15
-        [SaathiVk]::keybd_event(${vkHex}, 0, 2, 0)
+        [ZypVk]::keybd_event(${vkHex}, 0, 2, 0)
         Start-Sleep -Milliseconds 15
       }
     `);

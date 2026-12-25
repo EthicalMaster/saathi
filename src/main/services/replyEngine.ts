@@ -102,7 +102,7 @@ export const RECOVERY_BY_CLASS: Record<FailureClass, RecoveryPlan> = {
     actionId: 'retry',
   },
   browser_crash: {
-    steps: ['Reopen persistent Saathi profile', 'Restore last URL'],
+    steps: ['Reopen persistent Zyp profile', 'Restore last URL'],
     actionLabel: 'Retry',
     actionId: 'retry',
   },

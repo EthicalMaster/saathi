@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Sparkles, Square, Volume2 } from 'lucide-react';
-import type { SaathiApi } from '@shared/ipc';
+import type { ZypApi } from '@shared/ipc';
 import type { AppConfig } from '@shared/schemas';
 import type { AudioSegmentDiagnostic, VoiceUsedInfo, WakeStatus } from '@shared/types';
 import { VOICE_TEST_COMMANDS } from '@shared/voiceTestSet';
 
 const PERSONAS = [
-  { id: 'saathi-pro', label: 'Saathi Pro', desc: 'Calm, composed, confident (male)' },
-  { id: 'saathi-warm', label: 'Saathi Warm', desc: 'Warm, approachable, natural (female)' },
-  { id: 'saathi-crisp', label: 'Saathi Crisp', desc: 'Brisk, clear, concise' },
+  { id: 'zyp-pro', label: 'Zyp Pro', desc: 'Calm, composed, confident (male)' },
+  { id: 'zyp-warm', label: 'Zyp Warm', desc: 'Warm, approachable, natural (female)' },
+  { id: 'zyp-crisp', label: 'Zyp Crisp', desc: 'Brisk, clear, concise' },
 ] as const;
 
 const SAMPLES = {
-  hi: 'नमस्ते, मैं साथी हूँ। आज मैं आपकी क्या मदद करूँ?',
-  hinglish: 'Theek hai, main Saathi hoon. Bataiye aaj kya karna hai?',
-  en: 'Good evening, I am Saathi. How can I help you today?',
+  hi: 'नमस्ते, मैं ज़िप हूँ। आज मैं आपकी क्या मदद करूँ?',
+  hinglish: 'Theek hai, main Zyp hoon. Bataiye aaj kya karna hai?',
+  en: 'Good evening, I am Zyp. How can I help you today?',
 } as const;
 
 export function VoiceLab({
@@ -24,7 +24,7 @@ export function VoiceLab({
   onConfigUpdate,
   onNotify,
 }: {
-  api: SaathiApi;
+  api: ZypApi;
   config: AppConfig;
   wakeStatus: WakeStatus | null;
   onConfigUpdate: (cfg: AppConfig) => void;
@@ -153,7 +153,7 @@ export function VoiceLab({
       .updateConfig({
         voice: {
           ...config.voice,
-          persona: 'saathi-pro',
+          persona: 'zyp-pro',
           ttsEngine: 'auto',
           ttsModel: 'gemini-3.8-flash-lite-tts',
         },
@@ -172,7 +172,7 @@ export function VoiceLab({
             <h3>Voice</h3>
             <p className="muted">
               Mode: <strong>{config.voice.interactionMode === 'handsfree' ? 'Hands-free' : config.voice.interactionMode === 'hold' ? 'Hold' : 'Tap'}</strong> · Persona:{' '}
-              <strong>{PERSONAS.find((p) => p.id === config.voice.persona)?.label ?? 'Saathi Pro'}</strong>
+              <strong>{PERSONAS.find((p) => p.id === config.voice.persona)?.label ?? 'Zyp Pro'}</strong>
               {wakeStatus?.activeEngine !== 'vosk' ? ' · Hands-free wake model optional' : ''}
             </p>
           </div>

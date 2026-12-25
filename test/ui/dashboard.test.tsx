@@ -14,7 +14,7 @@ describe('Dashboard UI (Phase 5 Minimal 5-Item Layout)', () => {
         onStatusChange={vi.fn()}
       />,
     );
-    expect(screen.getByText('Saathi')).toBeInTheDocument();
+    expect(screen.getByText('Zyp')).toBeInTheDocument();
     const navItems = container.querySelectorAll('nav.nav-list .nav-item');
     expect(navItems.length).toBe(5);
     navItems.forEach((btn) => expect(btn.textContent?.trim().length).toBeGreaterThan(0));
@@ -90,7 +90,7 @@ describe('Dashboard UI (Phase 5 Minimal 5-Item Layout)', () => {
         onStatusChange={vi.fn()}
       />,
     );
-    const orb = screen.getByRole('button', { name: /Saathi orb/i });
+    const orb = screen.getByRole('button', { name: /Zyp orb/i });
     fireEvent.doubleClick(orb);
     const input = await screen.findByLabelText('Command input');
     fireEvent.change(input, { target: { value: 'YouTube kholo' } });

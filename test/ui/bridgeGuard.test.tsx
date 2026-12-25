@@ -14,12 +14,12 @@ function setUserAgent(value: string): void {
 
 afterEach(() => {
   setUserAgent(originalUA);
-  delete window.saathi;
+  delete window.zyp;
 });
 
 describe('Preload bridge guard', () => {
-  it('shows blocking red error banner when inside Electron and window.saathi is missing', () => {
-    delete window.saathi;
+  it('shows blocking red error banner when inside Electron and window.zyp is missing', () => {
+    delete window.zyp;
     setUserAgent('Mozilla/5.0 Electron/35.0.0 Safari/537.36');
     render(<App />);
     expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -28,15 +28,15 @@ describe('Preload bridge guard', () => {
   });
 
   it('labels browser fallback as "BROWSER PREVIEW - NOT CONNECTED" when outside Electron', () => {
-    delete window.saathi;
+    delete window.zyp;
     setUserAgent('Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36');
     render(<App />);
     expect(screen.getByText('BROWSER PREVIEW - NOT CONNECTED')).toBeInTheDocument();
     expect(screen.queryByText(/Electron Preload Bridge Missing/i)).not.toBeInTheDocument();
   });
 
-  it('renders normally without banners when window.saathi bridge is present', () => {
-    window.saathi = createBrowserFallbackApi();
+  it('renders normally without banners when window.zyp bridge is present', () => {
+    window.zyp = createBrowserFallbackApi();
     setUserAgent('Mozilla/5.0 Electron/35.0.0 Safari/537.36');
     render(<App />);
     expect(screen.queryByText(/Electron Preload Bridge Missing/i)).not.toBeInTheDocument();

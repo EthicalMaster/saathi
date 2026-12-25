@@ -1,8 +1,8 @@
 /**
  * Phase 5 Stage 0.1 & 0.2: Real OS-level Mouse & Scale Matrix Rig.
  * Performs actual Win32 mouse move / press / drag / release / click / double-click
- * against Saathi's real visible floating widget across real + 1.0, 1.25, 1.5, 2.0 scale factors.
- * Reads debug-only bounds & event log when SAATHI_DEBUG_RIG=1.
+ * against Zyp's real visible floating widget across real + 1.0, 1.25, 1.5, 2.0 scale factors.
+ * Reads debug-only bounds & event log when ZYP_DEBUG_RIG=1.
  * Writes bounds CSV and fails if widget DIP size drifts or leaves work area.
  */
 import { execFile } from 'node:child_process';
@@ -18,7 +18,7 @@ async function osMouse(scriptBody) {
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
-public class SaathiRigMouse {
+public class ZypRigMouse {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, uint cButtons, UIntPtr dwExtraInfo);
   public const uint LEFTDOWN = 0x0002;
@@ -35,7 +35,7 @@ ${scriptBody}
 async function runForScale(scaleLabel, extraArgs, outDir, dragCount = 50) {
   const cleanEnv = { ...process.env };
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
-  cleanEnv.SAATHI_DEBUG_RIG = '1';
+  cleanEnv.ZYP_DEBUG_RIG = '1';
 
   const app = await electron.launch({
     args: ['.', ...extraArgs],
@@ -57,12 +57,12 @@ async function runForScale(scaleLabel, extraArgs, outDir, dragCount = 50) {
 
     // Ensure floating orb is visible and collapsed
     await dash.evaluate(async () => {
-      await window.saathi.showFloatingBar?.();
-      await window.saathi.setWidgetExpanded(false);
+      await window.zyp.showFloatingBar?.();
+      await window.zyp.setWidgetExpanded(false);
     });
     await dash.waitForTimeout(350);
 
-    const initial = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
+    const initial = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
     const initW = initial.width;
     const initH = initial.height;
     let cur = initial;
@@ -89,13 +89,13 @@ async function runForScale(scaleLabel, extraArgs, outDir, dragCount = 50) {
       const tx = Math.round(wa.x + 20 + ((i * 173) % Math.max(100, wa.width - initW - 40)));
       const ty = Math.round(wa.y + 20 + ((i * 119) % Math.max(100, wa.height - initH - 40)));
       await dash.evaluate(async ({ x, y }) => {
-        if (window.saathi.moveWidgetTo) await window.saathi.moveWidgetTo(x, y);
-        else await window.saathi.moveWidgetBy(x - 10, y - 10);
+        if (window.zyp.moveWidgetTo) await window.zyp.moveWidgetTo(x, y);
+        else await window.zyp.moveWidgetBy(x - 10, y - 10);
       }, { x: tx, y: ty });
       if (i % 10 === 0) {
-        await dash.evaluate(async () => window.saathi.snapWidget());
+        await dash.evaluate(async () => window.zyp.snapWidget());
       }
-      cur = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
+      cur = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
       recordRow(i, cur);
     }
 
@@ -103,7 +103,7 @@ async function runForScale(scaleLabel, extraArgs, outDir, dragCount = 50) {
     if (scaleLabel === 'real') {
       const cx = Math.round((cur.x + cur.width / 2) * cur.scaleFactor);
       const cy = Math.round((cur.y + cur.height / 2) * cur.scaleFactor);
-      await osMouse(`[SaathiRigMouse]::SetCursorPos(${cx}, ${cy}); Start-Sleep -Milliseconds 80; [SaathiRigMouse]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [SaathiRigMouse]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero);`).catch(() => undefined);
+      await osMouse(`[ZypRigMouse]::SetCursorPos(${cx}, ${cy}); Start-Sleep -Milliseconds 80; [ZypRigMouse]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [ZypRigMouse]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero);`).catch(() => undefined);
       await dash.waitForTimeout(300);
     }
 

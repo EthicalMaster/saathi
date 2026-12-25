@@ -11,7 +11,7 @@ const SCALES = [1.0, 1.25, 1.5];
 async function auditScale(scale) {
   const cleanEnv = { ...process.env };
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
-  cleanEnv.SAATHI_DEBUG_RIG = '1';
+  cleanEnv.ZYP_DEBUG_RIG = '1';
 
   const app = await electron.launch({
     args: ['.', `--force-device-scale-factor=${scale}`],
@@ -34,9 +34,9 @@ async function auditScale(scale) {
 
     // Ensure Simple mode + Home active
     await dash.evaluate(async () => {
-      const cfg = await window.saathi.getConfig();
+      const cfg = await window.zyp.getConfig();
       if (cfg.advancedMode) {
-        await window.saathi.updateConfig({ advancedMode: false });
+        await window.zyp.updateConfig({ advancedMode: false });
       }
     });
     await dash.waitForTimeout(250);

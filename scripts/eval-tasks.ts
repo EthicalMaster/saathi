@@ -11,7 +11,7 @@ interface EvalTask {
   check: () => boolean;
 }
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-eval-tasks-'));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-eval-tasks-'));
 
 const cases: EvalTask[] = [
   // Operator (5)
@@ -80,7 +80,7 @@ for (const c of cases) {
   byProfile.set(c.expectedProfile, stat);
 }
 
-console.log(`=== Saathi eval:tasks (${passed}/${cases.length} executed ok) ===`);
+console.log(`=== Zyp eval:tasks (${passed}/${cases.length} executed ok) ===`);
 for (const [profile, s] of byProfile) {
   console.log(`  ${profile.padEnd(11)} ${s.ok}/${s.total} exact route+verify`);
 }

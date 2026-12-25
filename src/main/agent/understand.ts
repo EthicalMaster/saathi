@@ -169,7 +169,7 @@ export function understandByRules(
 ): TaskSpec {
   const withoutWake = rawCommand
     .trim()
-    .replace(/^(?:(?:hey|ok|okay|hi|hello|yo)\s+)?(?:saathi|साथी)(?:[,:.\s-]+|$)|^(?:ओके|हे|हैलो)\s+साथी(?:[,:.\s-]+|$)/i, '')
+    .replace(/^(?:(?:hey|ok|okay|hi|hello|yo)\s+)?(?:zyp|ज़िप)(?:[,:.\s-]+|$)|^(?:ओके|हे|हैलो)\s+ज़िप(?:[,:.\s-]+|$)/i, '')
     .trim();
   const normalized = normalizeSttNoise(withoutWake || rawCommand);
   const lower = normalized.toLowerCase();

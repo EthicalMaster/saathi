@@ -28,7 +28,7 @@ describe('Stage 4 Auto Voice Mode, Filters, Echo Gate & Stop Controls', () => {
   });
 
   it('detects highest-priority stop/barge-in phrases in English, Hindi, and Hinglish', () => {
-    for (const phrase of ['ruko', 'stop', 'chup', 'band karo', 'cancel', 'Saathi, ruko', 'रोको', 'बंद करो']) {
+    for (const phrase of ['ruko', 'stop', 'chup', 'band karo', 'cancel', 'Zyp, ruko', 'रोको', 'बंद करो']) {
       expect(isVoiceStopPhrase(phrase)).toBe(true);
     }
     expect(isVoiceStopPhrase('notepad band karo')).toBe(false);

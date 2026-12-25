@@ -88,12 +88,12 @@ async function main() {
 
   const cleanEnv = { ...process.env };
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
-  cleanEnv.SAATHI_DEBUG_RIG = '1';
-  cleanEnv.SAATHI_SAVE_AUDIO_DIR = audioDir;
+  cleanEnv.ZYP_DEBUG_RIG = '1';
+  cleanEnv.ZYP_SAVE_AUDIO_DIR = audioDir;
 
   let app;
   let originalConfig = null;
-  const scratchDir = path.join(os.homedir(), 'Documents', 'Saathi', 'scratch');
+  const scratchDir = path.join(os.homedir(), 'Documents', 'Zyp', 'scratch');
   const createdFiles = [];
 
   try {
@@ -130,10 +130,10 @@ async function main() {
     await dash.setViewportSize({ width: 1100, height: 720 });
     await dash.waitForLoadState('domcontentloaded');
     await dash.waitForTimeout(1600);
-    originalConfig = await dash.evaluate(async () => window.saathi.getConfig());
+    originalConfig = await dash.evaluate(async () => window.zyp.getConfig());
 
     // ---------------- (a) Startup ----------------
-    const ping = await dash.evaluate(async () => window.saathi.ping());
+    const ping = await dash.evaluate(async () => window.zyp.ping());
     const navCount = await dash.locator('nav.nav-list .nav-item').count();
     const homeFits = await dash.evaluate(() => document.documentElement.scrollHeight <= 722);
     await dash.screenshot({ path: path.join(outDir, 'a_startup.png'), animations: 'disabled' });
@@ -146,11 +146,11 @@ async function main() {
 
     // ---------------- (b) Widget drag (50 drags, zero DIP drift) ----------------
     await dash.evaluate(async () => {
-      await window.saathi.showFloatingBar();
-      await window.saathi.setWidgetExpanded(false);
+      await window.zyp.showFloatingBar();
+      await window.zyp.setWidgetExpanded(false);
     });
     await dash.waitForTimeout(300);
-    const startSt = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
+    const startSt = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
     let maxDrift = 0;
     let outOfBounds = false;
     const csv = ['step,x,y,width,height,scaleFactor'];
@@ -158,9 +158,9 @@ async function main() {
     for (let i = 1; i <= 50; i++) {
       const tx = Math.round(startSt.workArea.x + 12 + ((i * 179) % Math.max(80, startSt.workArea.width - 72)));
       const ty = Math.round(startSt.workArea.y + 12 + ((i * 113) % Math.max(80, startSt.workArea.height - 72)));
-      await dash.evaluate(async ({ x, y }) => window.saathi.moveWidgetTo(x, y), { x: tx, y: ty });
-      if (i % 10 === 0) await dash.evaluate(async () => window.saathi.snapWidget());
-      const cur = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
+      await dash.evaluate(async ({ x, y }) => window.zyp.moveWidgetTo(x, y), { x: tx, y: ty });
+      if (i % 10 === 0) await dash.evaluate(async () => window.zyp.snapWidget());
+      const cur = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
       maxDrift = Math.max(maxDrift, Math.abs(cur.width - 48), Math.abs(cur.height - 48));
       if (cur.x < cur.workArea.x - 1 || cur.y < cur.workArea.y - 1 || cur.x + cur.width > cur.workArea.x + cur.workArea.width + 1 || cur.y + cur.height > cur.workArea.y + cur.workArea.height + 1) {
         outOfBounds = true;
@@ -176,9 +176,9 @@ async function main() {
     );
 
     // ---------------- (c) Widget controls ----------------
-    await dash.evaluate(async () => window.saathi.setWidgetExpanded(true));
+    await dash.evaluate(async () => window.zyp.setWidgetExpanded(true));
     await orb.waitForTimeout(300);
-    const barState = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
+    const barState = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
     const minTarget = await orb.evaluate(() =>
       Math.min(...Array.from(document.querySelectorAll('button')).map((b) => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))),
     );
@@ -187,15 +187,15 @@ async function main() {
     await orb.getByRole('button', { name: 'Unmute mic' }).click();
     await orb.getByRole('button', { name: 'Minimize to orb' }).click();
     await orb.waitForTimeout(250);
-    const afterMin = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
-    await dash.evaluate(async () => window.saathi.setWidgetExpanded(true));
+    const afterMin = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
+    await dash.evaluate(async () => window.zyp.setWidgetExpanded(true));
     await orb.waitForTimeout(250);
     await orb.getByRole('button', { name: 'Close widget to tray' }).click();
     await orb.waitForTimeout(200);
-    const afterClose = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
-    await dash.evaluate(async () => window.saathi.showFloatingBar());
+    const afterClose = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
+    await dash.evaluate(async () => window.zyp.showFloatingBar());
     await orb.waitForTimeout(200);
-    const afterRestore = await dash.evaluate(async () => window.saathi.debugGetWidgetState());
+    const afterRestore = await dash.evaluate(async () => window.zyp.debugGetWidgetState());
     record(
       'c) Widget controls',
       barState.width === 380 && barState.height === 56 && minTarget >= 32 && !afterMin.expanded && !afterClose.visible && afterRestore.visible,
@@ -205,13 +205,13 @@ async function main() {
 
     // ---------------- (d) Orb voice (independent of dashboard) ----------------
     await dash.evaluate(async () => {
-      await window.saathi.setWidgetExpanded(false);
-      await window.saathi.startVoiceCapture('tap');
+      await window.zyp.setWidgetExpanded(false);
+      await window.zyp.startVoiceCapture('tap');
     });
     await new Promise((r) => setTimeout(r, 800));
-    await dash.evaluate(async () => window.saathi.stopVoiceCapture());
+    await dash.evaluate(async () => window.zyp.stopVoiceCapture());
     await new Promise((r) => setTimeout(r, 400));
-    const events = await dash.evaluate(async () => window.saathi.debugGetEvents());
+    const events = await dash.evaluate(async () => window.zyp.debugGetEvents());
     const audioStarted = events.some((e) => e.name === 'audioHost:captureStarted');
     record(
       'd) Orb voice pipeline',
@@ -224,7 +224,7 @@ async function main() {
     const silentB64 = Buffer.alloc(100).toString('base64');
     await dash.evaluate(
       async (b64) =>
-        window.saathi.submitAudioSegment({
+        window.zyp.submitAudioSegment({
           audioBase64: b64,
           mimeType: 'audio/wav',
           durationMs: 250,
@@ -233,7 +233,7 @@ async function main() {
         }),
       silentB64,
     );
-    const diags = await dash.evaluate(async () => window.saathi.getVoiceDiagnostics());
+    const diags = await dash.evaluate(async () => window.zyp.getVoiceDiagnostics());
     const lowCaught = diags.some((d) => d.lowMicWarning || /low|short|mic/i.test(d.filteredReason ?? ''));
     record(
       'e) Why didn’t it respond',
@@ -245,9 +245,9 @@ async function main() {
     // ---------------- (f) Voice output (Gemini 3.8 TTS WAVs + RMS + TTS->STT WER) ----------------
     const { computeWer } = await import('../dist-electron/main/testing/wer.js');
     const samples = [
-      ['hi', 'नमस्ते, मैं साथी हूँ।'],
+      ['hi', 'नमस्ते, मैं ज़िप हूँ।'],
       ['hinglish', 'Theek hai, notepad khol raha hoon.'],
-      ['en', 'Good evening, I am Saathi.'],
+      ['en', 'Good evening, I am Zyp.'],
     ];
     const spokenInfo = [];
     let realWavCount = 0;
@@ -255,14 +255,14 @@ async function main() {
     const wers = [];
     for (const [lang, text] of samples) {
       const res = await dash.evaluate(
-        async ({ t, l }) => window.saathi.speakSample({ text: t, lang: l, persona: 'saathi-pro' }),
+        async ({ t, l }) => window.zyp.speakSample({ text: t, lang: l, persona: 'zyp-pro' }),
         { t: text, l: lang },
       );
       spokenInfo.push(`${lang}:${res.voiceUsed.engine}/${res.voiceUsed.voice}(rms=${res.voiceUsed.rms ?? 0},${res.voiceUsed.latencyMs ?? 0}ms)`);
       if (res.voiceUsed.savedWavPath && fs.existsSync(res.voiceUsed.savedWavPath)) realWavCount++;
       if ((res.voiceUsed.rms ?? 0) > 0) nonZeroRms++;
       if (res.wavBase64) {
-        const sttBack = await dash.evaluate(async (b64) => window.saathi.transcribeAudio(b64, 'audio/wav'), res.wavBase64);
+        const sttBack = await dash.evaluate(async (b64) => window.zyp.transcribeAudio(b64, 'audio/wav'), res.wavBase64);
         if (sttBack.text) {
           wers.push(`${lang}:${computeWer(text, sttBack.text).wer}`);
         }
@@ -286,7 +286,7 @@ async function main() {
 
     // ---------------- (h) Themes & reduced motion ----------------
     for (const theme of ['aurora', 'paper', 'midnight']) {
-      await dash.evaluate(async (t) => window.saathi.updateConfig({ theme: t, reduceMotion: t === 'paper' }), theme);
+      await dash.evaluate(async (t) => window.zyp.updateConfig({ theme: t, reduceMotion: t === 'paper' }), theme);
       await dash.waitForTimeout(220);
       await dash.screenshot({ path: path.join(outDir, `h_theme_${theme}.png`), animations: 'disabled' });
     }
@@ -310,19 +310,19 @@ async function main() {
 
     const govHtml = fs.readFileSync(path.resolve('test/fixtures/gov-form-mixed.html'), 'utf8');
     const navRes = await dash.evaluate(
-      async ({ url, html }) => window.saathi.analyzeGovPage(url, html),
+      async ({ url, html }) => window.zyp.analyzeGovPage(url, html),
       { url: 'https://passportindia.gov.in/apply', html: govHtml },
     );
     const { buildFriendlyReply, classifyRawError, hasRawErrorLeak } = await import('../dist-electron/main/services/replyEngine.js');
     const leak = hasRawErrorLeak(buildFriendlyReply(classifyRawError('HTTP 429 rate limit'), 'hinglish').message);
     const tKill = Date.now();
-    await dash.evaluate(async () => window.saathi.stopAgent());
+    await dash.evaluate(async () => window.zyp.stopAgent());
     const killMs = Date.now() - tKill;
 
     const deckDir = path.join(scratchDir, 'p5_e2e_deck');
     fs.rmSync(deckDir, { recursive: true, force: true });
     const deck = await dash.evaluate(
-      async (dir) => window.saathi.runResearch({ topic: 'Solar in India', slideCount: 3, outputDir: dir }),
+      async (dir) => window.zyp.runResearch({ topic: 'Solar in India', slideCount: 3, outputDir: dir }),
       deckDir,
     );
     const pptxOk = fs.existsSync(deck.pptxPath);
@@ -348,7 +348,7 @@ async function main() {
       if (dashWin) {
         await dashWin
           .evaluate(async (cfg) => {
-            await window.saathi.updateConfig({
+            await window.zyp.updateConfig({
               theme: cfg.theme,
               reduceMotion: cfg.reduceMotion,
               voice: cfg.voice,

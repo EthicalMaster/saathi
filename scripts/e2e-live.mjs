@@ -92,7 +92,7 @@ async function main() {
   writeLog(`Launching real Electron app visibly for Phase 4 E2E (outDir=${outDir})...`);
   let app;
   let originalConfig = null;
-  const scratchDir = path.join(os.homedir(), 'Documents', 'Saathi', 'scratch');
+  const scratchDir = path.join(os.homedir(), 'Documents', 'Zyp', 'scratch');
   const createdFiles = [];
 
   try {
@@ -137,11 +137,11 @@ async function main() {
 
     await page.waitForLoadState('domcontentloaded');
     await page.waitForTimeout(2500);
-    originalConfig = await page.evaluate(async () => window.saathi.getConfig());
+    originalConfig = await page.evaluate(async () => window.zyp.getConfig());
 
     const safeShot = async (win, name) => {
       try {
-        await win.evaluate(async () => window.saathi?.openDashboard?.()).catch(() => undefined);
+        await win.evaluate(async () => window.zyp?.openDashboard?.()).catch(() => undefined);
         await win.waitForTimeout(150);
         await win.screenshot({ path: path.join(outDir, name), animations: 'disabled', timeout: 15000 });
       } catch (err) {
@@ -150,7 +150,7 @@ async function main() {
     };
 
     // ---------------- (a) Startup + Aurora Theme ----------------
-    const ping = await page.evaluate(async () => window.saathi.ping());
+    const ping = await page.evaluate(async () => window.zyp.ping());
     const hasBridgeError = await page.locator('.bridge-error-screen').count();
     await safeShot(page, 'a_startup.png');
     record(
@@ -163,19 +163,19 @@ async function main() {
     // ---------------- (b) Connections + Paid badge + Spend cap ----------------
     await page.getByRole('button', { name: 'Connections', exact: true }).click();
     await page.waitForTimeout(350);
-    const secretStatus = await page.evaluate(async () => window.saathi.getSecretStatus());
+    const secretStatus = await page.evaluate(async () => window.zyp.getSecretStatus());
     const configuredIds = Object.entries(secretStatus)
       .filter(([id, st]) => id !== 'mock' && id !== 'ollama' && st.configured)
       .map(([id]) => id);
     const healthSummary = [];
     for (const pid of configuredIds) {
-      const h = await page.evaluate(async (id) => window.saathi.checkProviderHealth(id), pid);
+      const h = await page.evaluate(async (id) => window.zyp.checkProviderHealth(id), pid);
       healthSummary.push(`${pid}:${h.ok ? 'OK' : 'FAIL'}(${h.latencyMs ?? 0}ms)`);
     }
-    const refreshRes = await page.evaluate(async () => window.saathi.refreshModels());
+    const refreshRes = await page.evaluate(async () => window.zyp.refreshModels());
     const refreshOk = refreshRes.results.filter((r) => configuredIds.includes(r.providerId));
-    const probeRes = await page.evaluate(async () => window.saathi.probeModels());
-    const updatedCfg = await page.evaluate(async () => window.saathi.autoConfigureChains());
+    const probeRes = await page.evaluate(async () => window.zyp.probeModels());
+    const updatedCfg = await page.evaluate(async () => window.zyp.autoConfigureChains());
     const nonMockVision = (updatedCfg.chains['vision+tools'] ?? []).every((e) => e.providerId !== 'mock');
     const paidBadgeCount = await page.getByText('Paid', { exact: true }).count();
     const totalFound = refreshOk.reduce((s, r) => s + r.foundCount, 0);
@@ -243,14 +243,14 @@ async function main() {
 
     // ---------------- (e) Speed / Latency Breakdown ----------------
     const latSamples = [];
-    await page.evaluate(async () => window.saathi.updateConfig({ useMockDesktop: false, realDesktopConfirmed: true }));
+    await page.evaluate(async () => window.zyp.updateConfig({ useMockDesktop: false, realDesktopConfirmed: true }));
     for (const cmd of ['volume badhao', 'volume kam karo', 'open notepad', 'notepad band karo']) {
       const t0 = Date.now();
-      const res = await page.evaluate(async (c) => window.saathi.runCommand(c), cmd);
+      const res = await page.evaluate(async (c) => window.zyp.runCommand(c), cmd);
       latSamples.push({ cmd, ms: Date.now() - t0, path: res.executionPath });
     }
     await killIfRunning('notepad');
-    const latStats = await page.evaluate(async () => window.saathi.getLatencyStats());
+    const latStats = await page.evaluate(async () => window.zyp.getLatencyStats());
     record(
       'e) Speed & Latency',
       latSamples.every((s) => s.path === 'fast' && s.ms < 4500),
@@ -261,7 +261,7 @@ async function main() {
     // ---------------- (f) Code writing (Real Python IDLE + read-back) ----------------
     fs.mkdirSync(scratchDir, { recursive: true });
     const tttSrc = path.resolve('test/fixtures/code/tic_tac_toe.py');
-    const tttFile = path.join(scratchDir, 'saathi_e2e_ttt.py');
+    const tttFile = path.join(scratchDir, 'zyp_e2e_ttt.py');
     fs.copyFileSync(tttSrc, tttFile);
     createdFiles.push(tttFile);
     const compileOk = await execFileAsync('python', ['-m', 'py_compile', tttFile], { timeout: 10000 })
@@ -288,22 +288,22 @@ async function main() {
     // Poll until IDLE editor window actually exists instead of relying on a fixed sleep
     for (let i = 0; i < 20; i++) {
       const wins = await realDriver.listWindows();
-      if (wins.some((w) => w.title.toLowerCase().includes('saathi_e2e_ttt'))) break;
+      if (wins.some((w) => w.title.toLowerCase().includes('zyp_e2e_ttt'))) break;
       await page.waitForTimeout(350);
     }
-    await realDriver.focusWindow('saathi_e2e_ttt');
+    await realDriver.focusWindow('zyp_e2e_ttt');
     await page.waitForTimeout(600);
     const pasteCheck = await writeBufferIdempotent({
       driver: realDriver,
       text: tttText,
-      expectedWindowTitle: 'saathi_e2e_ttt',
+      expectedWindowTitle: 'zyp_e2e_ttt',
       isCodeEditor: true,
       approvedScratchDir: scratchDir,
-      filenameHint: 'saathi_e2e_ttt.py',
+      filenameHint: 'zyp_e2e_ttt.py',
     });
     await realDriver.key('Ctrl+s');
     await page.waitForTimeout(250);
-    await realDriver.closeWindow('saathi_e2e_ttt');
+    await realDriver.closeWindow('zyp_e2e_ttt');
     await page.waitForTimeout(400);
     await killIfRunning('pythonw');
     await safeShot(page, 'f_code_idle.png');
@@ -320,13 +320,13 @@ async function main() {
     await page.waitForTimeout(250);
     const govHtml = fs.readFileSync(path.resolve('test/fixtures/gov-form-mixed.html'), 'utf8');
     const navLocal = await page.evaluate(
-      async ({ url, html }) => window.saathi.analyzeGovPage(url, html),
+      async ({ url, html }) => window.zyp.analyzeGovPage(url, html),
       { url: 'https://passportindia.gov.in/apply', html: govHtml },
     );
     const govPublicOk = await fetch('https://www.india.gov.in/', { signal: AbortSignal.timeout(8000) })
       .then((r) => ({ ok: r.ok, status: r.status }))
       .catch((e) => ({ ok: false, status: String(e) }));
-    const navFake = await page.evaluate(async () => window.saathi.analyzeGovPage('https://aadhaar-apply-online.com'));
+    const navFake = await page.evaluate(async () => window.zyp.analyzeGovPage('https://aadhaar-apply-online.com'));
     await safeShot(page, 'g_navigator.png');
     record(
       'g) Navigator',
@@ -345,7 +345,7 @@ async function main() {
     fs.rmSync(deckDir, { recursive: true, force: true });
     const deck = await page.evaluate(
       async (dir) =>
-        window.saathi.runResearch({
+        window.zyp.runResearch({
           topic: 'Renewable Energy in India',
           slideCount: 3,
           language: 'English',
@@ -354,10 +354,10 @@ async function main() {
       deckDir,
     );
     const writerHi = await page.evaluate(async () =>
-      window.saathi.createWriterDraft({ purpose: 'reschedule meeting', recipient: 'Aarav', language: 'hinglish' }),
+      window.zyp.createWriterDraft({ purpose: 'reschedule meeting', recipient: 'Aarav', language: 'hinglish' }),
     );
     const officeRes = await page.evaluate(async () =>
-      window.saathi.createOfficeTable({
+      window.zyp.createOfficeTable({
         fileName: 'e2e_p4_budget',
         sheetName: 'Summary',
         headers: ['Item', 'Amount'],
@@ -473,24 +473,24 @@ async function main() {
 
     // ---------------- (l) Widget + Aurora / Paper / Midnight ----------------
     for (const theme of ['aurora', 'paper', 'midnight']) {
-      await page.evaluate(async (t) => window.saathi.updateConfig({ theme: t, reduceMotion: t === 'paper' }), theme);
+      await page.evaluate(async (t) => window.zyp.updateConfig({ theme: t, reduceMotion: t === 'paper' }), theme);
       await page.getByRole('button', { name: 'Home', exact: true }).click();
       await page.waitForTimeout(300);
       await safeShot(page, `l_theme_${theme}.png`);
     }
-    await page.evaluate(async () => window.saathi.toggleFloatingBar());
+    await page.evaluate(async () => window.zyp.toggleFloatingBar());
     await page.waitForTimeout(400);
-    await page.evaluate(async () => window.saathi.moveWidgetBy(20, -15));
-    const snapped = await page.evaluate(async () => window.saathi.snapWidget());
-    await page.evaluate(async () => window.saathi.setWidgetExpanded(true));
+    await page.evaluate(async () => window.zyp.moveWidgetBy(20, -15));
+    const snapped = await page.evaluate(async () => window.zyp.snapWidget());
+    await page.evaluate(async () => window.zyp.setWidgetExpanded(true));
     await page.waitForTimeout(400);
     const orbWin = app.windows().find((w) => w.url().includes('#floating'));
     if (orbWin) {
       await orbWin.screenshot({ path: path.join(outDir, 'l_orb_expanded.png'), animations: 'disabled' }).catch(() => undefined);
     }
     await page.evaluate(async () => {
-      await window.saathi.setWidgetExpanded(false);
-      await window.saathi.hideFloatingBar();
+      await window.zyp.setWidgetExpanded(false);
+      await window.zyp.hideFloatingBar();
     });
     record(
       'l) Widget & 3 Themes',
@@ -501,7 +501,7 @@ async function main() {
 
     // ---------------- (m) Kill switch (<500ms) ----------------
     const killStart = Date.now();
-    await page.evaluate(async () => window.saathi.stopAgent());
+    await page.evaluate(async () => window.zyp.stopAgent());
     const killMs = Date.now() - killStart;
     await safeShot(page, 'm_killswitch.png');
     record(
@@ -524,7 +524,7 @@ async function main() {
       if (dash) {
         await dash
           .evaluate(async (cfg) => {
-            await window.saathi.updateConfig({
+            await window.zyp.updateConfig({
               useMockDesktop: cfg.useMockDesktop,
               realDesktopConfirmed: cfg.realDesktopConfirmed,
               theme: cfg.theme,

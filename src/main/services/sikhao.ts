@@ -96,7 +96,7 @@ export class SikhaoRecorder {
 }
 
 export function isSikhaoStartPhrase(cmd: string): boolean {
-  return /\b(?:saathi[, ]+)?(?:seekho|sikhao|start recording)\b/i.test(cmd);
+  return /\b(?:zyp[, ]+)?(?:seekho|sikhao|start recording)\b/i.test(cmd);
 }
 
 export function isSikhaoStopPhrase(cmd: string): boolean {

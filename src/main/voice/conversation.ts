@@ -8,14 +8,14 @@ export const DEFAULT_AUTO_SLEEP_SEC = 120;
 
 export function isSleepPhrase(text: string): boolean {
   const norm = text.trim().toLowerCase().replace(/[.!?,।]+$/g, '').trim();
-  return /^(?:(?:zyp|zip|jip|saathi|hey zyp|hey saathi)[, ]+)?(?:bas|bas karo|so jao|sleep|go to sleep|stop listening|sunna band karo|mute mic|बस|बस करो|सो जाओ|ज़िप सो जाओ|सुनना बंद करो)$/i.test(
+  return /^(?:(?:zyp|zip|jip|hey zyp)[, ]+)?(?:bas|bas karo|so jao|sleep|go to sleep|stop listening|sunna band karo|mute mic|बस|बस करो|सो जाओ|ज़िप सो जाओ|सुनना बंद करो)$/i.test(
     norm,
   );
 }
 
 export function isWakePhrase(text: string): boolean {
   const norm = text.trim().toLowerCase().replace(/[.!?,।]+$/g, '').trim();
-  return /^(?:(?:hey|hi|hello|ok|okay)\s+)?(?:zyp|zip|jip|syp|ज़िप|जिप|saathi|साथी)(?:\s|$|[,!?.])/i.test(norm);
+  return /^(?:(?:hey|hi|hello|ok|okay)\s+)?(?:zyp|zip|jip|syp|ज़िप|जिप)(?:\s|$|[,!?.])/i.test(norm);
 }
 
 const ACTION_OR_DIRECT_CUE_RE =

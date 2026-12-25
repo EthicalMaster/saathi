@@ -19,8 +19,8 @@ export class OpenRouterAdapter extends OpenAICompatAdapter {
       requireApiKey: true,
       modelsPageSize: 1000,
       defaultHeaders: {
-        'HTTP-Referer': 'https://saathi.local',
-        'X-Title': 'Saathi Desktop Assistant',
+        'HTTP-Referer': 'https://zyp.local',
+        'X-Title': 'Zyp Desktop Assistant',
       },
     });
   }

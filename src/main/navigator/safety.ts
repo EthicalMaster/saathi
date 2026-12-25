@@ -120,10 +120,10 @@ export function classifyFormFieldSafety(field: {
     return { sensitive: true, blockedReason: 'Password/PIN/CVV field — user must enter manually.' };
   }
   if (/captcha|recaptcha|hcaptcha|turnstile|सुरक्षा कोड/.test(combined)) {
-    return { sensitive: true, blockedReason: 'CAPTCHA — Saathi never solves CAPTCHAs.' };
+    return { sensitive: true, blockedReason: 'CAPTCHA — Zyp never solves CAPTCHAs.' };
   }
   if (/\botp\b|one[- ]time|ओटीपी/.test(combined)) {
-    return { sensitive: true, blockedReason: 'OTP — Saathi never reads or types OTPs.' };
+    return { sensitive: true, blockedReason: 'OTP — Zyp never reads or types OTPs.' };
   }
   if (/aadhaar|aadhar|आधार|pan\s*no|\bpan\b|पैन|passport|पासपोर्ट|bank\s*account|ifsc|card\s*number/.test(combined)) {
     return {

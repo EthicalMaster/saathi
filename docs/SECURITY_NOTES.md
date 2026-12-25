@@ -14,7 +14,7 @@
 ## `npm audit` Triage (2026-12-22)
 - Production (`npm audit --omit=dev`): **2 high** advisories:
   - `image-size` (`0.6.3 - 2.0.2`, transitive via `pptxgenjs`, GHSA-5p2g-fcmc-qvqq / GHSA-w3rx-r6r6-pgpr): infinite loop risk on malicious JXL/HEIF/ICNS images. Mitigation: Researcher only fetches resized standard raster assets from licensed APIs/Wikimedia; queued for dependency bump in next maintenance pass.
-  - `zod` (`<4.6.6`, direct runtime dependency `3.24.2`, GHSA-mrhx-c7xc-m3w5): memory exhaustion on oversized constrained collections. Fix requires major upgrade (`zod@4.6.7`, breaking API). Mitigation: Saathi validates only bounded local configs, IPC payloads, and JSON plans (never untrusted multi-MB remote arrays).
+  - `zod` (`<4.6.6`, direct runtime dependency `3.24.2`, GHSA-mrhx-c7xc-m3w5): memory exhaustion on oversized constrained collections. Fix requires major upgrade (`zod@4.6.7`, breaking API). Mitigation: Zyp validates only bounded local configs, IPC payloads, and JSON plans (never untrusted multi-MB remote arrays).
 - Full tree including dev/packaging (`npm audit`): **37 advisories** (2 low, 10 moderate, 21 high, 4 critical):
   - Critical dev-only items: `vite` (`<=6.4.5`, dev server only — not shipped in Electron build), `vitest` / `tinypool` (`<=2.1.1`, test runner only), `tar` (transitive via `electron-builder` / `@electron/rebuild` / `node-gyp` build tooling).
   - High dev/runtime packaging items: `electron` (`35.0.0`, patchable to `35.7.5`, full upstream fix requires major Electron 43+ bump), `@eslint/plugin-kit`, `app-builder-lib` / `builder-util-runtime` (via `electron-builder@25.1.8`, major bump to `26.18.0`).

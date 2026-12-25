@@ -3,11 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { QuotaScheduler } from '../../src/main/services/quotaScheduler';
-import { SaathiBrowserLayer } from '../../src/main/browser/playwrightLayer';
+import { ZypBrowserLayer } from '../../src/main/browser/playwrightLayer';
 
 const dirs: string[] = [];
 function makeTmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-s6-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-s6-'));
   dirs.push(d);
   return d;
 }
@@ -56,10 +56,10 @@ describe('Stage 6 Hardening', () => {
     expect(qs.getSnapshot().totalTokensToday).toBe(10000);
   });
 
-  it('6.1 verifies SaathiBrowserLayer initializes cleanly and points to persistent profile dir', () => {
+  it('6.1 verifies ZypBrowserLayer initializes cleanly and points to persistent profile dir', () => {
     const dir = makeTmp();
-    const layer = new SaathiBrowserLayer(dir);
-    expect(layer.getProfileDir()).toContain('saathi-browser-profile');
+    const layer = new ZypBrowserLayer(dir);
+    expect(layer.getProfileDir()).toContain('zyp-browser-profile');
   });
 
   it('6.2 ensures postinstall Electron repair script exists and parses cleanly', () => {

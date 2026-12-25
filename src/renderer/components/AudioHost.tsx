@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { SaathiApi } from '@shared/ipc';
+import type { ZypApi } from '@shared/ipc';
 
 /**
  * Convert raw bytes to base64 in 8KB chunks (avoids stack limits on long recordings).
@@ -21,7 +21,7 @@ function uint8ToBase64(bytes: Uint8Array): string {
  * and Web Audio TTS playback with real AnalyserNode RMS reporting.
  * Floating widget and Dashboard are thin IPC controllers.
  */
-export function AudioHost({ api }: { api: SaathiApi }): JSX.Element {
+export function AudioHost({ api }: { api: ZypApi }): JSX.Element {
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);

@@ -317,7 +317,7 @@ export class LocalMemoryService {
 
   /**
    * Produces an AES-256-GCM encrypted JSON blob suitable for backup to the user's
-   * own Google Drive app-data folder. No Saathi server exists.
+   * own Google Drive app-data folder. No Zyp server exists.
    */
   exportEncryptedBackup(passphrase: string): string {
     if (!passphrase || passphrase.length < 8) {
@@ -331,7 +331,7 @@ export class LocalMemoryService {
     const encrypted = Buffer.concat([cipher.update(payload, 'utf8'), cipher.final()]);
     const tag = cipher.getAuthTag();
     return JSON.stringify({
-      format: 'saathi-memory-backup-v1',
+      format: 'zyp-memory-backup-v1',
       kdf: 'scrypt',
       cipher: 'aes-256-gcm',
       salt: salt.toString('base64'),
@@ -349,7 +349,7 @@ export class LocalMemoryService {
       tag: string;
       ciphertext: string;
     };
-    if (parsed.format !== 'saathi-memory-backup-v1') {
+    if (parsed.format !== 'zyp-memory-backup-v1') {
       throw new Error('Unsupported memory backup format.');
     }
     const key = scryptSync(passphrase, Buffer.from(parsed.salt, 'base64'), 32);

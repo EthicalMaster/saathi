@@ -1,22 +1,22 @@
-# Saathi Voice Architecture & Guide
+# Zyp Voice Architecture & Guide
 
-Saathi uses a **single hidden audio host window (`#audio-host`)** owned by the main process. Both the **48×48 floating orb** and the **Dashboard** are thin IPC controllers, so voice capture and playback work identically even when the Dashboard window is closed.
+Zyp uses a **single hidden audio host window (`#audio-host`)** owned by the main process. Both the **48×48 floating orb** and the **Dashboard** are thin IPC controllers, so voice capture and playback work identically even when the Dashboard window is closed.
 
 ## Voice Modes
 | Mode | How it works | Default |
 | --- | --- | --- |
 | **Tap** | Click the floating orb (or **Test mic**) to start/stop listening. | Default when offline wake model is absent |
 | **Hold** | Press and hold the orb (>340 ms) or press `Ctrl+Alt+Space`. | Available anytime |
-| **Hands-free** | Always listening with VAD + wake phrase (`"Hey Saathi"` / `"Saathi"`) + 20 s conversation window. | Optional offline wake model |
+| **Hands-free** | Always listening with VAD + wake phrase (`"Hey Zyp"` / `"Zyp"`) + 20 s conversation window. | Optional offline wake model |
 
-Media permissions (`setPermissionRequestHandler` and `setPermissionCheckHandler`) are configured for every Saathi session and window.
+Media permissions (`setPermissionRequestHandler` and `setPermissionCheckHandler`) are configured for every Zyp session and window.
 
 ## Personas (Cross-Language Delivery)
 | Persona | Gemini Voice | Style |
 | --- | --- | --- |
-| **Saathi Pro** *(default)* | `Charon` | Calm, composed, confident assistant (male) |
-| **Saathi Warm** | `Kore` | Warm, approachable, natural assistant (female) |
-| **Saathi Crisp** | `Puck` | Brisk, clear, concise delivery |
+| **Zyp Pro** *(default)* | `Charon` | Calm, composed, confident assistant (male) |
+| **Zyp Warm** | `Kore` | Warm, approachable, natural assistant (female) |
+| **Zyp Crisp** | `Puck` | Brisk, clear, concise delivery |
 
 Each sentence is auto-classified (`hi` Devanagari, `hinglish` Roman with Hindi markers, or `en` English) and sent with a tailored natural Indian accent/style prompt.
 

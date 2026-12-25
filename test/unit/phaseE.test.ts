@@ -13,7 +13,7 @@ import { runDictation } from '../../src/main/voice/dictation';
 
 describe('Phase E Sikhao & Hinglish Dictation', () => {
   it('Sikhao records intent/control names, skips passwords, and outputs an A6 plan', () => {
-    expect(isSikhaoStartPhrase('Saathi, seekho')).toBe(true);
+    expect(isSikhaoStartPhrase('Zyp, seekho')).toBe(true);
     expect(isSikhaoStopPhrase('ho gaya')).toBe(true);
 
     const rec = new SikhaoRecorder();

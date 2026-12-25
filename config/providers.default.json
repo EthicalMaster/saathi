@@ -125,7 +125,7 @@
   "voice": {
     "mode": "ptt",
     "wakeEnabled": true,
-    "wakePhrases": ["hey saathi", "hello saathi", "okay saathi", "ok saathi"],
+    "wakePhrases": ["hey zyp", "hello zyp", "okay zyp", "ok zyp"],
     "preferredLanguage": "auto",
     "muted": false,
     "ttsEnabled": true,

@@ -96,7 +96,7 @@ export const SafetyConfigSchema = z.object({
 export const VoiceConfigSchema = z.object({
   mode: z.enum(['ptt', 'wake', 'auto']).default('ptt'),
   interactionMode: z.enum(['tap', 'hold', 'handsfree']).default('tap'),
-  persona: z.enum(['saathi-pro', 'saathi-warm', 'saathi-crisp']).default('saathi-pro'),
+  persona: z.enum(['zyp-pro', 'zyp-warm', 'zyp-crisp']).default('zyp-pro'),
   ttsEngine: z.enum(['auto', 'gemini', 'os']).default('auto'),
   ttsModel: z.string().default('gemini-3.8-flash-lite-tts'),
   perLanguageVoices: z

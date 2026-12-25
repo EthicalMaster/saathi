@@ -6,7 +6,7 @@ import { ConfigStore, migrateConfig } from '../../src/main/config/store';
 
 const tempDirs: string[] = [];
 function makeTempDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-cfg-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-cfg-'));
   tempDirs.push(dir);
   return dir;
 }

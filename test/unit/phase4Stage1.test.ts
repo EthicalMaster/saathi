@@ -63,7 +63,7 @@ describe('Phase 4 Stage 1: Anthropic, DeepSeek & Cost Guard', () => {
     const res = await adapter.chat({
       model: 'claude-sonnet-test-1',
       messages: [
-        { role: 'system', content: 'Stable Saathi prefix' },
+        { role: 'system', content: 'Stable Zyp prefix' },
         {
           role: 'user',
           content: [
@@ -89,7 +89,7 @@ describe('Phase 4 Stage 1: Anthropic, DeepSeek & Cost Guard', () => {
     expect(res.usage?.totalTokens).toBe(150);
     const body = seenBodies[0]!;
     expect(body['system']).toEqual([
-      { type: 'text', text: 'Stable Saathi prefix', cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: 'Stable Zyp prefix', cache_control: { type: 'ephemeral' } },
     ]);
     const toolSchema = ((body['tools'] as Array<{ input_schema: Record<string, unknown> }>)[0]!)
       .input_schema;

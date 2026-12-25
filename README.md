@@ -1,8 +1,8 @@
-# Saathi
+# Zyp
 
-[![CI](https://github.com/EthicalMaster/saathi/actions/workflows/ci.yml/badge.svg)](https://github.com/EthicalMaster/saathi/actions/workflows/ci.yml)
+[![CI](https://github.com/EthicalMaster/zyp/actions/workflows/ci.yml/badge.svg)](https://github.com/EthicalMaster/zyp/actions/workflows/ci.yml)
 
-**Saathi** is a hands-free voice desktop and browser assistant for **Windows (primary)** and **macOS (secondary)** built with Electron, TypeScript (strict), and React. Say **"Hey Saathi"** (or press `Ctrl+Space` for the floating command bar), speak in **Hindi, English, or Hinglish**, and Saathi uses a **fast-path Intent Router** for common actions plus a token-frugal, quota-aware **ReAct loop** with multi-provider fallback chains and hard safety rails.
+**Zyp** *(formerly Saathi)* is a hands-free voice desktop and browser assistant for **Windows (primary)** and **macOS (secondary)** built with Electron, TypeScript (strict), and React. Say **"Hey Zyp"** (or press `Ctrl+Space` for the floating command bar), speak in **Hindi, English, or Hinglish**, and Zyp uses a **fast-path Intent Router** for common actions plus a token-frugal, quota-aware **ReAct loop** with multi-provider fallback chains and hard safety rails.
 
 > Working name is defined in a single place: [`src/shared/brand.ts`](src/shared/brand.ts).
 
@@ -13,7 +13,7 @@
 - **Quota scheduler & reliable task journals**: RPM/TPM/RPD buckets, header learning, 429 cooldown & recovery, atomic task journals for crash/quota resume.
 - **Compile-then-run executor**: schema-validated JSON plans (`A6`) executed with zero model calls; patches only on step failure; watchers replace polling.
 - **Fast-path Intent Router**: EN/Hindi/Hinglish rules (with cheap text-only LLM fallback) for window/app management (`WM_CLOSE` graceful close, never auto-clicking "Don't Save"), Edge/Chrome tabs & YouTube search, volume/media/brightness/`ms-settings:`/folders/timers, sandboxed file ops (approved folders, Recycle Bin delete), safe calculator, and Routines.
-- **Shared Playwright browser layer (`playwright-core`)**: persistent Saathi profile (Edge default, Chrome/Chromium fallback), DOM-first `read_page`, link discovery, and translation caching.
+- **Shared Playwright browser layer (`playwright-core`)**: persistent Zyp profile (Edge default, Chrome/Chromium fallback), DOM-first `read_page`, link discovery, and translation caching.
 - **Researcher**: multi-tab DOM search, deduplication, licensed image lookup (Wikimedia Commons / Unsplash / Pexels / Pixabay), outputs `assets/`, `notes.md`, `sources.md`, and real `.pptx` decks via `pptxgenjs`.
 - **Navigator**: `.gov.in`/`.nic.in` domain trust check, loud look-alike warnings, Hindi/English/mixed form preview tables, PII redaction (Aadhaar/PAN/passport/card/OTP), hard refusal on CAPTCHAs, OTPs, and payments (see [`docs/NAVIGATOR_SAFETY.md`](docs/NAVIGATOR_SAFETY.md)).
 - **Coder**: approved workspace folders, git checkpoints + diff + revert, allowlisted command runner, bounded fix loop (max 8 iterations).
@@ -23,7 +23,7 @@
 ## Phase 3 Highlights
 
 - **Fully wired Dashboard & Orchestrator**: Every service (`Capabilities`, `Quota`, `Routines`, `Workspaces`, `Memory`, `Agents`, `Tasks`, `Research`, `Navigator`, `Coder`, `Sikhao`) is reachable via IPC, preload, and dedicated Dashboard tabs. See [`docs/WIRING_MATRIX.md`](docs/WIRING_MATRIX.md).
-- **Reliable Code Writing (`src/main/coder/bufferWriter.ts` + `config/playbooks/*.md`)**: Multi-line, `>80`-char, non-ASCII, or indented text is **never** typed with keystrokes — it automatically uses save-clipboard → `Escape` (dismiss autocomplete) → `Ctrl+A` → `Ctrl+V` → restore-clipboard → hash read-back → single retry → approved scratch-file fallback (`Documents\Saathi\scratch\`). Active window titles are guarded before every paste.
+- **Reliable Code Writing (`src/main/coder/bufferWriter.ts` + `config/playbooks/*.md`)**: Multi-line, `>80`-char, non-ASCII, or indented text is **never** typed with keystrokes — it automatically uses save-clipboard → `Escape` (dismiss autocomplete) → `Ctrl+A` → `Ctrl+V` → restore-clipboard → hash read-back → single retry → approved scratch-file fallback (`Documents\Zyp\scratch\`). Active window titles are guarded before every paste.
 - **Understand Stage (`src/main/agent/understand.ts`)**: Schema-validated `TaskSpec` with Hinglish follow-up context, noisy STT normalization, high-ambiguity single clarifying question, and `npm run eval:understand` (64-case dataset: **100.0% profile routing / 98.4% target_app**; see [`docs/EVAL_NOTES.md`](docs/EVAL_NOTES.md)).
 - **Auto Voice Mode & Stop Controls (`src/main/voice/autoVoice.ts`)**: Push-to-talk, Wake word, and Auto continuous conversation modes with Whisper hallucination filtering, self-TTS echo gate, high-priority voice stop words (`"ruko"`, `"stop"`, `"chup"`, `"band karo"`), `Mute mic`, TTS speed control, and a prominent Stop button.
 - **Floating Orb Widget & UI Polish**: Transparent frameless ~56px always-on-top orb (non-focusable when collapsed), IPC drag + edge snap + per-monitor position memory, spring expand/collapse, `Ctrl+K` command palette, dark/light/auto themes, `Reduce motion` setting, collapsible animated sidebar, Radix switches, and Sonner toasts.
@@ -40,14 +40,14 @@
 
 - **Single Hidden Audio Host (`#audio-host`)**: Microphone capture, VAD/level metering, 3 s noise-floor calibration, STT upload, and real Web Audio playback with `AnalyserNode` RMS verification live in a dedicated hidden renderer window so the **48×48 floating orb** works even with the Dashboard closed. Media permissions are granted explicitly for every session.
 - **Rebuilt Fixed-DIP Floating Widget (`src/shared/widgetGeometry.ts`)**: Collapsed `48×48` DIP SVG audio-reactive orb, expanded `380×56` DIP single-row bar (`AudioLines` speak, input, Send, Stop, Mute, Minimize, Close to tray). Zero `getSize()` read-backs, explicit `setBounds` + locked min/max sizes, `display-metrics-changed` handling — verified **0 px DIP drift** across 250 drags at `real` (`1.25x`), `1.0x`, `1.25x`, `1.5x`, and `2.0x`.
-- **Gemini 3.8 Flash Lite TTS Personas (`src/main/voice/personas.ts`)**: *Saathi Pro* (`Charon`), *Saathi Warm* (`Kore`), *Saathi Crisp* (`Puck`), disk WAV cache (`<userData>/tts-cache/`), per-language saved voices, language-aware accent/style prompts, Windows Indian voice last-resort fallback (`hi-IN`/`en-IN`, never `en-GB`/`en-US`), and `"Why didn't it respond?"` segment diagnostics. See [`docs/VOICE.md`](docs/VOICE.md).
+- **Gemini 3.8 Flash Lite TTS Personas (`src/main/voice/personas.ts`)**: *Zyp Pro* (`Charon`), *Zyp Warm* (`Kore`), *Zyp Crisp* (`Puck`), disk WAV cache (`<userData>/tts-cache/`), per-language saved voices, language-aware accent/style prompts, Windows Indian voice last-resort fallback (`hi-IN`/`en-IN`, never `en-GB`/`en-US`), and `"Why didn't it respond?"` segment diagnostics. See [`docs/VOICE.md`](docs/VOICE.md).
 - **Minimal 5-Item Indigo Dashboard**: Rebuilt on Mockup A (`docs/design/mockup-a.html`) — 5 labeled nav items (`Home`, `Activity`, `Voice`, `Connections`, `Settings`), one calm Indigo accent (`#5b6cf9`), flat `1px` surfaces, `14px` base / `12px` min, `>=32px` targets, progressive disclosure (`Show details` / `Advanced mode`), verified by `npm run lint:density` at `100%`, `125%`, and `150%`, and a 3-round design review (`media/design-review/phase5/`).
 - **Aurora / Paper / Midnight Theme & 3-Round Design Review**: Deep ink-navy *Aurora* (default), warm *Paper* light, and true-black *Midnight* AMOLED themes with saffron→magenta→indigo accent gradient, thin scrollbars, WCAG AA button contrast, 40px+ targets, 80×80 unclipped floating orb window with right-click native menu, and 3-round screenshot audits saved in `media/design-review/`.
 
 ## Troubleshooting
 
 - **Missing `electron.exe` after `npm ci` (Windows / Node 24)**: Run `npm run ensure:electron` (also invoked automatically via `prestart` on `npm start`). It extracts the cached Electron zip via PowerShell when `extract-zip` exits early.
-- **Windows Defender warning on `electron.exe` / `Saathi.exe`**: Add your local project folder to Windows Security → Virus & threat protection → Exclusions.
+- **Windows Defender warning on `electron.exe` / `Zyp.exe`**: Add your local project folder to Windows Security → Virus & threat protection → Exclusions.
 - **Non-admin Windows packaging error (`winCodeSign` symlink)**: Use `npm run package:win:unsigned` locally.
 
 ## Quick Start (Clone → First Command)
@@ -60,7 +60,7 @@ npm run doctor
 npm start
 ```
 
-> **Zero-key mode:** Even with no API keys set, Saathi starts immediately using the built-in **Mock provider** and **Mock Desktop Driver** so you can explore the Dashboard, Floating Bar, and safe demo tasks right away.
+> **Zero-key mode:** Even with no API keys set, Zyp starts immediately using the built-in **Mock provider** and **Mock Desktop Driver** so you can explore the Dashboard, Floating Bar, and safe demo tasks right away.
 
 ## Provider Setup
 
@@ -83,12 +83,12 @@ API keys entered in the **Connections** page are encrypted with Electron `safeSt
 
 ## Voice & Wake Word
 
-Saathi uses a graceful wake-word fallback chain:
-1. **Vosk offline wake engine** (optional — download `vosk-model-small-en-in-0.4` or `vosk-model-small-hi-0.22` into `%APPDATA%\saathi\models\vosk` and install optional `vosk` package).
+Zyp uses a graceful wake-word fallback chain:
+1. **Vosk offline wake engine** (optional — download `vosk-model-small-en-in-0.4` or `vosk-model-small-hi-0.22` into `%APPDATA%\zyp\models\vosk` and install optional `vosk` package).
 2. **Push-to-Talk (`Ctrl+Alt+Space`)**
 3. **Typed Floating Bar (`Ctrl+Space`)**
 
-Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
+Wake phrases: *"Hey Zyp"*, *"Hello Zyp"*, *"Okay Zyp"*.
 
 ## Safety Rails
 
@@ -117,6 +117,8 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 | `npm run smoke:real` | Real Windows driver smoke test (Notepad, Calculator, and IDLE if installed) |
 | `npm run eval:understand` | Run the 64-case multilingual Understand stage eval harness |
 | `npm run eval:tasks` | Run the 30-task multi-profile eval across all 6 profiles (incl. `writer` & `office`) |
+| `npm run eval:voice` | Compare STT providers/settings on recorded local clips (or labeled synthetic fixtures) |
+| `npm run eval:classifier` | Benchmark rule router vs local Naive Bayes intent classifier on held-out commands |
 | `npm run bench:latency` | Run the latency overhead benchmark against budgets |
 | `npm run ensure:electron` | Verify/repair `node_modules/electron/dist/electron.exe` and `path.txt` |
 | `npm run package:win` | Build Windows NSIS installer + portable executable + zip |
@@ -135,6 +137,10 @@ Wake phrases: *"Hey Saathi"*, *"Hello Saathi"*, *"Okay Saathi"*.
 - [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — How to add a new provider adapter in under 50 lines
 - [`docs/SECURITY_NOTES.md`](docs/SECURITY_NOTES.md) — CSP, redaction, safety rails, and `npm audit` triage
 - [`docs/MANUAL_QA.md`](docs/MANUAL_QA.md) — Manual QA checklist for desktop, voice, browser, and Phase 2 flows
+
+## Acknowledgements
+
+Clean-room implementation inspired by the product concept of [`AryaBandhu/jiwa`](https://github.com/AryaBandhu/jiwa). No code was copied from that repository.
 
 ## License
 

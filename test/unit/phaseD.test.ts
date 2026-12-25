@@ -18,8 +18,8 @@ describe('Phase D Coder Service', () => {
   });
 
   it('refuses workspaces and path traversal outside approved folders', () => {
-    const approved = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-coder-ok-'));
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-coder-no-'));
+    const approved = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-coder-ok-'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-coder-no-'));
     dirs.push(approved, outside);
 
     const svc = new CoderService([approved]);
@@ -28,7 +28,7 @@ describe('Phase D Coder Service', () => {
   });
 
   it('creates git checkpoint, fixes seeded bug via patch loop, shows diff, and reverts cleanly', async () => {
-    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-coder-fix-'));
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-coder-fix-'));
     dirs.push(ws);
 
     fs.writeFileSync(path.join(ws, 'math.js'), 'exports.add = (a, b) => a - b;\n', 'utf8');

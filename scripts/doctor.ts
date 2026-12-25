@@ -76,7 +76,7 @@ function checkVoskModel(): CheckResult {
   const appData =
     process.env['APPDATA'] ??
     path.join(os.homedir(), process.platform === 'darwin' ? 'Library/Application Support' : '.config');
-  const voskDir = path.join(appData, 'saathi', 'models', 'vosk');
+  const voskDir = path.join(appData, 'zyp', 'models', 'vosk');
   const exists = fs.existsSync(voskDir);
   return {
     name: 'Optional Vosk wake model',
@@ -125,7 +125,7 @@ function checkElectronBinary(): CheckResult {
     detail: ok ? full : `Missing ${rel}`,
     fix: ok
       ? process.platform === 'win32'
-        ? 'If Defender flags electron.exe or unpacked Saathi.exe, add this project folder to Windows Security exclusions.'
+        ? 'If Defender flags electron.exe or unpacked Zyp.exe, add this project folder to Windows Security exclusions.'
         : undefined
       : 'Run `npm run ensure:electron` to extract or repair Electron from cache.',
   };
@@ -142,7 +142,7 @@ async function main(): Promise<void> {
     await checkOllama(),
   ];
 
-  console.log('\nSaathi Doctor Report');
+  console.log('\nZyp Doctor Report');
   console.log('====================');
   let failed = false;
   for (const c of checks) {

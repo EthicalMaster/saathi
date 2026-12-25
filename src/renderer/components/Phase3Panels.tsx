@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SaathiApi } from '@shared/ipc';
+import type { ZypApi } from '@shared/ipc';
 import type {
   AgentProfileDescriptor,
   CapabilityDescriptor,
@@ -18,7 +18,7 @@ import type {
   WriterDraftResultView,
 } from '@shared/types';
 
-export function CapabilitiesPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function CapabilitiesPanel({ api }: { api: ZypApi }): JSX.Element {
   const [caps, setCaps] = useState<CapabilityDescriptor[]>([]);
   useEffect(() => {
     void api.listCapabilities().then(setCaps);
@@ -27,7 +27,7 @@ export function CapabilitiesPanel({ api }: { api: SaathiApi }): JSX.Element {
   return (
     <section className="card">
       <h2>Capabilities ({caps.filter((c) => c.enabled).length}/{caps.length} enabled)</h2>
-      <p className="muted">Toggle individual tools. Ask Saathi &ldquo;what can you do?&rdquo; to read this live list.</p>
+      <p className="muted">Toggle individual tools. Ask Zyp &ldquo;what can you do?&rdquo; to read this live list.</p>
       <div className="stack">
         {caps.map((c) => (
           <div key={c.name} className="row-between card-subtle">
@@ -51,7 +51,7 @@ export function CapabilitiesPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function QuotaPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function QuotaPanel({ api }: { api: ZypApi }): JSX.Element {
   const [snap, setSnap] = useState<QuotaSnapshotView | null>(null);
   const [spend, setSpend] = useState<SpendSnapshotView | null>(null);
   const load = () => {
@@ -121,7 +121,7 @@ export function QuotaPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function RoutinesPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function RoutinesPanel({ api }: { api: ZypApi }): JSX.Element {
   const [routines, setRoutines] = useState<RoutineView[]>([]);
   const [sikhao, setSikhao] = useState<SikhaoStatusView>({ recording: false, actionCount: 0 });
   const [name, setName] = useState('');
@@ -145,7 +145,7 @@ export function RoutinesPanel({ api }: { api: SaathiApi }): JSX.Element {
             <div className="muted small">
               {sikhao.recording
                 ? `Recording actions (${sikhao.actionCount} captured — passwords & OTPs skipped)`
-                : 'Idle — say "Saathi, seekho" or start recording here.'}
+                : 'Idle — say "Zyp, seekho" or start recording here.'}
             </div>
           </div>
           {sikhao.recording ? (
@@ -227,7 +227,7 @@ export function RoutinesPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function WorkspacesPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function WorkspacesPanel({ api }: { api: ZypApi }): JSX.Element {
   const [folders, setFolders] = useState<string[]>([]);
   const [draft, setDraft] = useState('');
   useEffect(() => {
@@ -237,7 +237,7 @@ export function WorkspacesPanel({ api }: { api: SaathiApi }): JSX.Element {
   return (
     <section className="card">
       <h2>Approved Workspaces &amp; Folders</h2>
-      <p className="muted">Saathi file edits, scratch code files, and Coder runs are strictly restricted to these folders.</p>
+      <p className="muted">Zyp file edits, scratch code files, and Coder runs are strictly restricted to these folders.</p>
       <div className="form-row">
         <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Absolute folder path (e.g. C:\Projects\app)" />
         <button
@@ -272,7 +272,7 @@ export function WorkspacesPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function MemoryPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function MemoryPanel({ api }: { api: ZypApi }): JSX.Element {
   const [state, setState] = useState<MemoryStateView | null>(null);
   const [tiers, setTiers] = useState<MemoryTiersSnapshotView | null>(null);
   const [factDraft, setFactDraft] = useState('');
@@ -463,7 +463,7 @@ export function MemoryPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function AgentsPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function AgentsPanel({ api }: { api: ZypApi }): JSX.Element {
   const [agents, setAgents] = useState<AgentProfileDescriptor[]>([]);
   useEffect(() => {
     void api.listAgents().then(setAgents);
@@ -491,7 +491,7 @@ export function AgentsPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function TasksPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function TasksPanel({ api }: { api: ZypApi }): JSX.Element {
   const [journals, setJournals] = useState<TaskJournalView[]>([]);
   const load = () => void api.getTaskJournals().then(setJournals);
   useEffect(load, [api]);
@@ -537,7 +537,7 @@ export function TasksPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function ResearchPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function ResearchPanel({ api }: { api: ZypApi }): JSX.Element {
   const [topic, setTopic] = useState('');
   const [slides, setSlides] = useState(5);
   const [language, setLanguage] = useState('English');
@@ -625,7 +625,7 @@ export function ResearchPanel({ api }: { api: SaathiApi }): JSX.Element {
             onClick={() =>
               void api
                 .createOfficeTable({
-                  fileName: officeFile.trim() || 'saathi-table',
+                  fileName: officeFile.trim() || 'zyp-table',
                   sheetName: 'Summary',
                   headers: ['Item', 'Amount'],
                   rows: [
@@ -651,7 +651,7 @@ export function ResearchPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function NavigatorPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function NavigatorPanel({ api }: { api: ZypApi }): JSX.Element {
   const [url, setUrl] = useState('https://passportindia.gov.in');
   const [html, setHtml] = useState('');
   const [analysis, setAnalysis] = useState<NavigatorAnalysisView | null>(null);
@@ -717,7 +717,7 @@ export function NavigatorPanel({ api }: { api: SaathiApi }): JSX.Element {
   );
 }
 
-export function CoderPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function CoderPanel({ api }: { api: ZypApi }): JSX.Element {
   const [ws, setWs] = useState('');
   const [bug, setBug] = useState('');
   const [res, setRes] = useState<CoderResultView | null>(null);
@@ -774,7 +774,7 @@ type LearningSnap = {
   feedbackCount: number;
 };
 
-export function LearningPanel({ api }: { api: SaathiApi }): JSX.Element {
+export function LearningPanel({ api }: { api: ZypApi }): JSX.Element {
   const [snap, setSnap] = useState<LearningSnap | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editAction, setEditAction] = useState('');

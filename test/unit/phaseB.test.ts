@@ -8,7 +8,7 @@ import { calculateExpression, RoutineStore } from '../../src/main/services/utili
 
 const dirs: string[] = [];
 function tmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-pb-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-pb-'));
   dirs.push(d);
   return d;
 }
@@ -66,7 +66,7 @@ describe('Phase B Operator Capabilities', () => {
       maxWallTimeMs: 30000,
     });
     expect(store.list()).toHaveLength(1);
-    expect(store.findByPhrase('Good Morning Saathi')?.id).toBe(r.id);
+    expect(store.findByPhrase('Good Morning Zyp')?.id).toBe(r.id);
     expect(store.remove(r.id)).toBe(true);
     expect(store.list()).toHaveLength(0);
   });

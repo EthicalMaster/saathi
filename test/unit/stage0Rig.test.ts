@@ -64,7 +64,7 @@ describe('Phase 5 Stage 0: Human-style test rig helpers', () => {
   it('records control and voiceUsed events cleanly in DebugRigLog', () => {
     const log = new DebugRigLog();
     log.recordEvent('orb:tap', { mode: 'tap' });
-    log.recordVoiceUsed({ engine: 'gemini-tts', voice: 'Charon', lang: 'hinglish', persona: 'saathi-pro', rms: 0.14 });
+    log.recordVoiceUsed({ engine: 'gemini-tts', voice: 'Charon', lang: 'hinglish', persona: 'zyp-pro', rms: 0.14 });
     expect(log.getEvents()).toHaveLength(2);
     expect(log.getVoiceEvents()[0]?.voice).toBe('Charon');
   });

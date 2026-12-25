@@ -1,9 +1,11 @@
 export const BRAND = {
-  name: 'Saathi',
-  appId: 'com.saathi.desktop',
-  productName: 'Saathi',
+  name: 'Zyp',
+  slug: 'zyp',
+  appId: 'com.zyp.desktop',
+  productName: 'Zyp',
+  windowBridge: 'zyp',
   description: 'Hands-free voice desktop assistant for Windows and macOS',
-  wakePhrases: ['hey saathi', 'hello saathi', 'okay saathi', 'ok saathi'] as const,
+  wakePhrases: ['hey zyp', 'hello zyp', 'okay zyp', 'ok zyp'] as const,
   defaultHotkeys: {
     floatingBar: 'CommandOrControl+Space',
     pushToTalk: 'CommandOrControl+Alt+Space',

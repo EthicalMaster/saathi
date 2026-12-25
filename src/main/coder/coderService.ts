@@ -51,12 +51,12 @@ export class CoderService {
     return abs;
   }
 
-  async createGitCheckpoint(workspaceDir: string, message = 'saathi: checkpoint before edit'): Promise<string> {
+  async createGitCheckpoint(workspaceDir: string, message = 'zyp: checkpoint before edit'): Promise<string> {
     const abs = this.assertWorkspace(workspaceDir);
     if (!fs.existsSync(path.join(abs, '.git'))) {
       await execFileAsync('git', ['init', '-b', 'main'], { cwd: abs });
-      await execFileAsync('git', ['config', 'user.email', 'saathi@local'], { cwd: abs });
-      await execFileAsync('git', ['config', 'user.name', 'Saathi'], { cwd: abs });
+      await execFileAsync('git', ['config', 'user.email', 'zyp@local'], { cwd: abs });
+      await execFileAsync('git', ['config', 'user.name', 'Zyp'], { cwd: abs });
     }
     await execFileAsync('git', ['add', '-A'], { cwd: abs });
     const status = await execFileAsync('git', ['status', '--porcelain'], { cwd: abs });

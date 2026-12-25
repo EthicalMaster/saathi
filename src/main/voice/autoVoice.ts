@@ -1,7 +1,7 @@
 /**
  * Stage 4: Hands-free Auto voice mode utilities.
  * - Whisper hallucination filter (silence artefacts, repeated tokens, high no_speech_prob, low avg_logprob)
- * - Echo protection (discard transcripts matching Saathi's own TTS speech)
+ * - Echo protection (discard transcripts matching Zyp's own TTS speech)
  * - High-priority stop/barge-in keyword detector ("ruko", "stop", "chup", "band karo", "cancel")
  * - Voice state machine (idle, listening, thinking, acting, speaking, paused_quota, error)
  */
@@ -128,13 +128,13 @@ export function filterWhisperHallucination(meta: WhisperSegmentMeta): {
  */
 export function isVoiceStopPhrase(text: string): boolean {
   const normalized = text.trim().toLowerCase();
-  return /^(?:saathi[, ]+)?(?:ruko|stop|chup|band karo|cancel|bas|ruk jao|chup ho jao|रोको|चुप|बंद करो|रुक जाओ)[!., ]*$/i.test(
+  return /^(?:zyp[, ]+)?(?:ruko|stop|chup|band karo|cancel|bas|ruk jao|chup ho jao|रोको|चुप|बंद करो|रुक जाओ)[!., ]*$/i.test(
     normalized,
   );
 }
 
 /**
- * Echo gate: returns true if a transcript looks like Saathi hearing its own TTS output.
+ * Echo gate: returns true if a transcript looks like Zyp hearing its own TTS output.
  */
 export function isSelfTtsEcho(transcript: string, lastSpokenText: string): boolean {
   if (!lastSpokenText.trim() || !transcript.trim()) return false;

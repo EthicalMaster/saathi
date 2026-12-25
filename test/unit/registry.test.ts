@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe('ModelRegistry', () => {
   it('caches discovered models to disk with TTL', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-reg-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-reg-'));
     dirs.push(dir);
     let now = 1000;
     const registry = new ModelRegistry({ cacheDir: dir, ttlMs: 5000, now: () => now });
@@ -32,7 +32,7 @@ describe('ModelRegistry', () => {
   });
 
   it('supports user-added custom models and deprecation marks', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-reg-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-reg-'));
     dirs.push(dir);
     const registry = new ModelRegistry({ cacheDir: dir });
     registry.addUserModel({

@@ -151,7 +151,7 @@ export class TtsService {
       options.language === 'hi' || options.language === 'hinglish' || options.language === 'en'
         ? options.language
         : detectSpeechLanguage(text);
-    const personaId: VoicePersonaId = options.persona ?? 'saathi-pro';
+    const personaId: VoicePersonaId = options.persona ?? 'zyp-pro';
     const persona = VOICE_PERSONAS[personaId];
     const savedLangVoice = options.perLanguageVoices?.[detectedLang];
     const chosenGeminiVoice = savedLangVoice || persona.geminiVoice;

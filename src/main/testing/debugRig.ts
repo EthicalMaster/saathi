@@ -1,6 +1,6 @@
 /**
  * Debug-only instrumentation rig (Phase 5 Stage 0.1).
- * ONLY active when SAATHI_DEBUG_RIG=1 is explicitly set in the environment.
+ * ONLY active when ZYP_DEBUG_RIG=1 is explicitly set in the environment.
  * Never enabled in production.
  */
 
@@ -24,7 +24,7 @@ export interface VoiceUsedEvent {
 }
 
 export function isDebugRigEnabled(): boolean {
-  return process.env['SAATHI_DEBUG_RIG'] === '1';
+  return process.env['ZYP_DEBUG_RIG'] === '1';
 }
 
 export class DebugRigLog {

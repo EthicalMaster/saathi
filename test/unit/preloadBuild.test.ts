@@ -9,10 +9,10 @@ describe('Preload build artifact', () => {
     expect(fs.existsSync(preloadFile)).toBe(true);
   });
 
-  it('exposes window.saathi bridge and contains no relative require() calls (sandbox-safe)', () => {
+  it('exposes window.zyp bridge and contains no relative require() calls (sandbox-safe)', () => {
     const content = fs.readFileSync(preloadFile, 'utf8');
     expect(content).toContain('exposeInMainWorld');
-    expect(content).toContain('"saathi"');
+    expect(content).toContain('"zyp"');
     expect(content).not.toMatch(/require\(\s*["']\.\.?\//);
   });
 });

@@ -155,7 +155,7 @@ export interface AppPingResult {
   timestamp: string;
 }
 
-export interface SaathiApi {
+export interface ZypApi {
   ping: () => Promise<AppPingResult>;
   runSelfCheck: () => Promise<SelfCheckResult>;
   getConfig: () => Promise<AppConfig>;
@@ -243,7 +243,7 @@ export interface SaathiApi {
   speakSample: (req: {
     text: string;
     lang: 'hi' | 'hinglish' | 'en';
-    persona?: 'saathi-pro' | 'saathi-warm' | 'saathi-crisp';
+    persona?: 'zyp-pro' | 'zyp-warm' | 'zyp-crisp';
     ttsEngine?: 'auto' | 'gemini' | 'os';
   }) => Promise<{ ok: boolean; wavBase64?: string; voiceUsed: VoiceUsedInfo }>;
   submitAudioSegment: (req: {

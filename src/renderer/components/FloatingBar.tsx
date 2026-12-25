@@ -10,11 +10,11 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND } from '@shared/brand';
-import type { SaathiApi } from '@shared/ipc';
+import type { ZypApi } from '@shared/ipc';
 import type { AgentStatusEvent } from '@shared/types';
 
 interface FloatingBarProps {
-  api: SaathiApi;
+  api: ZypApi;
   status: AgentStatusEvent;
   onStatusChange: (evt: AgentStatusEvent) => void;
 }
@@ -383,7 +383,7 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
         >
           <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
             <defs>
-              <radialGradient id="saathiOrbGrad" cx="35%" cy="30%" r="70%">
+              <radialGradient id="zypOrbGrad" cx="35%" cy="30%" r="70%">
                 <stop offset="0%" stopColor="#818cf8" />
                 <stop offset="55%" stopColor="#5b6cf9" />
                 <stop offset="100%" stopColor="#312e81" />
@@ -423,7 +423,7 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
                 strokeLinecap="round"
               />
             )}
-            <circle cx="24" cy="24" r={Math.min(18, ringR1 * 0.88)} fill="url(#saathiOrbGrad)" />
+            <circle cx="24" cy="24" r={Math.min(18, ringR1 * 0.88)} fill="url(#zypOrbGrad)" />
           </svg>
           <span className="w-orb-icon" aria-hidden="true">
             {muted ? (
@@ -451,7 +451,7 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
         ? 'Working…'
         : status.phase === 'speaking'
           ? 'Speaking…'
-          : voiceHint ?? 'Ask Saathi...';
+          : voiceHint ?? 'Ask Zyp...';
 
   return (
     <div

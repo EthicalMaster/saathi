@@ -1,6 +1,6 @@
 # Agent Profiles
 
-Saathi has **one shared runtime** (`src/main/runtime/agentRuntime.ts`). Agents are JSON config files in `config/agents/*.json`:
+Zyp has **one shared runtime** (`src/main/runtime/agentRuntime.ts`). Agents are JSON config files in `config/agents/*.json`:
 
 | Profile | Role | Preferred Tier | Default Budgets | Perception Levels |
 | --- | --- | --- | --- | --- |

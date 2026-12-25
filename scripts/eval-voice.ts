@@ -1,6 +1,6 @@
 /**
  * Compare STT accuracy (WER) with and without context vocabulary prompt hints.
- * Uses user recordings in `%APPDATA%/zyp/voice-testset/` (or legacy `%APPDATA%/saathi/voice-testset/`)
+ * Uses user recordings in `%APPDATA%/zyp/voice-testset/` (or legacy `%APPDATA%/zyp/voice-testset/`)
  * when available; otherwise falls back to synthetic WAV fixtures in `.agent/e2e/audio/`
  * and explicitly labels output as SYNTHETIC.
  */
@@ -28,7 +28,7 @@ function findLatestAudioDir(): string | null {
 
 function findUserTestSetDir(): string | null {
   const appData = process.env['APPDATA'] ?? path.join(os.homedir(), 'AppData', 'Roaming');
-  for (const name of ['zyp', 'saathi']) {
+  for (const name of ['zyp', 'zyp']) {
     const dir = path.join(appData, name, 'voice-testset');
     if (fs.existsSync(dir) && fs.readdirSync(dir).some((f) => /\.(wav|webm)$/i.test(f))) {
       return dir;
@@ -108,9 +108,9 @@ async function main(): Promise<void> {
     return;
   }
   const cases = [
-    { file: 'sample_hi_saathi-pro.wav', expected: 'नमस्ते, मैं साथी हूँ।' },
-    { file: 'sample_hinglish_saathi-pro.wav', expected: 'Theek hai, notepad khol raha hoon.' },
-    { file: 'sample_en_saathi-pro.wav', expected: 'Good evening, I am Saathi.' },
+    { file: 'sample_hi_zyp-pro.wav', expected: 'नमस्ते, मैं ज़िप हूँ।' },
+    { file: 'sample_hinglish_zyp-pro.wav', expected: 'Theek hai, notepad khol raha hoon.' },
+    { file: 'sample_en_zyp-pro.wav', expected: 'Good evening, I am Zyp.' },
   ];
   for (const c of cases) {
     const p = path.join(synthDir, c.file);

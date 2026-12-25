@@ -13,7 +13,7 @@ import type { ProviderAdapter } from '../../src/main/providers/types';
 
 const tmpDirs: string[] = [];
 function makeTmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-p4w-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-p4w-'));
   tmpDirs.push(d);
   return d;
 }

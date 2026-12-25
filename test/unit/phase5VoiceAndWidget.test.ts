@@ -18,7 +18,7 @@ import { TtsService, type TtsBackend } from '../../src/main/voice/tts';
 
 const tmpDirs: string[] = [];
 function makeTmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-p5-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-p5-'));
   tmpDirs.push(d);
   return d;
 }
@@ -41,7 +41,7 @@ describe('Phase 5: Fixed Widget Geometry, Personas, Gemini TTS Cache & Fallback 
   });
 
   it('detects speech language, shapes text to <=2 sentences without paths/URLs, and builds persona style prompts', () => {
-    expect(detectSpeechLanguage('नमस्ते, मैं साथी हूँ।')).toBe('hi');
+    expect(detectSpeechLanguage('नमस्ते, मैं ज़िप हूँ।')).toBe('hi');
     expect(detectSpeechLanguage('Theek hai, notepad kholo')).toBe('hinglish');
     expect(detectSpeechLanguage('Good evening, everything is ready.')).toBe('en');
 
@@ -50,7 +50,7 @@ describe('Phase 5: Fixed Widget Geometry, Personas, Gemini TTS Cache & Fallback 
     expect(shaped).not.toContain('https://');
     expect(shaped.split(/[.!?]\s+/).length).toBeLessThanOrEqual(2);
 
-    const prompt = buildGeminiTtsPrompt('Theek hai', VOICE_PERSONAS['saathi-pro'], 'hinglish');
+    const prompt = buildGeminiTtsPrompt('Theek hai', VOICE_PERSONAS['zyp-pro'], 'hinglish');
     expect(prompt).toContain('Hinglish');
     expect(prompt).toContain('calm, confident');
   });
@@ -84,7 +84,7 @@ describe('Phase 5: Fixed Widget Geometry, Personas, Gemini TTS Cache & Fallback 
     // 1. First call uses Gemini TTS and honors saved per-language voice
     const first = await tts.synthesize('Theek hai, ho gaya.', {
       language: 'hinglish',
-      persona: 'saathi-pro',
+      persona: 'zyp-pro',
       perLanguageVoices: { hinglish: 'Fenrir' },
     });
     expect(first.mode).toBe('provider');
@@ -95,7 +95,7 @@ describe('Phase 5: Fixed Widget Geometry, Personas, Gemini TTS Cache & Fallback 
     // 2. Second identical call hits disk cache (0 API calls)
     const cached = await tts.synthesize('Theek hai, ho gaya.', {
       language: 'hinglish',
-      persona: 'saathi-pro',
+      persona: 'zyp-pro',
       perLanguageVoices: { hinglish: 'Fenrir' },
     });
     expect(cached.mode).toBe('cache');
@@ -110,7 +110,7 @@ describe('Phase 5: Fixed Widget Geometry, Personas, Gemini TTS Cache & Fallback 
     });
     const fb = await failingTts.synthesize('Hello, how can I help?', {
       language: 'en',
-      persona: 'saathi-pro',
+      persona: 'zyp-pro',
     });
     expect(fb.mode).toBe('os-native');
     expect(fb.voiceUsed.engine).toBe('windows-sapi');
@@ -119,6 +119,6 @@ describe('Phase 5: Fixed Widget Geometry, Personas, Gemini TTS Cache & Fallback 
 
     // Direct cache verification
     const dc = new TtsDiskCache(dir);
-    expect(dc.get('saathi-pro', 'Fenrir', 'hinglish', 'Theek hai, ho gaya.')).not.toBeNull();
+    expect(dc.get('zyp-pro', 'Fenrir', 'hinglish', 'Theek hai, ho gaya.')).not.toBeNull();
   });
 });

@@ -38,10 +38,10 @@ Status marks: `[x]` done (verified), `[~]` partial (human ears/eyes/hardware or 
 - [x] 5.5 Habit promotion (`minEvidence=3`), unused decay (`halfLifeDays=30`), held-out regression gate, visible/editable/resettable `LearningPanel` under Settings -> Show details
 
 ## STAGE 6: Rename to Zyp
-- [ ] 6.1 Single `BRAND` constant; rename app, windows, tray, installer, dashboard, widget, docs, prompts, tests, user-facing strings, wake word (keep Jiwa acknowledgement)
-- [ ] 6.2 Migrate `%APPDATA%\saathi` -> `%APPDATA%\zyp` (copy, verify keys still decrypt, settings/memory/skills/journals preserved, keep old folder as backup) + fake-profile test
-- [ ] 6.3 Rename GitHub repo (`gh repo rename zyp`) & update remote (or document steps in `.agent/NEEDS_USER.md`)
-- [ ] 6.4 Automated test fails if `"Saathi"` remains outside history/changelog/migration code
+- [x] 6.1 Single `BRAND` constant; renamed app, windows, tray, installer, dashboard, widget, docs, prompts, tests, user-facing strings, wake word (kept `AryaBandhu/jiwa` acknowledgement in `README.md`)
+- [x] 6.2 Migrate `%APPDATA%\saathi` -> `%APPDATA%\zyp` (`src/main/config/migrateLegacy.ts`: copy, verify `safeStorage` decrypt round-trip, normalize legacy config, keep old folder as backup) + fake-profile test (`stage6Migration.test.ts`)
+- [x] 6.3 Renamed GitHub repo (`gh repo rename zyp --yes`) & updated `origin` to `https://github.com/EthicalMaster/zyp.git`
+- [x] 6.4 Automated test (`test/unit/stage6BrandZyp.test.ts`) fails if `"Saathi"` / `"साथी"` remains outside migration code and guard tests
 
 ## FINAL: Live End-to-End Test (2 consecutive clean passes)
 - [ ] F1 Scenarios (a)–(i) x 2 clean passes, `.agent/e2e/REPORT.md`, `.agent/NEEDS_USER.md`, updated `README.md` & `docs/MANUAL_QA.md`, recreate `.agent/DONE`

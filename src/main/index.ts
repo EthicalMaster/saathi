@@ -38,6 +38,7 @@ import type {
 } from '../shared/types';
 import { AgentSessionManager } from './agent/session';
 import { loadDotEnv } from './config/env';
+import { createSafeStorageVerifier, migrateLegacyUserData } from './config/migrateLegacy';
 import { SecretStore } from './config/secrets';
 import { ConfigStore } from './config/store';
 import { buildRedactedDiagnostics } from './diagnostics';
@@ -330,7 +331,7 @@ function runBridgeSelfTest(win: BrowserWindow, label: string): void {
     void (async () => {
       try {
         const result = (await win.webContents.executeJavaScript(
-          `window.saathi && typeof window.saathi.ping === 'function' ? window.saathi.ping() : { ok: false, reason: 'window.saathi.ping is missing' }`,
+          `window.zyp && typeof window.zyp.ping === 'function' ? window.zyp.ping() : { ok: false, reason: 'window.zyp.ping is missing' }`,
         )) as { ok?: boolean; electronVersion?: string; reason?: string };
 
         if (result?.ok) {
@@ -474,13 +475,34 @@ async function bootstrap(): Promise<void> {
     });
   });
 
-  // Grant microphone/media permissions cleanly to every Saathi window (Phase 5 Stage 2.1)
+  // Grant microphone/media permissions cleanly to every Zyp window (Phase 5 Stage 2.1)
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media');
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(permission === 'media');
   });
 
-  const userDataDir = app.getPath('userData');
+  app.setName(BRAND.name);
+  const appDataDir = app.getPath('appData');
+  const userDataDir = path.join(appDataDir, BRAND.slug);
+  app.setPath('userData', userDataDir);
+  const migration = migrateLegacyUserData({
+    appDataDir,
+    targetDir: userDataDir,
+    verifySecretsFile: createSafeStorageVerifier(safeStorage),
+  });
+  if (migration.migrated || migration.error) {
+    logger.info(
+      {
+        migrated: migration.migrated,
+        copiedCount: migration.copiedFiles.length,
+        keysDecryptOk: migration.keysDecryptOk,
+        configNormalized: migration.configNormalized,
+        backupKeptAt: migration.backupKeptAt,
+        error: migration.error,
+      },
+      'Legacy profile migration result',
+    );
+  }
   const configStore = new ConfigStore(userDataDir);
   const loadResult = configStore.load();
   if (loadResult.recoveredFromCorruption) {
@@ -640,7 +662,7 @@ async function bootstrap(): Promise<void> {
 
   const tts = new TtsService(router, undefined, {
     cacheDir: userDataDir,
-    saveAudioDir: () => process.env['SAATHI_SAVE_AUDIO_DIR'],
+    saveAudioDir: () => process.env['ZYP_SAVE_AUDIO_DIR'],
     playWav: playWavViaAudioHost,
     onVoiceUsed: broadcastVoiceUsed,
     synthesizeGemini: async (prompt, opts) => {
@@ -728,7 +750,7 @@ async function bootstrap(): Promise<void> {
         if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.show();
         mainWindow.focus();
-        return { ok: true, message: 'Opened Saathi Dashboard.' };
+        return { ok: true, message: 'Opened Zyp Dashboard.' };
       }
       if (action === 'hide_bar') {
         floatingWindow?.hide();
@@ -830,7 +852,7 @@ async function bootstrap(): Promise<void> {
       await activeDriver.focusWindow('Notepad');
       await activeDriver.wait(250);
     }
-    const text = 'saathi self-check ok';
+    const text = 'zyp self-check ok';
     const typeRes = await activeDriver.type(text);
     steps.push({ name: 'Notepad type', ok: typeRes.ok, detail: typeRes.message });
     const closeRes = await activeDriver.closeApp('notepad');
@@ -1326,7 +1348,7 @@ async function bootstrap(): Promise<void> {
       .object({
         text: z.string().min(1),
         lang: z.enum(['hi', 'hinglish', 'en']),
-        persona: z.enum(['saathi-pro', 'saathi-warm', 'saathi-crisp']).optional(),
+        persona: z.enum(['zyp-pro', 'zyp-warm', 'zyp-crisp']).optional(),
         ttsEngine: z.enum(['auto', 'gemini', 'os']).optional(),
       })
       .parse(rawReq);
@@ -1753,7 +1775,7 @@ async function bootstrap(): Promise<void> {
           mainWindow.focus();
         },
       },
-      { label: 'Quit Saathi', click: () => app.quit() },
+      { label: 'Quit Zyp', click: () => app.quit() },
     ]);
     menu.popup({ window: floatingWindow });
   });

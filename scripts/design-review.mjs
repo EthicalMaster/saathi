@@ -13,7 +13,7 @@ async function captureScale(round, scale) {
   fs.mkdirSync(outDir, { recursive: true });
   const cleanEnv = { ...process.env };
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
-  cleanEnv.SAATHI_DEBUG_RIG = '1';
+  cleanEnv.ZYP_DEBUG_RIG = '1';
 
   const consoleErrors = [];
   const app = await electron.launch({
@@ -40,12 +40,12 @@ async function captureScale(round, scale) {
     await dash.waitForLoadState('domcontentloaded');
     await dash.waitForTimeout(1400);
 
-    const orig = await dash.evaluate(async () => window.saathi.getConfig());
+    const orig = await dash.evaluate(async () => window.zyp.getConfig());
     const themes = scale === 1 ? ['aurora', 'paper', 'midnight'] : ['aurora'];
     const tabs = ['Home', 'Activity', 'Voice', 'Connections', 'Settings'];
 
     for (const theme of themes) {
-      await dash.evaluate(async (t) => window.saathi.updateConfig({ theme: t }), theme);
+      await dash.evaluate(async (t) => window.zyp.updateConfig({ theme: t }), theme);
       await dash.waitForTimeout(260);
       for (const tab of tabs) {
         await dash.getByRole('button', { name: tab, exact: true }).click();
@@ -65,19 +65,19 @@ async function captureScale(round, scale) {
     }
 
     if (orb && scale === 1) {
-      await dash.evaluate(async () => window.saathi.showFloatingBar());
+      await dash.evaluate(async () => window.zyp.showFloatingBar());
       await orb.waitForTimeout(350);
       await orb.screenshot({ path: path.join(outDir, 'orb_collapsed.png'), animations: 'disabled' }).catch(() => undefined);
-      await dash.evaluate(async () => window.saathi.setWidgetExpanded(true));
+      await dash.evaluate(async () => window.zyp.setWidgetExpanded(true));
       await orb.waitForTimeout(350);
       await orb.screenshot({ path: path.join(outDir, 'orb_expanded.png'), animations: 'disabled' }).catch(() => undefined);
       await dash.evaluate(async () => {
-        await window.saathi.setWidgetExpanded(false);
-        await window.saathi.hideFloatingBar();
+        await window.zyp.setWidgetExpanded(false);
+        await window.zyp.hideFloatingBar();
       });
     }
 
-    await dash.evaluate(async (t) => window.saathi.updateConfig({ theme: t }), orig.theme);
+    await dash.evaluate(async (t) => window.zyp.updateConfig({ theme: t }), orig.theme);
     return { scale, consoleErrors };
   } finally {
     await app.close().catch(() => undefined);

@@ -69,7 +69,7 @@ describe('Phase C Navigator & Researcher', () => {
   });
 
   it('Researcher deduplicates points, flags uncited stats, writes notes.md, sources.md, and real .pptx', async () => {
-    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-res-'));
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-res-'));
     dirs.push(outDir);
 
     const dedup = deduplicatePoints([

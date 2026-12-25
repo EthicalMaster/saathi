@@ -154,7 +154,7 @@ export function CommandPalette({
   return (
     <div className="palette-backdrop" onClick={() => onOpenChange(false)}>
       <div className="palette-box" onClick={(e) => e.stopPropagation()}>
-        <Command label="Saathi Command Palette">
+        <Command label="Zyp Command Palette">
           <Command.Input placeholder="Jump to page or run action…" autoFocus />
           <Command.List>
             <Command.Empty>No matching command.</Command.Empty>

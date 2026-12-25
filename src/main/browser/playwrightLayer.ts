@@ -12,10 +12,10 @@ export interface BrowserPageSnapshot {
 }
 
 /**
- * Shared Playwright browser layer (Phase C1) using a dedicated persistent Saathi profile
+ * Shared Playwright browser layer (Phase C1) using a dedicated persistent Zyp profile
  * inside app userData. Defaults to Microsoft Edge (`msedge`), falling back to Chrome/Chromium.
  */
-export class SaathiBrowserLayer {
+export class ZypBrowserLayer {
   private context: BrowserContext | null = null;
   private page: Page | null = null;
   private readonly translationCache = new Map<string, string>();
@@ -23,7 +23,7 @@ export class SaathiBrowserLayer {
   constructor(private readonly userDataDir: string) {}
 
   getProfileDir(): string {
-    return path.join(this.userDataDir, 'saathi-browser-profile');
+    return path.join(this.userDataDir, 'zyp-browser-profile');
   }
 
   async open(preferredChannel: 'msedge' | 'chrome' = 'msedge'): Promise<{ ok: boolean; channel: string }> {
@@ -49,13 +49,13 @@ export class SaathiBrowserLayer {
       }
     }
     throw new Error(
-      `Failed to launch Saathi browser profile: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`,
+      `Failed to launch Zyp browser profile: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`,
     );
   }
 
   private requirePage(): Page {
     if (!this.page || this.page.isClosed()) {
-      throw new Error('Saathi browser is not open. Call open() first.');
+      throw new Error('Zyp browser is not open. Call open() first.');
     }
     return this.page;
   }

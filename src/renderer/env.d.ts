@@ -1,8 +1,8 @@
-import type { SaathiApi } from '@shared/ipc';
+import type { ZypApi } from '@shared/ipc';
 
 declare global {
   interface Window {
-    saathi?: SaathiApi;
+    zyp?: ZypApi;
   }
 }
 

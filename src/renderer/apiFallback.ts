@@ -1,4 +1,4 @@
-import type { SaathiApi, SecretStatusMap } from '@shared/ipc';
+import type { ZypApi, SecretStatusMap } from '@shared/ipc';
 import type { AppConfig } from '@shared/schemas';
 import type {
   AgentStatusEvent,
@@ -11,7 +11,7 @@ import type {
 } from '@shared/types';
 import defaultConfig from '../../config/providers.default.json';
 
-export function createBrowserFallbackApi(): SaathiApi {
+export function createBrowserFallbackApi(): ZypApi {
   let config = defaultConfig as unknown as AppConfig;
   const listeners = new Set<(evt: AgentStatusEvent) => void>();
   const refreshListeners = new Set<(evt: ProviderRefreshProgressEvent) => void>();
@@ -142,7 +142,7 @@ export function createBrowserFallbackApi(): SaathiApi {
       rateLimitedProviders: [],
     }),
     autoConfigureChains: async () => config,
-    copyDiagnostics: async () => JSON.stringify({ app: 'Saathi', mode: 'browser-preview' }, null, 2),
+    copyDiagnostics: async () => JSON.stringify({ app: 'Zyp', mode: 'browser-preview' }, null, 2),
     updateChain: async (key, entries) => {
       config = { ...config, chains: { ...config.chains, [key]: entries } };
       return config;
@@ -382,7 +382,7 @@ export function createBrowserFallbackApi(): SaathiApi {
     calibrateMic: async () => ({ ok: false, noiseFloor: 0.006, advice: 'Browser preview — no microphone bridge.' }),
     speakSample: async (req) => ({
       ok: false,
-      voiceUsed: { engine: 'none', voice: 'preview', lang: req.lang, persona: req.persona ?? 'saathi-pro' },
+      voiceUsed: { engine: 'none', voice: 'preview', lang: req.lang, persona: req.persona ?? 'zyp-pro' },
     }),
     submitAudioSegment: async () => ({ ok: false, text: '', filteredReason: 'Browser preview mode' }),
     transcribePartialAudio: async () => ({ ok: false, text: '' }),

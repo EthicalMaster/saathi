@@ -25,7 +25,7 @@ describe('SecretStore', () => {
   });
 
   it('encrypts secrets with backend and never writes plaintext to disk', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-sec-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-sec-'));
     dirs.push(dir);
     const store = new SecretStore(dir, createFakeBackend(), {});
     store.set('groq', 'gsk_fake_test_key_value_999');
@@ -40,7 +40,7 @@ describe('SecretStore', () => {
   });
 
   it('falls back to environment variables in dev', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-sec-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-sec-'));
     dirs.push(dir);
     const store = new SecretStore(dir, createFakeBackend(), {
       GEMINI_API_KEY: 'env-gemini-test-key',

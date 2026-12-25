@@ -22,14 +22,14 @@
   {
     "id": "english_calculator",
     "language": "en",
-    "command": "Open notepad and write: hello from saathi",
+    "command": "Open notepad and write: hello from zyp",
     "expectedFirstTool": "open_app",
-    "expectTypedText": "hello from saathi"
+    "expectTypedText": "hello from zyp"
   },
   {
     "id": "hindi_devanagari_prompt",
     "language": "hi",
-    "command": "नमस्ते साथी, कृपया इस पेज को नीचे स्क्रॉल करो",
+    "command": "नमस्ते ज़िप, कृपया इस पेज को नीचे स्क्रॉल करो",
     "expectedFirstTool": "finish"
   },
   { "id": "hinglish_calc_multiply", "language": "hinglish", "command": "calculator kholo aur 25 guna 4 karo", "expectedFirstTool": "open_app" },

@@ -1,7 +1,7 @@
 /**
  * Manual-only end-to-end real Windows desktop smoke test.
  * Strictly limited to Notepad and Calculator:
- *   1. Notepad: open -> type "hello from saathi" -> verify via clipboard -> close without saving
+ *   1. Notepad: open -> type "hello from zyp" -> verify via clipboard -> close without saving
  *   2. Calculator: open -> compute 25*4= -> verify 100 via clipboard -> close
  *
  * Usage:
@@ -43,7 +43,7 @@ async function main(): Promise<void> {
   await driver.focusWindow('Notepad');
   await driver.wait(400);
 
-  const expectedText = 'hello from saathi';
+  const expectedText = 'hello from zyp';
   const npType = await driver.type(expectedText);
   allOk = report('Notepad type', npType.ok, npType.message) && allOk;
   await driver.wait(300);
@@ -96,10 +96,10 @@ async function main(): Promise<void> {
     const fs = await import('node:fs');
     const os = await import('node:os');
     const path = await import('node:path');
-    const scratchDir = path.join(os.homedir(), 'Documents', 'Saathi', 'scratch');
+    const scratchDir = path.join(os.homedir(), 'Documents', 'Zyp', 'scratch');
     fs.mkdirSync(scratchDir, { recursive: true });
     const fixtureSrc = path.resolve(process.cwd(), 'test/fixtures/code/tic_tac_toe.py');
-    const targetFile = path.join(scratchDir, 'saathi_idle_smoke.py');
+    const targetFile = path.join(scratchDir, 'zyp_idle_smoke.py');
     fs.copyFileSync(fixtureSrc, targetFile);
     await execFileAsync('python', ['-m', 'py_compile', targetFile], { timeout: 5000 });
     report('IDLE smoke fixture py_compile', true, targetFile);
@@ -112,18 +112,18 @@ async function main(): Promise<void> {
       `Start-Process python -ArgumentList '-m','idlelib','${targetFile.replace(/'/g, "''")}'`,
     ]);
     await driver.wait(1500);
-    await driver.focusWindow('saathi_idle_smoke');
+    await driver.focusWindow('zyp_idle_smoke');
     await driver.wait(400);
     const pasteRes = await writeBufferIdempotent({
       driver,
       text: sampleCode,
-      expectedWindowTitle: 'saathi_idle_smoke',
+      expectedWindowTitle: 'zyp_idle_smoke',
       isCodeEditor: true,
       approvedScratchDir: scratchDir,
-      filenameHint: 'saathi_idle_smoke.py',
+      filenameHint: 'zyp_idle_smoke.py',
     });
     allOk = report('IDLE paste + read-back verify', pasteRes.ok, pasteRes.message) && allOk;
-    await driver.closeWindow('saathi_idle_smoke');
+    await driver.closeWindow('zyp_idle_smoke');
   }
 
   console.log(`\nOverall: ${allOk ? 'PASS' : 'FAIL'}\n`);

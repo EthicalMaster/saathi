@@ -10,7 +10,7 @@ import {
 
 const dirs: string[] = [];
 function makeTmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-p4s2-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-p4s2-'));
   dirs.push(d);
   return d;
 }

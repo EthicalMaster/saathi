@@ -12,7 +12,7 @@ import type { AgentProfileId } from '../../src/shared/types';
 
 const dirs: string[] = [];
 function makeTmp(): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'saathi-s1-'));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'zyp-s1-'));
   dirs.push(d);
   return d;
 }

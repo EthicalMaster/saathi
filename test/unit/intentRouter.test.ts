@@ -57,11 +57,11 @@ describe('Intent Router (fast path EN/HI/Hinglish)', () => {
     ['scroll up', 'scroll'],
     ['स्क्रोल करो', 'scroll'],
     ['ऊपर स्क्रोल करो', 'scroll'],
-    ['open dashboard', 'open_saathi_dashboard'],
-    ['dashboard kholo', 'open_saathi_dashboard'],
+    ['open dashboard', 'open_zyp_dashboard'],
+    ['dashboard kholo', 'open_zyp_dashboard'],
     ['IITM ki official website kholo', 'web_search'],
     ['open website official IIT madras website', 'web_search'],
-    ['okay saathi open chrome and search for best pc games of year 2026', 'web_search'],
+    ['okay zyp open chrome and search for best pc games of year 2026', 'web_search'],
   ])('matches "%s" -> %s', (command, expectedIntentOrTool) => {
     const match = matchRuleIntent(command);
     expect(match?.intentName === expectedIntentOrTool || match?.tool.name === expectedIntentOrTool).toBe(true);
@@ -91,7 +91,7 @@ describe('Intent Router (fast path EN/HI/Hinglish)', () => {
   });
 
   it('falls through multi-step UI, click/login web flows, and install commands to vision loop', () => {
-    expect(matchRuleIntent('open notepad and type hello from saathi')).toBeNull();
+    expect(matchRuleIntent('open notepad and type hello from zyp')).toBeNull();
     expect(matchRuleIntent('calculator kholo aur 25 guna 4 karo')).toBeNull();
     expect(matchRuleIntent('Notepad kholo aur likho: kal meeting 10 baje hai')).toBeNull();
     expect(matchRuleIntent('Google me jakar IITM ki official website click karo or Login page open karo')).toBeNull();
@@ -122,10 +122,10 @@ describe('Intent Router (fast path EN/HI/Hinglish)', () => {
     expect(shotSpy).not.toHaveBeenCalled();
   });
 
-  it('routes open dashboard to internal Saathi UI handler with ZERO screenshots', async () => {
+  it('routes open dashboard to internal Zyp UI handler with ZERO screenshots', async () => {
     const driver = new MockDesktopDriver();
     const shotSpy = vi.spyOn(driver, 'screenshot');
-    const uiSpy = vi.fn(() => ({ ok: true, message: 'Opened Saathi Dashboard.' }));
+    const uiSpy = vi.fn(() => ({ ok: true, message: 'Opened Zyp Dashboard.' }));
     const cfg = getDefaultConfig();
     cfg.allowMockProvider = true;
     const router = new ProviderRouter({
@@ -137,7 +137,7 @@ describe('Intent Router (fast path EN/HI/Hinglish)', () => {
 
     const summary = await loop.run('open dashboard');
     expect(summary.status).toBe('completed');
-    expect(summary.verdict).toBe('Done (Saathi UI)');
+    expect(summary.verdict).toBe('Done (Zyp UI)');
     expect(uiSpy).toHaveBeenCalledWith('open_dashboard');
     expect(shotSpy).not.toHaveBeenCalled();
   });

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Saathi uses a turn-based, provider-agnostic **ReAct pipeline** rather than coupling to a single realtime voice API:
+Zyp uses a turn-based, provider-agnostic **ReAct pipeline** rather than coupling to a single realtime voice API:
 
 ```
 Wake (Vosk -> PTT -> Typed)
@@ -15,8 +15,8 @@ Wake (Vosk -> PTT -> Typed)
 ## Process Boundaries
 
 - **Main process (`src/main/`)**: Config store (atomic + zod-validated), secret store (`safeStorage` + `.env` loader), provider adapters + schema sanitizer (`src/main/providers/schemaSanitizer.ts`), model registry, capability prober (`probe.ts`), fallback router + circuit breaker, fast-path `IntentRouter`, ReAct `AgentLoop`, shared `AgentRuntime` + `ToolRegistry`, safety risk classifier, desktop drivers (`desktop/`), browser layer (`browser/playwrightLayer.ts`), Researcher (`researcher/deckBuilder.ts`), Navigator safety (`navigator/safety.ts`), Coder (`coder/coderService.ts`), Phase 2 services (`services/`: perception, quota scheduler, task journal, executor, file sandbox, utilities/routines, Sikhao, local memory), voice services (`voice/` including dictation), system tray, and global shortcuts.
-- **Preload (`src/preload/index.ts`)**: Minimal `contextBridge` bundled by `scripts/build-preload.mjs` (`esbuild`) exposing the typed `SaathiApi` from `src/shared/ipc.ts` with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Startup self-test (`app:ping`) verifies the bridge on load.
-- **Renderer (`src/renderer/`)**: React Dashboard (`#` default) and always-on-top Floating Bar (`#floating`), wrapped in `ErrorBoundary`. Shows a blocking red error banner if `window.saathi` is missing inside Electron, and `"BROWSER PREVIEW - NOT CONNECTED"` outside Electron.
+- **Preload (`src/preload/index.ts`)**: Minimal `contextBridge` bundled by `scripts/build-preload.mjs` (`esbuild`) exposing the typed `ZypApi` from `src/shared/ipc.ts` with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. Startup self-test (`app:ping`) verifies the bridge on load.
+- **Renderer (`src/renderer/`)**: React Dashboard (`#` default) and always-on-top Floating Bar (`#floating`), wrapped in `ErrorBoundary`. Shows a blocking red error banner if `window.zyp` is missing inside Electron, and `"BROWSER PREVIEW - NOT CONNECTED"` outside Electron.
 - **Shared (`src/shared/`)**: `brand.ts`, `types.ts`, `schemas.ts` (Zod), and `ipc.ts`.
 
 ## Phase 2 Runtime & Services (Not Agents)
@@ -28,12 +28,12 @@ Wake (Vosk -> PTT -> Typed)
 - **Compile-then-run executor (`src/main/services/executor.ts`)**: Schema-validated JSON plans (`A6`) executed with zero model tokens; calls model only to patch a failing step; approved-folder enforcement; watchers; zero `eval`.
 - **Sandboxed files & utilities (`src/main/services/fileSandbox.ts`, `utilities.ts`)**: File operations strictly inside approved folders (default Desktop/Documents/Downloads) with Recycle Bin deletion; safe recursive-descent calculator; `RoutineStore`.
 - **Browser, Researcher, Navigator, Coder**:
-  - `src/main/browser/playwrightLayer.ts`: `playwright-core` persistent Saathi profile (Edge default → Chrome → Chromium fallback), DOM-first `readPage`, `findLinks`, tab ops, translation cache.
+  - `src/main/browser/playwrightLayer.ts`: `playwright-core` persistent Zyp profile (Edge default → Chrome → Chromium fallback), DOM-first `readPage`, `findLinks`, tab ops, translation cache.
   - `src/main/researcher/deckBuilder.ts`: Deduplication, Wikimedia licensed image search helper, outputs `assets/`, `notes.md`, `sources.md`, and real `.pptx` via `pptxgenjs`.
   - `src/main/navigator/safety.ts`: Official `.gov.in`/`.nic.in` domain trust check, look-alike danger warnings, Indian PII redaction, form preview table blocking CAPTCHAs/OTPs/passwords/sensitive IDs.
   - `src/main/coder/coderService.ts`: Git checkpoint/diff/revert, allowlisted command runner, bounded fix loop (max 8 iterations).
 - **Sikhao & Dictation (`src/main/services/sikhao.ts`, `src/main/voice/dictation.ts`)**: Teach-by-doing intent recorder (never records passwords/OTP/sensitive fields) compiling to A6 plans; dictation mode transcribing via router + optional rewrite + clipboard paste.
-- **Local-first Memory (`src/main/services/memory.ts`)**: Disabled by default (`enabled: false`), text-only, event-driven, PII/secret redaction, domain/app exclusions (banking, password managers, incognito, government login pages), 90-day expiry, hard byte cap, `deleteAll()`, and AES-256-GCM encrypted backup helper with documented Google Drive app-data upload stub (requires user-supplied OAuth client ID + `drive.appdata` token; no Saathi server).
+- **Local-first Memory (`src/main/services/memory.ts`)**: Disabled by default (`enabled: false`), text-only, event-driven, PII/secret redaction, domain/app exclusions (banking, password managers, incognito, government login pages), 90-day expiry, hard byte cap, `deleteAll()`, and AES-256-GCM encrypted backup helper with documented Google Drive app-data upload stub (requires user-supplied OAuth client ID + `drive.appdata` token; no Zyp server).
 
 ## Provider Router & Resilience
 

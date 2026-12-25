@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { BRAND } from '@shared/brand';
-import type { SaathiApi, SecretStatusMap } from '@shared/ipc';
+import type { ZypApi, SecretStatusMap } from '@shared/ipc';
 import type { AppConfig, ChainEntry, ChainKey } from '@shared/schemas';
 import type {
   ActionAuditEntry,
@@ -83,7 +83,7 @@ function simpleStatusLabel(phase: AgentStatusEvent['phase']): string {
 }
 
 interface DashboardProps {
-  api: SaathiApi;
+  api: ZypApi;
   status: AgentStatusEvent;
   onStatusChange: (evt: AgentStatusEvent) => void;
 }
@@ -262,7 +262,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
     if (!config) return;
     if (!useMock && !config.realDesktopConfirmed) {
       const ok = window.confirm(
-        'Enable real desktop control? Saathi defaults to Ask-for-risky, and Esc stops immediately.',
+        'Enable real desktop control? Zyp defaults to Ask-for-risky, and Esc stops immediately.',
       );
       if (!ok) return;
       const updated = await api.updateConfig({ useMockDesktop: false, realDesktopConfirmed: true });
@@ -433,7 +433,7 @@ export function Dashboard({ api, status, onStatusChange }: DashboardProps): JSX.
                   value={commandInput}
                   onChange={(e) => setCommandInput(e.target.value)}
                   placeholder={
-                    micActive ? 'Listening… speak now' : 'Ask Saathi in Hindi, Hinglish, or English...'
+                    micActive ? 'Listening… speak now' : 'Ask Zyp in Hindi, Hinglish, or English...'
                   }
                   aria-label="Command input"
                 />

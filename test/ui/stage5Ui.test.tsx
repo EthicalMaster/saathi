@@ -19,7 +19,7 @@ describe('Phase 5 Orb & Minimal Dashboard UI', () => {
       />,
     );
 
-    const orb = screen.getByRole('button', { name: /Saathi orb/i });
+    const orb = screen.getByRole('button', { name: /Zyp orb/i });
     // Single click starts tap-to-talk via single hidden audio host
     fireEvent.pointerDown(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
     fireEvent.pointerUp(orb, { button: 0, pointerId: 1, screenX: 100, screenY: 100 });
