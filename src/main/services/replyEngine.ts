@@ -219,12 +219,14 @@ export function classifyRawError(raw: unknown): FailureClass {
   return 'unknown';
 }
 
-const RAW_LEAK_PATTERNS = [
+  const RAW_LEAK_PATTERNS = [
   /\bHTTP\s*[45]\d{2}\b/gi,
   /\bError:\s*/g,
-  /\bTypeError\b|\bReferenceError\b|\bSyntaxError\b/g,
+  /\bTypeError\b|\bReferenceError\b|\bSyntaxError\b|\bAbortError\b/g,
   /\bundefined\b/g,
   /\[object Object\]/g,
+  /\brequest aborted\b/gi,
+  /\ball providers in chain\b/gi,
   /\bat\s+[A-Za-z0-9_.]+\s+\([^)]+:\d+:\d+\)/g,
   /\{[\s\S]*"[a-z_]+":[\s\S]*\}/g,
 ];

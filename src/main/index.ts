@@ -61,6 +61,7 @@ import type { ProviderAdapter } from './providers/types';
 import { buildContentSecurityPolicy } from './security/csp';
 import { WorkspaceHub } from './services/workspaceHub';
 import { DebugRigLog, isDebugRigEnabled } from './testing/debugRig';
+import { isInternalCancel, presentFailure, presentUserMessage } from './services/presentation';
 import { filterWhisperHallucination, isVoiceStopPhrase } from './voice/autoVoice';
 import { runDictation } from './voice/dictation';
 import { SttService } from './voice/stt';
@@ -254,8 +255,12 @@ function createElectronCapturer(): ScreenCapturer {
 function broadcastStatus(event: AgentStatusEvent): void {
   currentAgentPhase = event.phase;
   syncKillSwitchHotkey();
-  mainWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, event);
-  floatingWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, event);
+  const safeEvent: AgentStatusEvent = {
+    ...event,
+    message: presentUserMessage(event.message, { phase: event.phase }),
+  };
+  mainWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, safeEvent);
+  floatingWindow?.webContents.send(IPC_CHANNELS.AGENT_STATUS, safeEvent);
 }
 
 function broadcastRefreshProgress(event: ProviderRefreshProgressEvent): void {
@@ -558,7 +563,7 @@ async function bootstrap(): Promise<void> {
       logger.warn({ providerId, message }, 'Provider disabled after auth failure');
       broadcastStatus({
         phase: 'error',
-        message: `${providerId} auth failed — falling back down chain.`,
+        message: presentFailure('auth_missing').message,
       });
     },
     onDeprecatedModel: (providerId, modelId) => {
@@ -644,16 +649,21 @@ async function bootstrap(): Promise<void> {
     },
     onStatus: (evt) => {
       broadcastStatus(evt);
-      if ((evt.phase === 'done' || evt.phase === 'error') && configStore.get().voice.ttsEnabled) {
+      const shouldSpeak =
+        evt.phase === 'done' || evt.phase === 'error' || Boolean(evt.speakOnce);
+      if (shouldSpeak && configStore.get().voice.ttsEnabled) {
         const vCfg = configStore.get().voice;
-        void tts.speak(evt.message, {
-          voiceHint: vCfg.ttsVoiceName,
-          perLanguageVoices: vCfg.perLanguageVoices,
-          persona: vCfg.persona,
-          ttsEngine: vCfg.ttsEngine,
-          ttsModel: vCfg.ttsModel,
-          language: vCfg.preferredLanguage === 'auto' ? undefined : vCfg.preferredLanguage,
-        });
+        const safeLine = presentUserMessage(evt.message, { phase: evt.phase });
+        if (safeLine) {
+          void tts.speak(safeLine, {
+            voiceHint: vCfg.ttsVoiceName,
+            perLanguageVoices: vCfg.perLanguageVoices,
+            persona: vCfg.persona,
+            ttsEngine: vCfg.ttsEngine,
+            ttsModel: vCfg.ttsModel,
+            language: vCfg.preferredLanguage === 'auto' ? undefined : vCfg.preferredLanguage,
+          });
+        }
       }
     },
   });
@@ -1179,7 +1189,8 @@ async function bootstrap(): Promise<void> {
       if (!check.keep) return { ok: false, text: '' };
       broadcastPartialText({ text, isFinal: false, sessionId: req.sessionId });
       return { ok: true, text };
-    } catch {
+    } catch (err) {
+      if (isInternalCancel(err)) return { ok: false, text: '' };
       return { ok: false, text: '' };
     } finally {
       clearTimeout(timer);

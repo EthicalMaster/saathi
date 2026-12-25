@@ -92,7 +92,7 @@ describe('AgentLoop integration tests', () => {
     const loop = new AgentLoop({ router, driver, getConfig: () => cfg });
     const summary = await loop.run('Keep scrolling');
     expect(summary.status).toBe('failed');
-    expect(summary.summary).toContain('repeated loop');
+    expect(summary.summary).toContain('Could not finish Keep scrolling');
   });
 
   it('aborts within 500ms on kill switch', async () => {

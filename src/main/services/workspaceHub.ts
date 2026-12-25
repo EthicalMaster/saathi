@@ -33,7 +33,7 @@ import type { ProviderRouter } from '../providers/router';
 import { SessionContextStore, understandByRules } from '../agent/understand';
 import { matchMemoryVoiceCommand, MemoryTierStore } from '../memory/tiers';
 import { LatencyTracker } from './latency';
-import { buildFriendlyReply, classifyRawError } from './replyEngine';
+import { presentFailure } from './presentation';
 import {
   createDefaultToolRegistry,
   loadAgentProfiles,
@@ -614,18 +614,23 @@ export class WorkspaceHub {
     try {
       summary = await this.opts.runAgentCommand(command, profileId);
     } catch (err) {
-      const cls = classifyRawError(err);
       const lang = taskSpec.language === 'hi' ? 'hi' : taskSpec.language === 'en' ? 'en' : 'hinglish';
-      const friendly = buildFriendlyReply(cls, lang);
+      const shown = presentFailure(err, { language: lang, goal: taskSpec.goal });
       summary = {
         id: `err_${Date.now()}`,
         command,
         status: 'failed',
-        summary: friendly.message,
+        summary: shown.message,
         steps: 0,
         driverMode: this.opts.getConfig().useMockDesktop ? 'Mock' : 'Real',
         executionPath: 'fast',
         profileId,
+        report: {
+          done: shown.done,
+          notDone: shown.notDone,
+          why: shown.nextStep,
+          whatITried: [`profile:${profileId}`],
+        },
         verdict: 'Stopped Safely',
         startedAt: new Date().toISOString(),
         endedAt: new Date().toISOString(),

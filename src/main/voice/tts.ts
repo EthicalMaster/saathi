@@ -17,6 +17,7 @@ import {
   type SpeechLang,
   type VoicePersonaId,
 } from './personas';
+import { presentUserMessage } from '../services/presentation';
 
 export interface TtsBackend {
   speakNative(text: string, voiceHint?: string, lang?: SpeechLang): Promise<{ voice: string }>;
@@ -139,7 +140,13 @@ export class TtsService {
     } = {},
   ): Promise<SpeakResult> {
     const t0 = Date.now();
-    const shaped = shapeTextForSpeech(text, 2) || normalizeTextForSpeech(text);
+    const safeText = presentUserMessage(text, {
+      language:
+        options.language === 'hi' || options.language === 'hinglish' || options.language === 'en'
+          ? options.language
+          : 'hinglish',
+    });
+    const shaped = shapeTextForSpeech(safeText, 2) || normalizeTextForSpeech(safeText);
     const detectedLang: SpeechLang =
       options.language === 'hi' || options.language === 'hinglish' || options.language === 'en'
         ? options.language

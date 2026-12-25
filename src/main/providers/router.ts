@@ -265,11 +265,24 @@ export class ProviderRouter {
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         const started = Date.now();
+        const deadlineMs = Math.max(1000, cfg.budgets.perCallTimeoutMs || 30000);
+        const callAbort = new AbortController();
+        const onCallerAbort = () => callAbort.abort();
+        if (req.signal) {
+          if (req.signal.aborted) callAbort.abort();
+          else req.signal.addEventListener('abort', onCallerAbort, { once: true });
+        }
+        let deadlineHit = false;
+        const deadlineTimer = setTimeout(() => {
+          deadlineHit = true;
+          callAbort.abort();
+        }, deadlineMs);
         try {
           const response = await adapter.chat({
             ...req,
             messages: effectiveMessages,
             model: entry.modelId,
+            signal: callAbort.signal,
           });
           if (!response.text.trim() && response.toolCalls.length === 0) {
             throw new ProviderError({
@@ -300,11 +313,25 @@ export class ProviderRouter {
           });
           return response;
         } catch (rawErr) {
-          const err = normalizeThrownError(entry.providerId, rawErr);
+          let err = normalizeThrownError(entry.providerId, rawErr);
           const latencyMs = Date.now() - started;
 
+          // CRITICAL: Distinguish real user/caller abort from adapter/deadline abort!
+          // Adapter internal timeouts surface as AbortError ("gemini request aborted").
+          // When req.signal is NOT aborted, convert to retryable timeout so failover continues seamlessly.
           if (err.kind === 'aborted') {
-            throw err;
+            if (req.signal?.aborted) {
+              throw err;
+            }
+            err = new ProviderError({
+              kind: 'timeout',
+              providerId: entry.providerId,
+              message: deadlineHit
+                ? `${entry.providerId} call exceeded ${deadlineMs}ms deadline`
+                : `${entry.providerId} internal request timeout/abort`,
+              retryable: true,
+              cause: rawErr,
+            });
           }
 
           if (err.kind === 'auth') {
@@ -404,6 +431,9 @@ export class ProviderRouter {
           this.breaker.recordFailure(entry.providerId, entry.modelId);
           errors.push(`${entry.providerId}:${entry.modelId} (${err.kind}: ${err.message})`);
           break;
+        } finally {
+          clearTimeout(deadlineTimer);
+          if (req.signal) req.signal.removeEventListener('abort', onCallerAbort);
         }
       }
     }
@@ -468,8 +498,24 @@ export class ProviderRouter {
       const maxRetries = entry.providerId === 'mock' ? 0 : cfg.budgets.maxRetriesPerModel;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         const started = Date.now();
+        const deadlineMs = Math.max(1000, cfg.budgets.perCallTimeoutMs || 30000);
+        const callAbort = new AbortController();
+        const onCallerAbort = () => callAbort.abort();
+        if (opts?.signal) {
+          if (opts.signal.aborted) callAbort.abort();
+          else opts.signal.addEventListener('abort', onCallerAbort, { once: true });
+        }
+        let deadlineHit = false;
+        const deadlineTimer = setTimeout(() => {
+          deadlineHit = true;
+          callAbort.abort();
+        }, deadlineMs);
         try {
-          const transcript = await adapter.transcribe(audio, { ...opts, model: entry.modelId });
+          const transcript = await adapter.transcribe(audio, {
+            ...opts,
+            model: entry.modelId,
+            signal: callAbort.signal,
+          });
           this.breaker.recordSuccess(entry.providerId, entry.modelId);
           this.recordAttempt({
             capability: 'stt',
@@ -480,9 +526,20 @@ export class ProviderRouter {
           });
           return transcript;
         } catch (rawErr) {
-          const err = normalizeThrownError(entry.providerId, rawErr);
+          let err = normalizeThrownError(entry.providerId, rawErr);
           const latencyMs = Date.now() - started;
-          if (err.kind === 'aborted') throw err;
+          if (err.kind === 'aborted') {
+            if (opts?.signal?.aborted) throw err;
+            err = new ProviderError({
+              kind: 'timeout',
+              providerId: entry.providerId,
+              message: deadlineHit
+                ? `${entry.providerId} STT exceeded ${deadlineMs}ms deadline`
+                : `${entry.providerId} STT internal timeout/abort`,
+              retryable: true,
+              cause: rawErr,
+            });
+          }
           if (err.kind === 'auth') {
             this.disabledProviders.add(entry.providerId);
             this.onAuthFailure?.(entry.providerId, err.message);
@@ -516,6 +573,9 @@ export class ProviderRouter {
           this.breaker.recordFailure(entry.providerId, entry.modelId);
           errors.push(`${entry.providerId}:${entry.modelId} (${err.kind})`);
           break;
+        } finally {
+          clearTimeout(deadlineTimer);
+          if (opts?.signal) opts.signal.removeEventListener('abort', onCallerAbort);
         }
       }
     }

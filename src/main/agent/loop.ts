@@ -16,10 +16,16 @@ import type { ChatMessage } from '../providers/types';
 import type { ProviderRouter } from '../providers/router';
 import { SessionAbortController } from './abort';
 import { classifyIntentWithRouter, matchRuleIntent } from './intentRouter';
-import { buildSystemPrompt, detectPromptInjection } from './prompts';
+import { buildSystemPrompt, detectPromptInjection, detectUserLanguage } from './prompts';
 import { classifyRisk } from './risk';
 import { AGENT_TOOLS } from './tools';
 import { LoopDetector, verifyActionOutcome } from './verifier';
+import {
+  getSlowWaitLine,
+  isInternalCancel,
+  presentFailure,
+  presentUserMessage,
+} from '../services/presentation';
 
 export type ConfirmationHandler = (
   confirmationId: string,
@@ -109,7 +115,10 @@ export class AgentLoop {
     this.activeAbort = aborter;
     this.running = true;
 
+    const replyLang = detectUserLanguage(command, cfg.language);
     const loopDetector = new LoopDetector(3);
+    const completedSteps: string[] = [];
+    let slowNoticeSent = false;
     let totalTokens = 0;
     let steps = 0;
     let lastProviderId: string | undefined;
@@ -319,15 +328,15 @@ export class AgentLoop {
           }
 
           const verdict = fastRes.ok ? `Done (${driverMode})` : `Failed (${driverMode})`;
-          const finalMsg =
-            !fastRes.ok &&
-            matched.tool.name === 'open_app' &&
-            /could not find application/i.test(fastRes.message)
-              ? `${fastRes.message} Try saying "search ${matched.tool.args.name} on google" or "open ${matched.tool.args.name} website" if it is a web service.`
-              : fastRes.message;
+          const finalMsg = fastRes.ok
+            ? fastRes.message
+            : presentFailure(fastRes.message, {
+                language: replyLang,
+                goal: command,
+              }).message;
           this.emit({
             phase: fastRes.ok ? 'done' : 'error',
-            message: `${verdict}: ${finalMsg}`,
+            message: finalMsg,
             taskId,
             step: 1,
             maxSteps: 1,
@@ -410,14 +419,38 @@ export class AgentLoop {
       for (steps = 1; steps <= maxSteps; steps++) {
         checkAbort();
         if (Date.now() - startMs > maxWallTimeMs) {
-          const summary = `Stopped: wall-time budget exceeded (${maxWallTimeMs}ms).`;
-          this.emit({ phase: 'error', message: summary, taskId, step: steps, maxSteps, driverMode });
-          return makeSummary('failed', summary, `Failed (${driverMode})`, steps);
+          const shown = presentFailure('timeout', {
+            language: replyLang,
+            completedSteps,
+            goal: command,
+          });
+          this.emit({
+            phase: 'error',
+            message: shown.message,
+            nextStep: shown.nextStep,
+            taskId,
+            step: steps,
+            maxSteps,
+            driverMode,
+          });
+          return makeSummary('failed', shown.message, `Failed (${driverMode})`, steps);
         }
         if (totalTokens > maxTotalTokens) {
-          const summary = `Stopped: token budget exceeded (${totalTokens}/${maxTotalTokens}).`;
-          this.emit({ phase: 'error', message: summary, taskId, step: steps, maxSteps, driverMode });
-          return makeSummary('failed', summary, `Failed (${driverMode})`, steps);
+          const shown = presentFailure('quota_wait', {
+            language: replyLang,
+            completedSteps,
+            goal: command,
+          });
+          this.emit({
+            phase: 'error',
+            message: shown.message,
+            nextStep: shown.nextStep,
+            taskId,
+            step: steps,
+            maxSteps,
+            driverMode,
+          });
+          return makeSummary('failed', shown.message, `Failed (${driverMode})`, steps);
         }
 
         this.emit({
@@ -431,12 +464,35 @@ export class AgentLoop {
           modelId: lastModelId,
         });
 
-        const response = await this.deps.router.chat('vision+tools', {
-          messages,
-          tools: AGENT_TOOLS,
-          toolChoice: 'auto',
-          signal: aborter.signal,
-        });
+        const slowTimer = !slowNoticeSent
+          ? setTimeout(() => {
+              if (!aborter.aborted && this.running && !slowNoticeSent) {
+                slowNoticeSent = true;
+                this.emit({
+                  phase: 'thinking',
+                  message: getSlowWaitLine(replyLang),
+                  speakOnce: true,
+                  taskId,
+                  step: steps,
+                  maxSteps,
+                  driverMode,
+                  providerId: lastProviderId,
+                  modelId: lastModelId,
+                });
+              }
+            }, 4000)
+          : null;
+        let response;
+        try {
+          response = await this.deps.router.chat('vision+tools', {
+            messages,
+            tools: AGENT_TOOLS,
+            toolChoice: 'auto',
+            signal: aborter.signal,
+          });
+        } finally {
+          if (slowTimer !== null) clearTimeout(slowTimer);
+        }
         checkAbort();
 
         lastProviderId = response.providerId;
@@ -445,11 +501,14 @@ export class AgentLoop {
 
         const firstTool = response.toolCalls[0];
         if (!firstTool) {
-          const summary = response.text.trim() || 'Completed.';
+          const summary = presentUserMessage(response.text.trim() || 'Done.', {
+            language: replyLang,
+            phase: 'done',
+          });
           const verdict = `Done (${driverMode})`;
           this.emit({
             phase: 'done',
-            message: `${verdict}: ${summary}`,
+            message: summary,
             taskId,
             step: steps,
             maxSteps,
@@ -491,10 +550,13 @@ export class AgentLoop {
             resultOk: tool.args.success,
           });
           recordStep('finish', tool.args.success, tool.args.summary);
+          const cleanSummary = tool.args.success
+            ? presentUserMessage(tool.args.summary, { language: replyLang, phase: 'done' })
+            : presentFailure(tool.args.summary, { language: replyLang, completedSteps, goal: command }).message;
           const verdict = tool.args.success ? `Done (${driverMode})` : `Failed (${driverMode})`;
           this.emit({
             phase: tool.args.success ? 'done' : 'error',
-            message: `${verdict}: ${tool.args.summary}`,
+            message: cleanSummary,
             taskId,
             step: steps,
             maxSteps,
@@ -504,7 +566,7 @@ export class AgentLoop {
           });
           return makeSummary(
             tool.args.success ? 'completed' : 'failed',
-            tool.args.summary,
+            cleanSummary,
             verdict,
             steps,
           );
@@ -512,9 +574,13 @@ export class AgentLoop {
 
         // Loop detection (same exact action 3x in a row)
         if (loopDetector.record(tool)) {
-          const summary = `Stopped: detected repeated loop (${tool.name} called 3 times identically).`;
-          this.emit({ phase: 'error', message: summary, taskId, step: steps, maxSteps, driverMode });
-          return makeSummary('failed', summary, `Failed (${driverMode})`, steps);
+          const shown = presentFailure('no_effect', {
+            language: replyLang,
+            completedSteps,
+            goal: command,
+          });
+          this.emit({ phase: 'error', message: shown.message, nextStep: shown.nextStep, taskId, step: steps, maxSteps, driverMode });
+          return makeSummary('failed', shown.message, `Failed (${driverMode})`, steps);
         }
 
         // Risk classification & password-field check
@@ -631,6 +697,10 @@ export class AgentLoop {
           execResult.ok,
           tool.name === 'type' ? `Typed ${tool.args.text.length} chars` : execResult.message,
         );
+        if (execResult.ok) {
+          const label = tool.name === 'type' ? 'typed text' : tool.name.replace(/_/g, ' ');
+          completedSteps.push(label);
+        }
 
         this.emit({
           phase: 'verifying',
@@ -697,19 +767,44 @@ export class AgentLoop {
         });
       }
 
-      const summary = `Stopped: reached max steps (${maxSteps}).`;
-      this.emit({ phase: 'error', message: summary, taskId, step: maxSteps, maxSteps, driverMode });
-      return makeSummary('failed', summary, `Failed (${driverMode})`, maxSteps);
-    } catch (err) {
-      if (aborter.aborted || (err instanceof Error && err.name === 'AbortError')) {
-        const summary = 'Stopped by user (kill switch).';
-        this.emit({ phase: 'aborted', message: summary, taskId, step: steps, maxSteps, driverMode });
-        return makeSummary('aborted', summary, 'Stopped', steps);
-      }
-      const msg = err instanceof Error ? err.message : String(err);
+      const shownMax = presentFailure('timeout', {
+        language: replyLang,
+        completedSteps,
+        goal: command,
+      });
       this.emit({
         phase: 'error',
-        message: msg,
+        message: shownMax.message,
+        nextStep: shownMax.nextStep,
+        taskId,
+        step: maxSteps,
+        maxSteps,
+        driverMode,
+      });
+      return makeSummary('failed', shownMax.message, `Failed (${driverMode})`, maxSteps);
+    } catch (err) {
+      if (isInternalCancel(err)) {
+        return makeSummary('aborted', '', 'Stopped', steps);
+      }
+      if (aborter.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        const stopMsg =
+          replyLang === 'hi'
+            ? 'रोक दिया।'
+            : replyLang === 'en'
+              ? 'Stopped.'
+              : 'Rok diya.';
+        this.emit({ phase: 'aborted', message: stopMsg, taskId, step: steps, maxSteps, driverMode });
+        return makeSummary('aborted', stopMsg, 'Stopped', steps);
+      }
+      const shown = presentFailure(err, {
+        language: replyLang,
+        completedSteps,
+        goal: command,
+      });
+      this.emit({
+        phase: 'error',
+        message: shown.message,
+        nextStep: shown.nextStep,
         taskId,
         step: steps,
         maxSteps,
@@ -717,7 +812,7 @@ export class AgentLoop {
         providerId: lastProviderId,
         modelId: lastModelId,
       });
-      return makeSummary('failed', msg, `Failed (${driverMode})`, steps);
+      return makeSummary('failed', shown.message, `Failed (${driverMode})`, steps);
     } finally {
       this.running = false;
       if (this.activeAbort === aborter) {

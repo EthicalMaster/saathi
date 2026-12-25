@@ -367,6 +367,10 @@ export interface AgentStatusEvent {
   profileId?: AgentProfileId;
   confirmationId?: string;
   risk?: RiskAssessment;
+  /** When true, main process speaks this transient update once (e.g. ~4s slow-wait line). */
+  speakOnce?: boolean;
+  /** Optional plain-language next step hint for honest failure cards. */
+  nextStep?: string;
 }
 
 export interface ActionAuditEntry {
