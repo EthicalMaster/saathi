@@ -1,10 +1,13 @@
-# Zyp Phase 7 — DONE
+# DONE — Gemini Live Voice Core Rebuild (2026-12-26)
 
-All Phase 7 stages (**Active Screen Observation, `"Ye kya hai?"`, Watch & Wait, Proactive Speaking, Interrupt & Redirect, Wiring/UI, Tests, and 2× consecutive clean Live E2E passes**) are complete and verified.
+- Rebuilt the default voice & floating-bar core on **`models/gemini-4-live`** (`src/main/live/`) with one persistent `BidiGenerateContent` WebSocket session, 16 kHz PCM mic streaming (`realtimeInput.audio`), gapless 24 kHz PCM playback with instant barge-in/interrupt flush, live input/output transcripts, `sessionResumption` across reconnects/`goAway`, and quiet fallback to the legacy pipeline only when Live is unavailable or no Gemini key exists.
+- Exposed **exact 8 direct tool declarations**: `open_app`, `open_url`, `search`, `close_window`, `type_or_paste`, `volume`, `screen_look` (on request only), and `write_and_run_code`.
+- `write_and_run_code` saves & read-back-verifies inside `Documents\Zyp\scratch\` and always opens Python in an **IDLE editor window** (`pythonw.exe -m idlelib -e <file>`), refusing bare shell execution unless the user explicitly mentions shell/terminal/cmd/powershell/console/interpreter.
+- Kept hard confirmations for delete/send/pay/submit, password-field blocks, `Esc`, and `"ruko"` (<500 ms).
+- Passed `npm run verify` (**52/52 test files, 297/297 tests**, zero lint warnings, strict typecheck + build green) and **two consecutive clean 5/5 live E2E rounds** with **0 console errors** (results in `.agent/SPEED.md`).
+- Rollback tag preserved on `origin`: `pre-gemini-live` (`c5ec606`).
 
-- **Commit base**: `0498294` (`https://github.com/EthicalMaster/zyp.git`)
-- **Automated suite**: `49/49` test files, `278/278` tests PASS (typecheck, ESLint `--max-warnings=0`, Vite + main + preload build)
-- **Live E2E (`scripts/e2e-phase7.mjs`)**: `p7-run1` **`10/10 PASS`**, `p7-run2` **`10/10 PASS`** (`consoleErrors=0`, `cspWarnings=0`, `modelCalls=0`, `sentDelta=0` on bank/password, `killMs=2–3ms`, RSS delta `1–2 MB`)
-- **Visual check**: `a_bar_awareness_on.png` inspected (clean `380×56` bar with emerald Eye indicator)
-- **Security audit**: `npm run audit:secrets` PASS
-- **Human-judgement items**: listed in `.agent/NEEDS_USER.md` and `docs/MANUAL_QA.md` (items 49–52).
+## Manual QA for User
+1. Tap the floating orb (or `Ctrl+Space`) and speak `"open notepad"` and `"open youtube"` into your real microphone; confirm sub-2s response and crisp spoken reply.
+2. Speak `"python mein hangman banao"`, then follow up `"isme score add karo"`; confirm IDLE editor window opens and updates cleanly.
+3. Interrupt Zyp mid-reply by speaking over it or saying `"ruko"` / pressing `Esc`; confirm audio cuts immediately and the next request works.

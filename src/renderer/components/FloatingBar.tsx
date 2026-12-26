@@ -150,11 +150,42 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
         if (idx >= text.length) clearTypeTimer();
       }, 18);
     });
+    const unsubLiveTx = api.onLiveTranscript(({ role, text, isFinal }) => {
+      if (role === 'user') {
+        clearTypeTimer();
+        if (clearVoiceTimerRef.current !== null) {
+          window.clearTimeout(clearVoiceTimerRef.current);
+          clearVoiceTimerRef.current = null;
+        }
+        if (text) {
+          voiceOwnedRef.current = true;
+          setHeardSpeech(true);
+          setVoiceHint(null);
+          setCommand(text);
+          window.requestAnimationFrame(scrollInputToEnd);
+        }
+        if (isFinal && voiceOwnedRef.current) {
+          clearVoiceTimerRef.current = window.setTimeout(() => {
+            if (voiceOwnedRef.current) {
+              voiceOwnedRef.current = false;
+              setCommand('');
+            }
+          }, 2200);
+        }
+      } else if (text) {
+        setVoiceHint(text);
+        if (isFinal) {
+          if (clearVoiceTimerRef.current !== null) window.clearTimeout(clearVoiceTimerRef.current);
+          clearVoiceTimerRef.current = window.setTimeout(() => setVoiceHint(null), 4500);
+        }
+      }
+    });
     return () => {
       unsubCfg();
       unsubExp();
       unsubLevel();
       unsubPartial();
+      unsubLiveTx();
       clearTypeTimer();
       if (clearVoiceTimerRef.current !== null) window.clearTimeout(clearVoiceTimerRef.current);
       if (clickTimerRef.current !== null) window.clearTimeout(clickTimerRef.current);
@@ -332,6 +363,11 @@ export function FloatingBar({ api, status, onStatusChange }: FloatingBarProps): 
     api.debugRecordEvent('widget:submit', { len: trimmed.length });
     try {
       onStatusChange({ phase: 'thinking', message: trimmed });
+      const liveRes = await api.sendLiveText(trimmed);
+      if (liveRes.mode === 'live') {
+        setCommand('');
+        return;
+      }
       const res = await api.runCommand(trimmed);
       onStatusChange({
         phase: res.status === 'completed' ? 'done' : res.status === 'aborted' ? 'aborted' : 'error',

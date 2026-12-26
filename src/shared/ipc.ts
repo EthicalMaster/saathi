@@ -118,6 +118,15 @@ export const IPC_CHANNELS = {
   VOICE_SEGMENT_RECORD: 'voice:segmentRecord',
   VOICE_TESTSET_SAVE: 'voice:testSetSave',
   VOICE_TESTSET_LIST: 'voice:testSetList',
+  LIVE_START: 'live:start',
+  LIVE_STOP: 'live:stop',
+  LIVE_AUDIO_IN: 'live:audioIn',
+  LIVE_SPEECH_END: 'live:speechEnd',
+  LIVE_AUDIO_OUT: 'live:audioOut',
+  LIVE_INTERRUPT: 'live:interrupt',
+  LIVE_TEXT_SEND: 'live:textSend',
+  LIVE_STATUS: 'live:status',
+  LIVE_TRANSCRIPT: 'live:transcript',
   FEEDBACK_RECORD: 'feedback:record',
   FEEDBACK_LIST: 'feedback:list',
   LEARNING_GET: 'learning:get',
@@ -280,6 +289,17 @@ export interface ZypApi {
   onVoiceUsed: (cb: (info: VoiceUsedInfo) => void) => () => void;
   saveVoiceTestClip: (req: { id: string; audioBase64: string; mimeType: string }) => Promise<{ ok: boolean; recordedIds: string[] }>;
   listVoiceTestClips: () => Promise<string[]>;
+  startLiveSession: () => Promise<{ ok: boolean; mode: 'live' | 'fallback'; model: string; reason?: string }>;
+  stopLiveSession: () => Promise<void>;
+  sendLiveAudioChunk: (base64Pcm16k: string) => void;
+  sendLiveSpeechEnd: () => void;
+  sendLiveText: (text: string) => Promise<{ ok: boolean; mode: 'live' | 'fallback'; message?: string }>;
+  onLiveAudioOut: (cb: (base64Pcm24k: string) => void) => () => void;
+  onLiveInterrupt: (cb: (reason: string) => void) => () => void;
+  onLiveStatus: (cb: (status: { state: string; model: string; detail?: string }) => void) => () => void;
+  onLiveTranscript: (
+    cb: (payload: { role: 'user' | 'assistant'; text: string; isFinal: boolean }) => void,
+  ) => () => void;
   recordTaskFeedback: (req: { taskId: string; command: string; rating: 'up' | 'down'; correction?: string }) => Promise<{ ok: boolean }>;
   getLearningSnapshot: () => Promise<{ sites: Array<{ id: string; name: string; trust: string; requiresLogin: boolean; verifiedPublic: boolean }>; habits: Array<{ id: string; triggerPhrase: string; preferredAction: string; evidenceCount: number; weight: number; status: string }>; feedbackCount: number }>;
   updateHabit: (req: { id: string; triggerPhrase?: string; preferredAction?: string }) => Promise<{ ok: boolean }>;

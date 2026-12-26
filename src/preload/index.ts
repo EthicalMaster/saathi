@@ -168,6 +168,57 @@ const api: ZypApi = {
   },
   saveVoiceTestClip: (req) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TESTSET_SAVE, req),
   listVoiceTestClips: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_TESTSET_LIST),
+  startLiveSession: () => ipcRenderer.invoke(IPC_CHANNELS.LIVE_START),
+  stopLiveSession: () => ipcRenderer.invoke(IPC_CHANNELS.LIVE_STOP),
+  sendLiveAudioChunk: (base64Pcm16k) => {
+    ipcRenderer.send(IPC_CHANNELS.LIVE_AUDIO_IN, base64Pcm16k);
+  },
+  sendLiveSpeechEnd: () => {
+    ipcRenderer.send(IPC_CHANNELS.LIVE_SPEECH_END);
+  },
+  sendLiveText: (text) => ipcRenderer.invoke(IPC_CHANNELS.LIVE_TEXT_SEND, text),
+  onLiveAudioOut: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, base64Pcm24k: string) => {
+      cb(base64Pcm24k);
+    };
+    ipcRenderer.on(IPC_CHANNELS.LIVE_AUDIO_OUT, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.LIVE_AUDIO_OUT, listener);
+    };
+  },
+  onLiveInterrupt: (cb) => {
+    const listener = (_e: Electron.IpcRendererEvent, reason: string) => {
+      cb(reason);
+    };
+    ipcRenderer.on(IPC_CHANNELS.LIVE_INTERRUPT, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.LIVE_INTERRUPT, listener);
+    };
+  },
+  onLiveStatus: (cb) => {
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      status: { state: string; model: string; detail?: string },
+    ) => {
+      cb(status);
+    };
+    ipcRenderer.on(IPC_CHANNELS.LIVE_STATUS, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.LIVE_STATUS, listener);
+    };
+  },
+  onLiveTranscript: (cb) => {
+    const listener = (
+      _e: Electron.IpcRendererEvent,
+      payload: { role: 'user' | 'assistant'; text: string; isFinal: boolean },
+    ) => {
+      cb(payload);
+    };
+    ipcRenderer.on(IPC_CHANNELS.LIVE_TRANSCRIPT, listener);
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.LIVE_TRANSCRIPT, listener);
+    };
+  },
   recordTaskFeedback: (req) => ipcRenderer.invoke(IPC_CHANNELS.FEEDBACK_RECORD, req),
   getLearningSnapshot: () => ipcRenderer.invoke(IPC_CHANNELS.LEARNING_GET),
   updateHabit: (req) => ipcRenderer.invoke(IPC_CHANNELS.LEARNING_HABIT_UPDATE, req),

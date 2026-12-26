@@ -50,6 +50,9 @@ import { buildRedactedDiagnostics } from './diagnostics';
 import { MockDesktopDriver } from './desktop/mockDriver';
 import { RealDesktopDriver, type ScreenCapturer } from './desktop/realDriver';
 import { computeDownscaledSize } from './desktop/screenshot';
+import { GeminiLiveSession } from './live/session';
+import { LiveToolExecutor } from './live/tools';
+import { GEMINI_LIVE_MODEL } from './live/systemPrompt';
 import { createLogger } from './logging/logger';
 import { AnthropicAdapter } from './providers/adapters/anthropic';
 import { DeepSeekAdapter } from './providers/adapters/deepseek';
@@ -732,6 +735,132 @@ async function bootstrap(): Promise<void> {
 
   const replyHistory = new ReplyHistory();
   const chatTurns: ConversationTurn[] = [];
+  const pendingLiveConfirmations = new Map<string, (approved: boolean) => void>();
+
+  const cancelPendingLiveConfirmations = () => {
+    for (const resolve of pendingLiveConfirmations.values()) {
+      resolve(false);
+    }
+    pendingLiveConfirmations.clear();
+  };
+
+  const broadcastLiveInterrupt = (reason: string) => {
+    audioHostWindow?.webContents.send(IPC_CHANNELS.LIVE_INTERRUPT, reason);
+    mainWindow?.webContents.send(IPC_CHANNELS.LIVE_INTERRUPT, reason);
+    floatingWindow?.webContents.send(IPC_CHANNELS.LIVE_INTERRUPT, reason);
+  };
+
+  const broadcastLiveStatus = (state: string, detail?: string) => {
+    const payload = { state, model: GEMINI_LIVE_MODEL, detail };
+    mainWindow?.webContents.send(IPC_CHANNELS.LIVE_STATUS, payload);
+    floatingWindow?.webContents.send(IPC_CHANNELS.LIVE_STATUS, payload);
+  };
+
+  const broadcastLiveTranscript = (role: 'user' | 'assistant', text: string, isFinal: boolean) => {
+    const payload = { role, text, isFinal };
+    mainWindow?.webContents.send(IPC_CHANNELS.LIVE_TRANSCRIPT, payload);
+    floatingWindow?.webContents.send(IPC_CHANNELS.LIVE_TRANSCRIPT, payload);
+  };
+
+  const liveToolExecutor = new LiveToolExecutor({
+    getDriver,
+    requestConfirmation: (reason, actionClass) => {
+      const confirmationId = `live_conf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      broadcastStatus({
+        phase: 'awaiting_confirmation',
+        message: `Confirm (${actionClass}): ${reason}`,
+        confirmationId,
+      });
+      return new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => {
+          pendingLiveConfirmations.delete(confirmationId);
+          resolve(false);
+        }, 60_000);
+        pendingLiveConfirmations.set(confirmationId, (approved) => {
+          clearTimeout(timer);
+          resolve(approved);
+        });
+      });
+    },
+    onActionExecuted: (toolName, args, result) => {
+      logger.info({ toolName, ok: result.ok, message: result.message }, 'Live tool executed');
+      if (isDebugRigEnabled()) {
+        debugRig.recordEvent('live:toolResult', {
+          toolName,
+          ok: result.ok,
+          message: result.message,
+          filePath: result.data?.['filePath'],
+          mode: result.data?.['mode'],
+          argsPreview: Object.keys(args),
+        });
+      }
+    },
+  });
+
+  let lastAssistantText = '';
+  const liveSession = new GeminiLiveSession({
+    getApiKey: () => secretStore.get('gemini'),
+    toolExecutor: liveToolExecutor,
+    model: GEMINI_LIVE_MODEL,
+    voiceName: configStore.get().voice.ttsVoiceName || 'Puck',
+    events: {
+      onStateChange: (state, detail) => {
+        broadcastLiveStatus(state, detail);
+        if (isDebugRigEnabled()) debugRig.recordEvent('live:state', { state, detail });
+      },
+      onInputTranscript: (text, isFinal) => {
+        if (isFinal) lastAssistantText = '';
+        broadcastLiveTranscript('user', text, isFinal);
+        broadcastPartialText({ text, isFinal });
+        if (isDebugRigEnabled() && isFinal) debugRig.recordEvent('live:inputFinal', { text });
+      },
+      onOutputTranscript: (text, isFinal) => {
+        lastAssistantText = text;
+        broadcastLiveTranscript('assistant', text, isFinal);
+        if (!isFinal) {
+          broadcastStatus({ phase: 'speaking', message: text });
+        } else if (isDebugRigEnabled()) {
+          debugRig.recordEvent('live:outputFinal', { text });
+        }
+      },
+      onAudioOut: (base64Pcm24k) => {
+        audioHostWindow?.webContents.send(IPC_CHANNELS.LIVE_AUDIO_OUT, base64Pcm24k);
+      },
+      onInterrupted: (reason) => {
+        lastAssistantText = '';
+        cancelPendingLiveConfirmations();
+        broadcastLiveInterrupt(reason);
+        broadcastStatus({ phase: 'aborted', message: 'Stopped' });
+        if (isDebugRigEnabled()) debugRig.recordEvent('live:interrupted', { reason });
+      },
+      onToolActivity: (phase, name, result) => {
+        if (phase === 'start') {
+          broadcastStatus({ phase: 'acting', message: `Running ${name}…` });
+          if (isDebugRigEnabled()) debugRig.recordEvent('live:toolStart', { name });
+        } else {
+          broadcastStatus({
+            phase: result?.ok ? 'speaking' : 'error',
+            message: result?.message ?? `${name} finished`,
+          });
+        }
+      },
+      onTurnComplete: (metrics) => {
+        logger.info({ ...metrics }, 'Gemini Live turn complete');
+        if (isDebugRigEnabled()) {
+          debugRig.recordEvent('live:turnComplete', { ...metrics });
+        }
+        broadcastStatus({ phase: 'done', message: lastAssistantText || 'Done' });
+      },
+      onFallbackNeeded: (reason) => {
+        logger.warn({ reason }, 'Gemini Live unavailable — quiet fallback active');
+      },
+    },
+  });
+
+  app.on('will-quit', () => {
+    cancelPendingLiveConfirmations();
+    liveSession.close();
+  });
 
   const browserLayer = new ZypBrowserLayer(userDataDir);
   app.on('will-quit', () => {
@@ -1058,7 +1187,15 @@ async function bootstrap(): Promise<void> {
     sessions.stop();
   });
   ipcMain.handle(IPC_CHANNELS.AGENT_CONFIRM, (_e, rawId: unknown, rawApproved: unknown) => {
-    sessions.respondConfirmation(z.string().parse(rawId), z.boolean().parse(rawApproved));
+    const id = z.string().parse(rawId);
+    const approved = z.boolean().parse(rawApproved);
+    const livePending = pendingLiveConfirmations.get(id);
+    if (livePending) {
+      pendingLiveConfirmations.delete(id);
+      livePending(approved);
+      return;
+    }
+    sessions.respondConfirmation(id, approved);
   });
 
   ipcMain.handle(IPC_CHANNELS.AGENTS_LIST, () => hub.listAgents());
@@ -1240,10 +1377,51 @@ async function bootstrap(): Promise<void> {
     activePartialAbort?.abort();
     activePartialAbort = null;
     currentVoiceSessionId += 1;
+    cancelPendingLiveConfirmations();
+    liveSession.interrupt('user-stop');
     tts.stop();
     sessions.stop();
     audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'cancel');
     syncKillSwitchHotkey();
+  });
+  ipcMain.handle(IPC_CHANNELS.LIVE_START, async () => {
+    if (!liveSession.hasApiKey()) {
+      return { ok: false, mode: 'fallback' as const, model: GEMINI_LIVE_MODEL, reason: 'No Gemini key' };
+    }
+    const ok = await liveSession.connect();
+    return {
+      ok,
+      mode: ok ? ('live' as const) : ('fallback' as const),
+      model: GEMINI_LIVE_MODEL,
+      ...(ok ? {} : { reason: 'Live session could not connect' }),
+    };
+  });
+  ipcMain.handle(IPC_CHANNELS.LIVE_STOP, () => {
+    cancelPendingLiveConfirmations();
+    liveSession.interrupt('user-stop');
+    voiceCaptureActive = false;
+    audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'cancel');
+    syncKillSwitchHotkey();
+  });
+  ipcMain.on(IPC_CHANNELS.LIVE_AUDIO_IN, (_e, base64Pcm16k: unknown) => {
+    if (typeof base64Pcm16k === 'string' && base64Pcm16k.length > 0) {
+      liveSession.sendAudioChunk(base64Pcm16k);
+    }
+  });
+  ipcMain.on(IPC_CHANNELS.LIVE_SPEECH_END, () => {
+    liveSession.sendAudioStreamEnd();
+  });
+  ipcMain.handle(IPC_CHANNELS.LIVE_TEXT_SEND, async (_e, rawText: unknown) => {
+    const text = z.string().min(1).max(2000).parse(rawText);
+    if (!liveSession.hasApiKey()) {
+      return { ok: false, mode: 'fallback' as const, message: 'No Gemini key' };
+    }
+    const connected = await liveSession.connect();
+    if (!connected) {
+      return { ok: false, mode: 'fallback' as const, message: 'Gemini Live unreachable' };
+    }
+    liveSession.sendText(text);
+    return { ok: true, mode: 'live' as const };
   });
   ipcMain.handle(IPC_CHANNELS.VOICE_START_CAPTURE, async (e, mode: unknown) => {
     markSelfUiInteraction();
@@ -1267,7 +1445,7 @@ async function bootstrap(): Promise<void> {
     markSelfUiInteraction();
     activePartialAbort?.abort();
     activePartialAbort = null;
-    if (voiceCaptureActive) {
+    if (voiceCaptureActive && liveSession.getState() !== 'ready') {
       broadcastStatus({ phase: 'transcribing', message: 'Processing speech…' });
     }
     audioHostWindow?.webContents.send(IPC_CHANNELS.VOICE_START_CAPTURE, 'stop');
@@ -1982,6 +2160,8 @@ async function bootstrap(): Promise<void> {
   const hotkeys = configStore.get().hotkeys;
   killSwitchHotkey = hotkeys.killSwitch;
   onKillSwitchPressed = () => {
+    cancelPendingLiveConfirmations();
+    liveSession.interrupt('esc-kill-switch');
     cancelActiveVoiceCapture();
     tts.stop();
     sessions.stop();
@@ -2031,6 +2211,13 @@ async function bootstrap(): Promise<void> {
       applyFloatingBounds(floatingWindow, floatingMode, floatingPos.x, floatingPos.y);
     }
   });
+
+  // Pre-warm persistent Gemini Live session in background when Gemini key exists
+  if (liveSession.hasApiKey()) {
+    void liveSession.connect().catch(() => {
+      // Quiet fallback stays ready if network is offline
+    });
+  }
 
   // First-run non-blocking auto Refresh -> Probe -> Auto-configure when at least one real key exists
   if (hasRealProviderKey() && !configStore.get().chainsAutoConfigured) {
