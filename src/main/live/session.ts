@@ -113,6 +113,7 @@ export class GeminiLiveSession {
   private resolveSetup: ((ok: boolean) => void) | null = null;
   private setupTimer: ReturnType<typeof setTimeout> | null = null;
   private activeToolAborts = new Map<string, AbortController>();
+  private toolQueue: Promise<void> = Promise.resolve();
   private queuedFrames: string[] = [];
   private turnSeq = 0;
   private currentTurn: LiveLatencyMetrics;
@@ -515,7 +516,11 @@ export class GeminiLiveSession {
       | { functionCalls?: Array<{ id?: string; name?: string; args?: Record<string, unknown> }> }
       | undefined;
     if (Array.isArray(toolCall?.functionCalls) && toolCall.functionCalls.length > 0) {
-      void this.handleToolCalls(toolCall.functionCalls);
+      const calls = toolCall.functionCalls;
+      // Serialize browser/desktop tool calls so concurrent toolCall frames never race focus or input values.
+      this.toolQueue = this.toolQueue
+        .then(() => this.handleToolCalls(calls))
+        .catch(() => undefined);
     }
 
     const serverContent = msg['serverContent'] as

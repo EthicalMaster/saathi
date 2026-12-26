@@ -1,13 +1,12 @@
-# DONE — Gemini Live Voice Core Rebuild (2026-12-26)
+# DONE — Reliable Browser Control (2026-12-26)
 
-- Rebuilt the default voice & floating-bar core on **`models/gemini-4-live`** (`src/main/live/`) with one persistent `BidiGenerateContent` WebSocket session, 16 kHz PCM mic streaming (`realtimeInput.audio`), gapless 24 kHz PCM playback with instant barge-in/interrupt flush, live input/output transcripts, `sessionResumption` across reconnects/`goAway`, and quiet fallback to the legacy pipeline only when Live is unavailable or no Gemini key exists.
-- Exposed **exact 8 direct tool declarations**: `open_app`, `open_url`, `search`, `close_window`, `type_or_paste`, `volume`, `screen_look` (on request only), and `write_and_run_code`.
-- `write_and_run_code` saves & read-back-verifies inside `Documents\Zyp\scratch\` and always opens Python in an **IDLE editor window** (`pythonw.exe -m idlelib -e <file>`), refusing bare shell execution unless the user explicitly mentions shell/terminal/cmd/powershell/console/interpreter.
-- Kept hard confirmations for delete/send/pay/submit, password-field blocks, `Esc`, and `"ruko"` (<500 ms).
-- Passed `npm run verify` (**52/52 test files, 297/297 tests**, zero lint warnings, strict typecheck + build green) and **two consecutive clean 5/5 live E2E rounds** with **0 console errors** (results in `.agent/SPEED.md`).
-- Rollback tag preserved on `origin`: `pre-gemini-live` (`c5ec606`).
+- Extended `ZypBrowserLayer` (`src/main/browser/playwrightLayer.ts`) and Gemini Live (`src/main/live/`) with Playwright stdio-pipe control (no open network port; dedicated persistent Edge/Chrome Zyp profile; zero cookie/password reads).
+- Added structured browser tools (`read_page`, `open_url`, `search`, `click`, `type_into`, `press_key`, `scroll`, `go_back`, `browser_tabs`, `wait_for`) with post-action fingerprint verification across up to 3 strategies, fallback screenshot only if all 3 fail, harmless popup dismissal, login/CAPTCHA/OTP halt, untrusted-data framing, and confirmations for `send`/`post`/`buy`/`book`/`delete`/`pay`/`submit` plus non-search form `Enter` submits.
+- Serialized `handleToolCalls` via `toolQueue` in `src/main/live/session.ts` to eliminate concurrent form-fill focus races.
+- Fixed Playwright `page.evaluate(string, arg)` dropped-argument bug across all 7 call sites, YouTube `a#video-title` selection/wait, and direct navigation for named public sites (Wikipedia/GitHub).
+- Passed `npm run verify` (**53/53 test files, 302/302 tests**, zero warnings) and **two consecutive clean 15/15 visible live E2E rounds** (`roundA` + `roundB` = **30/30 PASS**, **0 console errors**; full report in `.agent/BROWSER.md`).
+- Rollback tag preserved on `origin`: `pre-browser-control` (`b0d8892`).
 
 ## Manual QA for User
-1. Tap the floating orb (or `Ctrl+Space`) and speak `"open notepad"` and `"open youtube"` into your real microphone; confirm sub-2s response and crisp spoken reply.
-2. Speak `"python mein hangman banao"`, then follow up `"isme score add karo"`; confirm IDLE editor window opens and updates cleanly.
-3. Interrupt Zyp mid-reply by speaking over it or saying `"ruko"` / pressing `Esc`; confirm audio cuts immediately and the next request works.
+1. Open any site requiring login in the Zyp Edge window, sign in once manually, restart Zyp, and confirm the session persists.
+2. Speak `"ruko"` or press `Esc` with your real mic during a live browser task to confirm instant stop.

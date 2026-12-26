@@ -52,12 +52,20 @@ describe('Gemini Live Core', () => {
     return dir;
   }
 
-  it('declares exactly the 8 required Gemini Live tools', () => {
+  it('declares desktop and structured browser tools for Gemini Live', () => {
     const names = LIVE_TOOL_DECLARATIONS.map((d) => d.name);
     expect(names).toEqual([
       'open_app',
       'open_url',
       'search',
+      'read_page',
+      'click',
+      'type_into',
+      'press_key',
+      'scroll',
+      'go_back',
+      'browser_tabs',
+      'wait_for',
       'close_window',
       'type_or_paste',
       'volume',
@@ -97,7 +105,7 @@ describe('Gemini Live Core', () => {
     expect(setup['outputAudioTranscription']).toEqual({});
     expect(setup['sessionResumption']).toEqual({});
     const tools = setup['tools'] as Array<{ functionDeclarations: unknown[] }>;
-    expect(tools[0]!.functionDeclarations).toHaveLength(8);
+    expect(tools[0]!.functionDeclarations).toHaveLength(LIVE_TOOL_DECLARATIONS.length);
     session.close();
   });
 

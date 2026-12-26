@@ -762,10 +762,19 @@ async function bootstrap(): Promise<void> {
     floatingWindow?.webContents.send(IPC_CHANNELS.LIVE_TRANSCRIPT, payload);
   };
 
+  const browserLayer = new ZypBrowserLayer(userDataDir);
+  app.on('will-quit', () => {
+    void browserLayer.close();
+  });
+
   const liveToolExecutor = new LiveToolExecutor({
     getDriver,
+    browser: browserLayer,
     requestConfirmation: (reason, actionClass) => {
       const confirmationId = `live_conf_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      if (isDebugRigEnabled()) {
+        debugRig.recordEvent('live:confirmationRequested', { confirmationId, actionClass, reason });
+      }
       broadcastStatus({
         phase: 'awaiting_confirmation',
         message: `Confirm (${actionClass}): ${reason}`,
@@ -789,6 +798,13 @@ async function bootstrap(): Promise<void> {
           toolName,
           ok: result.ok,
           message: result.message,
+          blocked: result.blocked,
+          needsConfirmation: result.needsConfirmation,
+          url: result.data?.['url'],
+          title: result.data?.['title'],
+          gate: result.data?.['gate'],
+          changed: result.data?.['changed'],
+          attempts: result.data?.['attempts'],
           filePath: result.data?.['filePath'],
           mode: result.data?.['mode'],
           argsPreview: Object.keys(args),
@@ -862,10 +878,6 @@ async function bootstrap(): Promise<void> {
     liveSession.close();
   });
 
-  const browserLayer = new ZypBrowserLayer(userDataDir);
-  app.on('will-quit', () => {
-    void browserLayer.close();
-  });
   const sessions = new AgentSessionManager({
     router,
     getDriver,
